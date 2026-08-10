@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Pressable, TextInput, ActivityIndicator, Alert 
 import { useColors } from '@/hooks/useColors';
 import { useRouter } from 'expo-router';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
+import { ArabicDatePicker } from '@/components/ArabicDatePicker';
 import { useCreatePourEntry, useListProjects } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getGetSupervisorReportQueryKey, getListPourEntriesQueryKey } from '@workspace/api-client-react';
@@ -11,27 +12,28 @@ export default function NewPourEntry() {
   const colors = useColors();
   const router = useRouter();
   const queryClient = useQueryClient();
-  
+
   const createMutation = useCreatePourEntry();
   const { data: projects } = useListProjects();
 
   const [projectId, setProjectId] = useState<number | null>(null);
-  const [numDays, setNumDays] = useState('1');
+  const [date, setDate] = useState(() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  });
   const [numWorkers, setNumWorkers] = useState('');
   const [cost, setCost] = useState('');
   const [description, setDescription] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const handleCreate = (status: 'draft' | 'submitted') => {
+  const handleCreate = () => {
     setError(null);
-    
+
     if (!projectId) {
       setError('الرجاء اختيار المشروع');
-      return;
-    }
-
-    if (!numDays || isNaN(parseFloat(numDays))) {
-      setError('الرجاء إدخال عدد أيام صحيح');
       return;
     }
 
@@ -53,24 +55,24 @@ export default function NewPourEntry() {
     createMutation.mutate(
       {
         data: {
-          date: new Date().toISOString(),
+          date,
           projectId,
-          numDays: parseFloat(numDays),
+          numDays: 1,
           numWorkers: parseInt(numWorkers, 10),
           cost: parseFloat(cost),
           description: description.trim(),
-          status
-        }
+          status: 'submitted',
+        },
       },
       {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getListPourEntriesQueryKey() });
           queryClient.invalidateQueries({ queryKey: getGetSupervisorReportQueryKey() });
-          Alert.alert("نجاح", "تم حفظ يومية الصب بنجاح", [
-            { text: "حسناً", onPress: () => router.back() }
+          Alert.alert('نجاح', 'تم حفظ يومية الصب بنجاح', [
+            { text: 'حسناً', onPress: () => router.back() },
           ]);
         },
-        onError: (err) => setError(err.message || 'فشل حفظ اليومية')
+        onError: (err) => setError(err.message || 'فشل حفظ اليومية'),
       }
     );
   };
@@ -82,7 +84,8 @@ export default function NewPourEntry() {
       bottomOffset={20}
     >
       <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        
+
+        {/* Project picker */}
         <View style={styles.inputGroup}>
           <Text style={[styles.label, { color: colors.foreground }]}>المشروع *</Text>
           <View style={styles.chipContainer}>
@@ -91,16 +94,16 @@ export default function NewPourEntry() {
                 key={project.id}
                 style={[
                   styles.chip,
-                  { 
+                  {
                     backgroundColor: projectId === project.id ? colors.primary : colors.background,
-                    borderColor: projectId === project.id ? colors.primary : colors.border
-                  }
+                    borderColor: projectId === project.id ? colors.primary : colors.border,
+                  },
                 ]}
                 onPress={() => setProjectId(project.id)}
               >
                 <Text style={[
                   styles.chipText,
-                  { color: projectId === project.id ? colors.primaryForeground : colors.foreground }
+                  { color: projectId === project.id ? colors.primaryForeground : colors.foreground },
                 ]}>
                   {project.name}
                 </Text>
@@ -109,6 +112,16 @@ export default function NewPourEntry() {
           </View>
         </View>
 
+        {/* Date picker */}
+        <View style={styles.inputGroup}>
+          <ArabicDatePicker
+            label="تاريخ الصبة *"
+            value={date}
+            onChange={setDate}
+          />
+        </View>
+
+        {/* Description */}
         <View style={styles.inputGroup}>
           <Text style={[styles.label, { color: colors.foreground }]}>وصف الصبة *</Text>
           <TextInput
@@ -121,34 +134,21 @@ export default function NewPourEntry() {
           />
         </View>
 
-        <View style={{ flexDirection: 'row', gap: 12 }}>
-          <View style={[styles.inputGroup, { flex: 1 }]}>
-            <Text style={[styles.label, { color: colors.foreground }]}>عدد الأيام *</Text>
-            <TextInput
-              style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.input }]}
-              value={numDays}
-              onChangeText={setNumDays}
-              placeholder="1"
-              placeholderTextColor={colors.mutedForeground}
-              keyboardType="decimal-pad"
-              textAlign="right"
-            />
-          </View>
-
-          <View style={[styles.inputGroup, { flex: 1 }]}>
-            <Text style={[styles.label, { color: colors.foreground }]}>عدد العمال *</Text>
-            <TextInput
-              style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.input }]}
-              value={numWorkers}
-              onChangeText={setNumWorkers}
-              placeholder="مثال: 5"
-              placeholderTextColor={colors.mutedForeground}
-              keyboardType="number-pad"
-              textAlign="right"
-            />
-          </View>
+        {/* Workers count */}
+        <View style={styles.inputGroup}>
+          <Text style={[styles.label, { color: colors.foreground }]}>عدد العمال *</Text>
+          <TextInput
+            style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.input }]}
+            value={numWorkers}
+            onChangeText={setNumWorkers}
+            placeholder="مثال: 5"
+            placeholderTextColor={colors.mutedForeground}
+            keyboardType="number-pad"
+            textAlign="right"
+          />
         </View>
 
+        {/* Cost */}
         <View style={styles.inputGroup}>
           <Text style={[styles.label, { color: colors.foreground }]}>التكلفة الإجمالية (د.أ) *</Text>
           <TextInput
@@ -166,23 +166,16 @@ export default function NewPourEntry() {
           <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>
         )}
 
-        <View style={{ flexDirection: 'row', gap: 12, marginTop: 16 }}>
-          <Pressable 
-            style={[styles.button, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, flex: 1 }]}
-            onPress={() => handleCreate('draft')}
-            disabled={createMutation.isPending}
-          >
-            <Text style={[styles.buttonText, { color: colors.foreground }]}>حفظ كمسودة</Text>
-          </Pressable>
-          <Pressable 
-            style={[styles.button, { backgroundColor: createMutation.isPending ? colors.muted : colors.primary, flex: 2 }]}
-            onPress={() => handleCreate('submitted')}
+        <View style={{ marginTop: 16 }}>
+          <Pressable
+            style={[styles.button, { backgroundColor: createMutation.isPending ? colors.muted : colors.primary }]}
+            onPress={handleCreate}
             disabled={createMutation.isPending}
           >
             {createMutation.isPending ? (
               <ActivityIndicator color={colors.primaryForeground} />
             ) : (
-              <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>تقديم واعتماد</Text>
+              <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>تسجيل الصبة</Text>
             )}
           </Pressable>
         </View>
@@ -201,5 +194,5 @@ const styles = StyleSheet.create({
   chipText: { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
   button: { height: 52, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
   buttonText: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
-  errorText: { fontFamily: 'Cairo_400Regular', fontSize: 14, marginBottom: 16, textAlign: 'center' }
+  errorText: { fontFamily: 'Cairo_400Regular', fontSize: 14, marginBottom: 16, textAlign: 'center' },
 });

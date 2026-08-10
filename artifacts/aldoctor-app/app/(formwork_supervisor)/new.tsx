@@ -1,98 +1,154 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Pressable, TextInput, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, Pressable, TextInput, ActivityIndicator, Alert, Modal } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
-import { useCreateFormworkEntry, useListCraftsmen, useListProjects } from '@workspace/api-client-react';
+import { ArabicDatePicker } from '@/components/ArabicDatePicker';
+import {
+  createFormworkEntry,
+  deleteFormworkEntry,
+  useListCraftsmen,
+  useListProjects,
+  getGetSupervisorReportQueryKey,
+  getListFormworkEntriesQueryKey,
+} from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
-import { getGetSupervisorReportQueryKey, getListFormworkEntriesQueryKey } from '@workspace/api-client-react';
+
+interface WorkerEntry {
+  craftsmanId: number;
+  craftsmanName: string;
+  dailyWage: string;
+  notes: string;
+}
+
+/** Return today as YYYY-MM-DD without timezone shift */
+function todayDateOnly(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 export default function NewFormworkEntry() {
   const colors = useColors();
   const router = useRouter();
   const queryClient = useQueryClient();
-  
-  const createMutation = useCreateFormworkEntry();
-  // Filter for formwork workers
-  const { data: craftsmen } = useListCraftsmen({ category: 'طوبار' });
-  const { data: allCraftsmen } = useListCraftsmen(); // Fallback if needed
+
+  const { data: allCraftsmen } = useListCraftsmen();
   const { data: projects } = useListProjects();
 
   const [projectId, setProjectId] = useState<number | null>(null);
-  const [craftsmanId, setCraftsmanId] = useState<number | null>(null);
-  const [days, setDays] = useState('1');
-  const [dailyWage, setDailyWage] = useState('');
-  const [extraAmount, setExtraAmount] = useState('0');
-  const [notes, setNotes] = useState('');
+  const [date, setDate] = useState(todayDateOnly());
+  const [workers, setWorkers] = useState<WorkerEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  // Auto-fill wage when craftsman is selected
+  // Add worker modal state
+  const [modalVisible, setModalVisible] = useState(false);
+  const [modalCraftsmanId, setModalCraftsmanId] = useState<number | null>(null);
+  const [modalDailyWage, setModalDailyWage] = useState('');
+  const [modalNotes, setModalNotes] = useState('');
+  const [modalError, setModalError] = useState<string | null>(null);
+
+  const filteredCraftsmen = (allCraftsmen || []).filter(
+    c => c.category === 'طوبار' || c.category === 'عامل'
+  );
+
+  // Auto-fill wage when craftsman selected in modal
   useEffect(() => {
-    if (craftsmanId) {
-      const selected = allCraftsmen?.find(c => c.id === craftsmanId);
-      if (selected && selected.defaultDailyWage) {
-        setDailyWage(selected.defaultDailyWage.toString());
+    if (modalCraftsmanId) {
+      const selected = allCraftsmen?.find(c => c.id === modalCraftsmanId);
+      if (selected && selected.defaultDailyWage != null) {
+        setModalDailyWage(selected.defaultDailyWage.toString());
       }
     }
-  }, [craftsmanId, allCraftsmen]);
+  }, [modalCraftsmanId, allCraftsmen]);
 
-  const handleCreate = () => {
+  const openAddWorkerModal = () => {
+    setModalCraftsmanId(null);
+    setModalDailyWage('');
+    setModalNotes('');
+    setModalError(null);
+    setModalVisible(true);
+  };
+
+  const handleAddWorker = () => {
+    setModalError(null);
+    if (!modalCraftsmanId) {
+      setModalError('الرجاء اختيار العامل');
+      return;
+    }
+    if (!modalDailyWage || isNaN(parseFloat(modalDailyWage))) {
+      setModalError('الرجاء إدخال يومية صحيحة');
+      return;
+    }
+    const craftsman = allCraftsmen?.find(c => c.id === modalCraftsmanId);
+    setWorkers(prev => [
+      ...prev,
+      {
+        craftsmanId: modalCraftsmanId,
+        craftsmanName: craftsman?.name || '',
+        dailyWage: modalDailyWage,
+        notes: modalNotes,
+      },
+    ]);
+    setModalVisible(false);
+  };
+
+  const removeWorker = (index: number) => {
+    setWorkers(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const totalAmount = workers.reduce((sum, w) => sum + parseFloat(w.dailyWage || '0'), 0);
+
+  const handleCreate = async () => {
     setError(null);
-    
+
     if (!projectId) {
       setError('الرجاء اختيار المشروع');
       return;
     }
-
-    if (!craftsmanId) {
-      setError('الرجاء اختيار الصنايعي/العامل');
+    if (workers.length === 0) {
+      setError('الرجاء إضافة عامل واحد على الأقل');
       return;
     }
 
-    if (!days || isNaN(parseFloat(days))) {
-      setError('الرجاء إدخال عدد أيام صحيح');
-      return;
-    }
+    setSubmitting(true);
+    const createdIds: number[] = [];
 
-    if (!dailyWage || isNaN(parseFloat(dailyWage))) {
-      setError('الرجاء إدخال يومية صحيحة');
-      return;
-    }
-
-    const extra = extraAmount ? parseFloat(extraAmount) : 0;
-    if (isNaN(extra)) {
-      setError('الرجاء إدخال مبلغ إضافي صحيح أو 0');
-      return;
-    }
-
-    createMutation.mutate(
-      {
-        data: {
-          date: new Date().toISOString(),
-          projectId,
-          craftsmanId,
-          days: parseFloat(days),
-          dailyWage: parseFloat(dailyWage),
-          extraAmount: extra,
-          notes: notes.trim() || undefined,
-          status: 'submitted'
-        }
-      },
-      {
-        onSuccess: () => {
-          queryClient.invalidateQueries({ queryKey: getListFormworkEntriesQueryKey() });
-          queryClient.invalidateQueries({ queryKey: getGetSupervisorReportQueryKey() });
-          Alert.alert("نجاح", "تم حفظ اليومية بنجاح", [
-            { text: "حسناً", onPress: () => router.back() }
-          ]);
-        },
-        onError: (err) => setError(err.message || 'فشل حفظ اليومية')
+    try {
+      // Submit workers sequentially; roll back on failure
+      for (const worker of workers) {
+        const entry = await createFormworkEntry({
+          date,
+          projectId: projectId!,
+          craftsmanId: worker.craftsmanId,
+          days: 1,
+          dailyWage: parseFloat(worker.dailyWage),
+          extraAmount: 0,
+          notes: worker.notes.trim() || undefined,
+          status: 'submitted',
+        });
+        createdIds.push(entry.id);
       }
-    );
-  };
 
-  const filteredCraftsmen = allCraftsmen?.filter(c => c.category === 'طوبار' || c.category === 'عامل') || [];
+      queryClient.invalidateQueries({ queryKey: getListFormworkEntriesQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getGetSupervisorReportQueryKey() });
+      Alert.alert('نجاح', 'تم حفظ اليومية بنجاح', [
+        { text: 'حسناً', onPress: () => router.back() },
+      ]);
+    } catch (err: any) {
+      // Roll back any entries already created
+      if (createdIds.length > 0) {
+        await Promise.allSettled(createdIds.map(id => deleteFormworkEntry(id)));
+      }
+      setError(err?.message || 'فشل حفظ اليومية — لم يُحفظ أي إدخال');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <KeyboardAwareScrollViewCompat
@@ -101,7 +157,8 @@ export default function NewFormworkEntry() {
       bottomOffset={20}
     >
       <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        
+
+        {/* Project picker */}
         <View style={styles.inputGroup}>
           <Text style={[styles.label, { color: colors.foreground }]}>المشروع *</Text>
           <View style={styles.chipContainer}>
@@ -110,16 +167,16 @@ export default function NewFormworkEntry() {
                 key={project.id}
                 style={[
                   styles.chip,
-                  { 
+                  {
                     backgroundColor: projectId === project.id ? colors.primary : colors.background,
-                    borderColor: projectId === project.id ? colors.primary : colors.border
-                  }
+                    borderColor: projectId === project.id ? colors.primary : colors.border,
+                  },
                 ]}
                 onPress={() => setProjectId(project.id)}
               >
                 <Text style={[
                   styles.chipText,
-                  { color: projectId === project.id ? colors.primaryForeground : colors.foreground }
+                  { color: projectId === project.id ? colors.primaryForeground : colors.foreground },
                 ]}>
                   {project.name}
                 </Text>
@@ -128,98 +185,82 @@ export default function NewFormworkEntry() {
           </View>
         </View>
 
+        {/* Date picker */}
         <View style={styles.inputGroup}>
-          <Text style={[styles.label, { color: colors.foreground }]}>الصنايعي / العامل *</Text>
-          <View style={styles.chipContainer}>
-            {filteredCraftsmen.map(craftsman => (
-              <Pressable
-                key={craftsman.id}
-                style={[
-                  styles.chip,
-                  { 
-                    backgroundColor: craftsmanId === craftsman.id ? colors.primary : colors.background,
-                    borderColor: craftsmanId === craftsman.id ? colors.primary : colors.border
-                  }
-                ]}
-                onPress={() => setCraftsmanId(craftsman.id)}
-              >
-                <Text style={[
-                  styles.chipText,
-                  { color: craftsmanId === craftsman.id ? colors.primaryForeground : colors.foreground }
-                ]}>
-                  {craftsman.name}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-
-        <View style={{ flexDirection: 'row', gap: 12 }}>
-          <View style={[styles.inputGroup, { flex: 1 }]}>
-            <Text style={[styles.label, { color: colors.foreground }]}>عدد الأيام *</Text>
-            <TextInput
-              style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.input }]}
-              value={days}
-              onChangeText={setDays}
-              placeholder="1"
-              placeholderTextColor={colors.mutedForeground}
-              keyboardType="decimal-pad"
-              textAlign="right"
-            />
-          </View>
-
-          <View style={[styles.inputGroup, { flex: 1 }]}>
-            <Text style={[styles.label, { color: colors.foreground }]}>اليومية (د.أ) *</Text>
-            <TextInput
-              style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.input }]}
-              value={dailyWage}
-              onChangeText={setDailyWage}
-              placeholder="مثال: 25"
-              placeholderTextColor={colors.mutedForeground}
-              keyboardType="decimal-pad"
-              textAlign="right"
-            />
-          </View>
-        </View>
-
-        <View style={styles.inputGroup}>
-          <Text style={[styles.label, { color: colors.foreground }]}>مبلغ إضافي (د.أ)</Text>
-          <TextInput
-            style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.input }]}
-            value={extraAmount}
-            onChangeText={setExtraAmount}
-            placeholder="0"
-            placeholderTextColor={colors.mutedForeground}
-            keyboardType="decimal-pad"
-            textAlign="right"
+          <ArabicDatePicker
+            label="تاريخ العمل *"
+            value={date}
+            onChange={setDate}
           />
         </View>
 
+        {/* Workers section */}
         <View style={styles.inputGroup}>
-          <Text style={[styles.label, { color: colors.foreground }]}>ملاحظات</Text>
-          <TextInput
-            style={[styles.textArea, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.input }]}
-            value={notes}
-            onChangeText={setNotes}
-            placeholder="ملاحظات حول العمل..."
-            placeholderTextColor={colors.mutedForeground}
-            multiline
-            numberOfLines={3}
-            textAlign="right"
-          />
+          <Text style={[styles.label, { color: colors.foreground }]}>العمال *</Text>
+
+          {workers.length > 0 && (
+            <View style={{ marginBottom: 12 }}>
+              {workers.map((w, i) => (
+                <View
+                  key={i}
+                  style={[styles.workerRow, { backgroundColor: colors.background, borderColor: colors.border }]}
+                >
+                  <Feather name="user" size={16} color={colors.primary} style={{ marginLeft: 8 }} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.workerName, { color: colors.foreground }]}>{w.craftsmanName}</Text>
+                    <Text style={[styles.workerWage, { color: colors.mutedForeground }]}>
+                      اليومية: {w.dailyWage} د.أ
+                      {w.notes ? ` • ${w.notes}` : ''}
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() => removeWorker(i)}
+                    hitSlop={8}
+                    style={[styles.removeBtn, { backgroundColor: colors.destructive + '1A' }]}
+                  >
+                    <Feather name="x" size={14} color={colors.destructive} />
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          )}
+
+          <Pressable
+            style={[styles.addWorkerBtn, { borderColor: colors.primary, backgroundColor: colors.primary + '10' }]}
+            onPress={openAddWorkerModal}
+          >
+            <Feather name="plus" size={16} color={colors.primary} />
+            <Text style={[styles.addWorkerText, { color: colors.primary }]}>إضافة عامل</Text>
+          </Pressable>
         </View>
+
+        {/* Summary */}
+        {workers.length > 0 && (
+          <View style={[styles.summaryBox, { backgroundColor: colors.muted, borderColor: colors.border }]}>
+            <View style={styles.summaryRow}>
+              <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>عدد العمال</Text>
+              <Text style={[styles.summaryValue, { color: colors.foreground }]}>{workers.length}</Text>
+            </View>
+            <View style={styles.summaryRow}>
+              <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>الإجمالي</Text>
+              <Text style={[styles.summaryValue, { color: colors.primary, fontSize: 18 }]}>
+                {totalAmount.toFixed(2)} د.أ
+              </Text>
+            </View>
+          </View>
+        )}
 
         {error && (
           <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>
         )}
 
         <View style={{ flexDirection: 'row', gap: 12, marginTop: 16 }}>
-          <Pressable 
-            style={[styles.button, { backgroundColor: createMutation.isPending ? colors.muted : colors.primary, flex: 1 }]}
-            onPress={() => handleCreate()}
-            disabled={createMutation.isPending}
+          <Pressable
+            style={[styles.button, { backgroundColor: submitting ? colors.muted : colors.primary, flex: 1 }]}
+            onPress={handleCreate}
+            disabled={submitting}
           >
-            {createMutation.isPending ? (
+            {submitting ? (
               <ActivityIndicator color={colors.primaryForeground} />
             ) : (
               <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>تقديم واعتماد</Text>
@@ -227,6 +268,88 @@ export default function NewFormworkEntry() {
           </Pressable>
         </View>
       </View>
+
+      {/* Add Worker Modal */}
+      <Modal
+        visible={modalVisible}
+        animationType="slide"
+        presentationStyle="formSheet"
+        onRequestClose={() => setModalVisible(false)}
+      >
+        <KeyboardAwareScrollViewCompat
+          style={{ flex: 1, backgroundColor: colors.background }}
+          contentContainerStyle={{ padding: 16 }}
+        >
+          <View style={styles.modalHeader}>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>إضافة عامل</Text>
+            <Pressable onPress={() => setModalVisible(false)}>
+              <Feather name="x" size={24} color={colors.foreground} />
+            </Pressable>
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={[styles.label, { color: colors.foreground }]}>اختر العامل *</Text>
+            <View style={styles.chipContainer}>
+              {filteredCraftsmen.filter(c => c.active !== false).map(craftsman => (
+                <Pressable
+                  key={craftsman.id}
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor: modalCraftsmanId === craftsman.id ? colors.primary : colors.background,
+                      borderColor: modalCraftsmanId === craftsman.id ? colors.primary : colors.border,
+                    },
+                  ]}
+                  onPress={() => setModalCraftsmanId(craftsman.id)}
+                >
+                  <Text style={[
+                    styles.chipText,
+                    { color: modalCraftsmanId === craftsman.id ? colors.primaryForeground : colors.foreground },
+                  ]}>
+                    {craftsman.name}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={[styles.label, { color: colors.foreground }]}>اليومية (د.أ) *</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+              value={modalDailyWage}
+              onChangeText={setModalDailyWage}
+              placeholder="مثال: 25"
+              placeholderTextColor={colors.mutedForeground}
+              keyboardType="decimal-pad"
+              textAlign="right"
+            />
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={[styles.label, { color: colors.foreground }]}>ملاحظات</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+              value={modalNotes}
+              onChangeText={setModalNotes}
+              placeholder="ملاحظات اختيارية..."
+              placeholderTextColor={colors.mutedForeground}
+              textAlign="right"
+            />
+          </View>
+
+          {modalError && (
+            <Text style={[styles.errorText, { color: colors.destructive }]}>{modalError}</Text>
+          )}
+
+          <Pressable
+            style={[styles.button, { backgroundColor: colors.primary, marginTop: 16 }]}
+            onPress={handleAddWorker}
+          >
+            <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>إضافة</Text>
+          </Pressable>
+        </KeyboardAwareScrollViewCompat>
+      </Modal>
     </KeyboardAwareScrollViewCompat>
   );
 }
@@ -236,11 +359,22 @@ const styles = StyleSheet.create({
   inputGroup: { marginBottom: 20 },
   label: { fontFamily: 'Cairo_600SemiBold', fontSize: 15, marginBottom: 12, textAlign: 'left' },
   input: { fontFamily: 'Cairo_400Regular', height: 52, borderWidth: 1, borderRadius: 8, paddingHorizontal: 16, fontSize: 16 },
-  textArea: { fontFamily: 'Cairo_400Regular', height: 100, borderWidth: 1, borderRadius: 8, padding: 16, fontSize: 16, textAlignVertical: 'top' },
   chipContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { borderWidth: 1, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20 },
   chipText: { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
   button: { height: 52, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
   buttonText: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
-  errorText: { fontFamily: 'Cairo_400Regular', fontSize: 14, marginBottom: 16, textAlign: 'center' }
+  errorText: { fontFamily: 'Cairo_400Regular', fontSize: 14, marginBottom: 16, textAlign: 'center' },
+  workerRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 10, padding: 10, marginBottom: 8 },
+  workerName: { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
+  workerWage: { fontFamily: 'Cairo_400Regular', fontSize: 12, marginTop: 2 },
+  removeBtn: { width: 28, height: 28, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
+  addWorkerBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderRadius: 8, paddingVertical: 12, borderStyle: 'dashed' },
+  addWorkerText: { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
+  summaryBox: { borderWidth: 1, borderRadius: 12, padding: 16, marginBottom: 8 },
+  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  summaryLabel: { fontFamily: 'Cairo_400Regular', fontSize: 14 },
+  summaryValue: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, marginTop: 8 },
+  modalTitle: { fontFamily: 'Cairo_700Bold', fontSize: 20 },
 });
