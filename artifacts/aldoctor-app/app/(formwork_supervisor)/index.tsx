@@ -67,6 +67,16 @@ export default function FormworkHome() {
 
           <Pressable 
             style={[styles.actionCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+            onPress={() => router.push('/(formwork_supervisor)/workers')}
+          >
+            <View style={[styles.iconContainer, { backgroundColor: '#10B9811A' }]}>
+              <Feather name="users" size={24} color="#10B981" />
+            </View>
+            <Text style={[styles.actionTitle, { color: colors.foreground }]}>العمال</Text>
+          </Pressable>
+
+          <Pressable 
+            style={[styles.actionCard, { backgroundColor: colors.card, borderColor: colors.border }]}
             onPress={() => router.push('/(formwork_supervisor)/reports')}
           >
             <View style={[styles.iconContainer, { backgroundColor: colors.accent + '1A' }]}>

@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 import { useColors } from '@/hooks/useColors';
+import { HeaderLogoutButton } from '@/components/HeaderLogoutButton';
 
 export default function OwnerLayout() {
   const colors = useColors();
@@ -12,6 +13,7 @@ export default function OwnerLayout() {
         headerTitleStyle: { fontFamily: 'Cairo_700Bold', fontSize: 18 },
         headerShadowVisible: false,
         headerTitleAlign: 'center',
+        headerRight: () => <HeaderLogoutButton />,
       }}
     >
       <Stack.Screen name="index" options={{ title: 'مشاريعي' }} />

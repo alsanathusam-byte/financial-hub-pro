@@ -3,6 +3,7 @@ import { useColors } from '@/hooks/useColors';
 import { Feather } from '@expo/vector-icons';
 import { Pressable, Text, View } from 'react-native';
 import { useAuth } from '@/contexts/AuthContext';
+import { HeaderLogoutButton } from '@/components/HeaderLogoutButton';
 
 export default function ManagerLayout() {
   const colors = useColors();
@@ -21,6 +22,7 @@ export default function ManagerLayout() {
         },
         headerShadowVisible: false,
         headerTitleAlign: 'center',
+        headerRight: () => <HeaderLogoutButton />,
       }}
     >
       <Stack.Screen 

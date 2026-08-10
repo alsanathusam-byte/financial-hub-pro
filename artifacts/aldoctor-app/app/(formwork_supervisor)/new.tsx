@@ -15,7 +15,7 @@ export default function NewFormworkEntry() {
   
   const createMutation = useCreateFormworkEntry();
   // Filter for formwork workers
-  const { data: craftsmen } = useListCraftsmen({ category: 'formwork_worker' });
+  const { data: craftsmen } = useListCraftsmen({ category: 'طوبار' });
   const { data: allCraftsmen } = useListCraftsmen(); // Fallback if needed
   const { data: projects } = useListProjects();
 
@@ -37,7 +37,7 @@ export default function NewFormworkEntry() {
     }
   }, [craftsmanId, allCraftsmen]);
 
-  const handleCreate = (status: 'draft' | 'submitted') => {
+  const handleCreate = () => {
     setError(null);
     
     if (!projectId) {
@@ -76,7 +76,7 @@ export default function NewFormworkEntry() {
           dailyWage: parseFloat(dailyWage),
           extraAmount: extra,
           notes: notes.trim() || undefined,
-          status
+          status: 'submitted'
         }
       },
       {
@@ -215,15 +215,8 @@ export default function NewFormworkEntry() {
 
         <View style={{ flexDirection: 'row', gap: 12, marginTop: 16 }}>
           <Pressable 
-            style={[styles.button, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, flex: 1 }]}
-            onPress={() => handleCreate('draft')}
-            disabled={createMutation.isPending}
-          >
-            <Text style={[styles.buttonText, { color: colors.foreground }]}>حفظ كمسودة</Text>
-          </Pressable>
-          <Pressable 
-            style={[styles.button, { backgroundColor: createMutation.isPending ? colors.muted : colors.primary, flex: 2 }]}
-            onPress={() => handleCreate('submitted')}
+            style={[styles.button, { backgroundColor: createMutation.isPending ? colors.muted : colors.primary, flex: 1 }]}
+            onPress={() => handleCreate()}
             disabled={createMutation.isPending}
           >
             {createMutation.isPending ? (

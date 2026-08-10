@@ -7,6 +7,9 @@ import { addLog } from "../lib/audit";
 
 const router: IRouter = Router();
 
+// Category managed by the formwork supervisor (matches app UI category chips).
+const FORMWORK_CATEGORY = "طوبار";
+
 function toApi(c: typeof craftsmenTable.$inferSelect): Record<string, unknown> {
   return {
     id: c.id,
@@ -21,13 +24,13 @@ function toApi(c: typeof craftsmenTable.$inferSelect): Record<string, unknown> {
 
 router.use("/craftsmen", requireAuth, requireRole("manager", "formwork_supervisor", "pour_supervisor", "accountant"));
 
-// Mutations are manager-only; supervisors/accountant read the list.
+// Mutations: manager and formwork supervisor (manages his own workers); others read-only.
 router.use("/craftsmen", (req, res, next) => {
   if (req.method === "GET") {
     next();
     return;
   }
-  requireRole("manager")(req as AuthedRequest, res, next);
+  requireRole("manager", "formwork_supervisor")(req as AuthedRequest, res, next);
 });
 
 router.get("/craftsmen", async (req: AuthedRequest, res: Response): Promise<void> => {
@@ -49,6 +52,11 @@ router.post("/craftsmen", async (req: AuthedRequest, res: Response): Promise<voi
     return;
   }
   const { defaultDailyWage, ...rest } = parsed.data;
+  // Formwork supervisor may only create formwork (طوبار) workers.
+  if (req.user!.role === "formwork_supervisor" && rest.category !== FORMWORK_CATEGORY) {
+    res.status(403).json({ message: "يمكنك إضافة عمال الطوبار فقط" });
+    return;
+  }
   const [row] = await db
     .insert(craftsmenTable)
     .values({ ...rest, defaultDailyWage: defaultDailyWage == null ? null : String(defaultDailyWage) })
@@ -65,6 +73,17 @@ router.patch("/craftsmen/:id", async (req: AuthedRequest, res: Response): Promis
     return;
   }
   const { defaultDailyWage, ...rest } = parsed.data;
+  if (req.user!.role === "formwork_supervisor") {
+    const [existing] = await db.select().from(craftsmenTable).where(eq(craftsmenTable.id, id));
+    if (!existing || existing.category !== FORMWORK_CATEGORY) {
+      res.status(403).json({ message: "يمكنك تعديل عمال الطوبار فقط" });
+      return;
+    }
+    if (rest.category && rest.category !== FORMWORK_CATEGORY) {
+      res.status(403).json({ message: "لا يمكنك تغيير تصنيف العامل" });
+      return;
+    }
+  }
   const update: Record<string, unknown> = { ...rest };
   if (defaultDailyWage != null) update["defaultDailyWage"] = String(defaultDailyWage);
   const [row] = await db
@@ -85,6 +104,13 @@ router.delete("/craftsmen/:id", async (req: AuthedRequest, res: Response): Promi
   if (!Number.isInteger(id)) {
     res.status(400).json({ message: "معرف غير صالح" });
     return;
+  }
+  if (req.user!.role === "formwork_supervisor") {
+    const [existing] = await db.select().from(craftsmenTable).where(eq(craftsmenTable.id, id));
+    if (!existing || existing.category !== FORMWORK_CATEGORY) {
+      res.status(403).json({ message: "يمكنك حذف عمال الطوبار فقط" });
+      return;
+    }
   }
   const [row] = await db
     .update(craftsmenTable)
