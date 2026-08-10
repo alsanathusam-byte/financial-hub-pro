@@ -1,11 +1,14 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { useLogin } from '@workspace/api-client-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useColors } from '@/hooks/useColors';
 import { Feather } from '@expo/vector-icons';
+
+const REMEMBER_ME_KEY = 'remember_me_credentials';
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
@@ -16,6 +19,24 @@ export default function LoginScreen() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [rememberMe, setRememberMe] = useState(false);
+
+  useEffect(() => {
+    const loadSavedCredentials = async () => {
+      try {
+        const saved = await AsyncStorage.getItem(REMEMBER_ME_KEY);
+        if (saved) {
+          const { username: savedUsername, password: savedPassword } = JSON.parse(saved);
+          setUsername(savedUsername);
+          setPassword(savedPassword);
+          setRememberMe(true);
+        }
+      } catch (e) {
+        // ignore errors reading saved credentials
+      }
+    };
+    loadSavedCredentials();
+  }, []);
 
   const handleLogin = () => {
     setError(null);
@@ -27,7 +48,15 @@ export default function LoginScreen() {
     loginMutation.mutate(
       { data: { username: username.trim(), password: password.trim() } },
       {
-        onSuccess: (res) => {
+        onSuccess: async (res) => {
+          if (rememberMe) {
+            await AsyncStorage.setItem(
+              REMEMBER_ME_KEY,
+              JSON.stringify({ username: username.trim(), password: password.trim() })
+            );
+          } else {
+            await AsyncStorage.removeItem(REMEMBER_ME_KEY);
+          }
           login(res.user, res.token);
         },
         onError: (err) => {
@@ -92,6 +121,25 @@ export default function LoginScreen() {
             textAlign="right"
           />
         </View>
+
+        <Pressable
+          style={styles.rememberMeRow}
+          onPress={() => setRememberMe((prev) => !prev)}
+          disabled={loginMutation.isPending}
+        >
+          <View
+            style={[
+              styles.checkbox,
+              {
+                borderColor: rememberMe ? colors.primary : colors.input,
+                backgroundColor: rememberMe ? colors.primary : 'transparent',
+              },
+            ]}
+          >
+            {rememberMe && <Feather name="check" size={12} color={colors.primaryForeground} />}
+          </View>
+          <Text style={[styles.rememberMeText, { color: colors.foreground }]}>تذكرني</Text>
+        </Pressable>
 
         {error && (
           <View style={[styles.errorContainer, { backgroundColor: colors.destructive + '1A' }]}>
@@ -183,6 +231,24 @@ const styles = StyleSheet.create({
     fontFamily: 'Cairo_400Regular',
     fontSize: 14,
     textAlign: 'center',
+  },
+  rememberMeRow: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    marginBottom: 16,
+    gap: 8,
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderWidth: 2,
+    borderRadius: 4,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  rememberMeText: {
+    fontFamily: 'Cairo_400Regular',
+    fontSize: 14,
   },
   button: {
     height: 52,

@@ -54,6 +54,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = async () => {
     await AsyncStorage.removeItem('auth_token');
     await AsyncStorage.removeItem('auth_user');
+    await AsyncStorage.removeItem('remember_me_credentials');
     setToken(null);
     setUser(null);
   };
