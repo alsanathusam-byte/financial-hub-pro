@@ -1,5 +1,4 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { User, setAuthTokenGetter } from '@workspace/api-client-react';
 
@@ -22,14 +21,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // Setup API client token getter
     setAuthTokenGetter(async () => {
-      return await AsyncStorage.getItem('auth_token');
+      return await SecureStore.getItemAsync('auth_token');
     });
 
     // Load initial state
     const loadAuth = async () => {
       try {
-        const storedToken = await AsyncStorage.getItem('auth_token');
-        const storedUser = await AsyncStorage.getItem('auth_user');
+        const storedToken = await SecureStore.getItemAsync('auth_token');
+        const storedUser = await SecureStore.getItemAsync('auth_user');
         
         if (storedToken && storedUser) {
           setToken(storedToken);
@@ -46,22 +45,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = async (newUser: User, newToken: string) => {
-    await AsyncStorage.setItem('auth_token', newToken);
-    await AsyncStorage.setItem('auth_user', JSON.stringify(newUser));
+    await SecureStore.setItemAsync('auth_token', newToken);
+    await SecureStore.setItemAsync('auth_user', JSON.stringify(newUser));
     setToken(newToken);
     setUser(newUser);
   };
 
   const logout = async () => {
-    await AsyncStorage.removeItem('auth_token');
-    await AsyncStorage.removeItem('auth_user');
+    await SecureStore.deleteItemAsync('auth_token');
+    await SecureStore.deleteItemAsync('auth_user');
     await SecureStore.deleteItemAsync('remember_me_credentials');
     setToken(null);
     setUser(null);
   };
 
   const updateUser = async (updatedUser: User) => {
-    await AsyncStorage.setItem('auth_user', JSON.stringify(updatedUser));
+    await SecureStore.setItemAsync('auth_user', JSON.stringify(updatedUser));
     setUser(updatedUser);
   };
 
