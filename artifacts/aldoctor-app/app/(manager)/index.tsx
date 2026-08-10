@@ -125,11 +125,27 @@ export default function ManagerHome() {
         );
       })}
 
+      {/* ── زر الصنايعية (بارز بعد المشاريع) ── */}
+      <View style={{ paddingHorizontal: 16, marginBottom: 20 }}>
+        <Pressable
+          style={({ pressed }) => [styles.craftsmenBtn, { backgroundColor: colors.card, borderColor: '#F59E0B', opacity: pressed ? 0.85 : 1 }]}
+          onPress={() => router.push('/(manager)/craftsmen')}
+        >
+          <View style={[styles.craftsmenIcon, { backgroundColor: '#F59E0B1A' }]}>
+            <Feather name="tool" size={24} color="#F59E0B" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.craftsmenTitle, { color: colors.foreground }]}>الصنايعية</Text>
+            <Text style={[styles.craftsmenSub, { color: colors.mutedForeground }]}>مسؤول الطوبار • مسؤول الصب • الصنايعية الآخرين</Text>
+          </View>
+          <Feather name="chevron-left" size={20} color={colors.mutedForeground} />
+        </Pressable>
+      </View>
+
       {/* ── الوصول السريع ── */}
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, { color: colors.foreground }]}>الوصول السريع</Text>
         <View style={styles.grid}>
-          <QuickAction icon="tool"          label="الصنايعية"    onPress={() => router.push('/(manager)/craftsmen')} colors={colors} />
           <QuickAction icon="users"         label="المستخدمين"  onPress={() => router.push('/(manager)/users')}     colors={colors} />
           <QuickAction icon="dollar-sign"   label="الميزانيات"  onPress={() => router.push('/(manager)/budgets')}   colors={colors} />
           <QuickAction icon="activity"      label="سجل الحركات" onPress={() => router.push('/(manager)/logs')}      colors={colors} />
@@ -180,6 +196,12 @@ const styles = StyleSheet.create({
   projectFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   projectDate:  { fontFamily: 'Cairo_400Regular', fontSize: 12 },
   projectCost:  { fontFamily: 'Cairo_700Bold', fontSize: 14 },
+
+  /* craftsmen button */
+  craftsmenBtn:   { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 2, borderRadius: 16, padding: 16 },
+  craftsmenIcon:  { width: 52, height: 52, borderRadius: 26, justifyContent: 'center', alignItems: 'center' },
+  craftsmenTitle: { fontFamily: 'Cairo_700Bold', fontSize: 16, marginBottom: 2 },
+  craftsmenSub:   { fontFamily: 'Cairo_400Regular', fontSize: 12 },
 
   /* quick actions */
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },

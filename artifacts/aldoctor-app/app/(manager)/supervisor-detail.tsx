@@ -1,0 +1,333 @@
+/**
+ * شاشة تفاصيل المشرف — يفتحها المدير لأي مسؤول طوبار أو صب
+ * يستقبل: userId + type (formwork | pour)
+ */
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, Linking, Alert, Modal, TextInput } from 'react-native';
+import { useColors } from '@/hooks/useColors';
+import {
+  useGetSupervisorReport,
+  useExportReport,
+  useUpdateFormworkEntry, useDeleteFormworkEntry,
+  useUpdatePourEntry, useDeletePourEntry,
+  useListProjects,
+  ExportRequestReportType, ExportRequestFormat,
+  getGetSupervisorReportQueryKey,
+} from '@workspace/api-client-react';
+import { Feather } from '@expo/vector-icons';
+import { format } from 'date-fns';
+import { ar } from 'date-fns/locale';
+import { useLocalSearchParams } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { DayPickerDropdown } from '@/components/DayPickerDropdown';
+
+export default function SupervisorDetailScreen() {
+  const { userId, type, name } = useLocalSearchParams<{ userId: string; type: string; name: string }>();
+  const colors = useColors();
+  const queryClient = useQueryClient();
+
+  const [filterProjectId, setFilterProjectId] = useState<number | undefined>(undefined);
+  const [filterFrom, setFilterFrom] = useState('');
+  const [filterTo, setFilterTo] = useState('');
+  const [activeTab, setActiveTab] = useState<'workers' | 'entries'>('workers');
+
+  const params: Record<string, any> = { userId: Number(userId) };
+  if (filterProjectId) params.projectId = filterProjectId;
+  if (filterFrom) params.from = filterFrom;
+  if (filterTo) params.to = filterTo;
+
+  const { data: report, isLoading, refetch, isRefetching } = useGetSupervisorReport(params);
+  const { data: projects } = useListProjects();
+  const exportMutation = useExportReport();
+  const updateFormworkMutation = useUpdateFormworkEntry();
+  const deleteFormworkMutation = useDeleteFormworkEntry();
+  const updatePourMutation = useUpdatePourEntry();
+  const deletePourMutation = useDeletePourEntry();
+
+  const isFormwork = type === 'formwork';
+
+  // edit modal state
+  const [editModalVisible, setEditModalVisible] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editWage, setEditWage] = useState('');
+  const [editExtra, setEditExtra] = useState('');
+  const [editCost, setEditCost] = useState('');
+  const [editDesc, setEditDesc] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+
+  const formatJOD = (n: number) =>
+    `${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
+
+  const invalidate = () =>
+    queryClient.invalidateQueries({ queryKey: getGetSupervisorReportQueryKey(params) });
+
+  const handleExport = (fmt: ExportRequestFormat) => {
+    exportMutation.mutate(
+      { data: { reportType: 'supervisor' as ExportRequestReportType, format: fmt, userId: Number(userId) } },
+      { onSuccess: (res) => Linking.openURL(res.url) }
+    );
+  };
+
+  const openEdit = (item: any) => {
+    setEditingId(item.id);
+    if (isFormwork) {
+      setEditWage(String(item.dailyWage));
+      setEditExtra(String(item.extraAmount ?? 0));
+    } else {
+      setEditCost(String(item.cost));
+      setEditDesc(item.description ?? '');
+    }
+    setEditError(null);
+    setEditModalVisible(true);
+  };
+
+  const handleSave = () => {
+    setEditError(null);
+    if (editingId === null) return;
+    if (isFormwork) {
+      if (!editWage || isNaN(parseFloat(editWage))) { setEditError('الرجاء إدخال يومية صحيحة'); return; }
+      updateFormworkMutation.mutate(
+        { id: editingId, data: { dailyWage: parseFloat(editWage), extraAmount: editExtra ? parseFloat(editExtra) : 0 } },
+        { onSuccess: () => { setEditModalVisible(false); invalidate(); }, onError: (e: any) => setEditError(e?.message || 'فشل التعديل') }
+      );
+    } else {
+      if (!editCost || isNaN(parseFloat(editCost))) { setEditError('الرجاء إدخال تكلفة صحيحة'); return; }
+      updatePourMutation.mutate(
+        { id: editingId, data: { cost: parseFloat(editCost), description: editDesc.trim() } },
+        { onSuccess: () => { setEditModalVisible(false); invalidate(); }, onError: (e: any) => setEditError(e?.message || 'فشل التعديل') }
+      );
+    }
+  };
+
+  const handleDelete = (item: any) => {
+    Alert.alert('حذف', 'هل أنت متأكد من حذف هذه اليومية؟', [
+      { text: 'إلغاء', style: 'cancel' },
+      {
+        text: 'حذف', style: 'destructive',
+        onPress: () => {
+          const opts = { onSuccess: invalidate, onError: () => Alert.alert('خطأ', 'تعذر الحذف') };
+          isFormwork
+            ? deleteFormworkMutation.mutate({ id: item.id }, opts)
+            : deletePourMutation.mutate({ id: item.id }, opts);
+        }
+      }
+    ]);
+  };
+
+  if (isLoading) {
+    return <View style={[s.center, { backgroundColor: colors.background }]}><ActivityIndicator size="large" color={colors.primary} /></View>;
+  }
+
+  const entries = isFormwork
+    ? (report?.formworkEntries ?? []) as any[]
+    : (report?.pourEntries ?? []) as any[];
+
+  return (
+    <View style={[s.container, { backgroundColor: colors.background }]}>
+      {/* Summary */}
+      <View style={[s.summaryCard, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <Text style={[s.supervisorName, { color: colors.foreground }]}>{name}</Text>
+        <View style={s.statsRow}>
+          <View style={s.stat}>
+            <Text style={[s.statLabel, { color: colors.mutedForeground }]}>إجمالي المنجز</Text>
+            <Text style={[s.statValue, { color: colors.foreground }]}>{formatJOD(report?.totalWork ?? 0)}</Text>
+          </View>
+          <View style={s.stat}>
+            <Text style={[s.statLabel, { color: colors.mutedForeground }]}>المقبوضات</Text>
+            <Text style={[s.statValue, { color: '#10B981' }]}>{formatJOD(report?.totalPaid ?? 0)}</Text>
+          </View>
+          <View style={s.stat}>
+            <Text style={[s.statLabel, { color: colors.mutedForeground }]}>المتبقي</Text>
+            <Text style={[s.statValue, { color: (report?.remaining ?? 0) > 0 ? '#EF4444' : colors.mutedForeground }]}>
+              {formatJOD(report?.remaining ?? 0)}
+            </Text>
+          </View>
+        </View>
+        <View style={s.exportRow}>
+          <Pressable style={[s.exportBtn, { backgroundColor: colors.background, borderColor: colors.border }]}
+            onPress={() => handleExport('pdf' as ExportRequestFormat)} disabled={exportMutation.isPending}>
+            <Feather name="file-text" size={15} color={colors.primary} />
+            <Text style={[s.exportText, { color: colors.primary }]}>PDF</Text>
+          </Pressable>
+          <Pressable style={[s.exportBtn, { backgroundColor: colors.background, borderColor: colors.border }]}
+            onPress={() => handleExport('xlsx' as ExportRequestFormat)} disabled={exportMutation.isPending}>
+            <Feather name="grid" size={15} color={colors.primary} />
+            <Text style={[s.exportText, { color: colors.primary }]}>Excel</Text>
+          </Pressable>
+        </View>
+      </View>
+
+      {/* Filters */}
+      <View style={[s.filterBar, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <FlatList
+          horizontal showsHorizontalScrollIndicator={false}
+          data={[{ id: undefined as any, name: 'الكل' }, ...(projects ?? []).map(p => ({ id: p.id, name: p.name }))]}
+          keyExtractor={p => p.id != null ? String(p.id) : 'all'}
+          contentContainerStyle={{ gap: 8, paddingVertical: 4 }}
+          renderItem={({ item }) => (
+            <Pressable
+              style={[s.chip, { backgroundColor: filterProjectId === item.id ? colors.primary : colors.background, borderColor: filterProjectId === item.id ? colors.primary : colors.border }]}
+              onPress={() => setFilterProjectId(item.id)}>
+              <Text style={[s.chipText, { color: filterProjectId === item.id ? colors.primaryForeground : colors.foreground }]}>{item.name}</Text>
+            </Pressable>
+          )}
+        />
+        <View style={s.dateRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={[s.filterLabel, { color: colors.mutedForeground }]}>من</Text>
+            <DayPickerDropdown value={filterFrom} onSelect={setFilterFrom} placeholder="تاريخ البداية" onClear={() => setFilterFrom('')} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[s.filterLabel, { color: colors.mutedForeground }]}>إلى</Text>
+            <DayPickerDropdown value={filterTo} onSelect={setFilterTo} placeholder="تاريخ النهاية" onClear={() => setFilterTo('')} />
+          </View>
+        </View>
+      </View>
+
+      {/* Tabs (formwork only: workers vs entries) */}
+      {isFormwork && (
+        <View style={s.tabsRow}>
+          {[{ id: 'workers', label: 'الصنايعية' }, { id: 'entries', label: 'اليوميات' }].map(tab => (
+            <Pressable key={tab.id}
+              style={[s.tab, { backgroundColor: activeTab === tab.id ? colors.primary : colors.card, borderColor: colors.border }]}
+              onPress={() => setActiveTab(tab.id as any)}>
+              <Text style={[s.tabText, { color: activeTab === tab.id ? colors.primaryForeground : colors.foreground }]}>{tab.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+
+      {/* List */}
+      {isFormwork && activeTab === 'workers' ? (
+        <FlatList
+          data={report?.workerTotals ?? []}
+          keyExtractor={w => `w_${w.craftsmanId}`}
+          contentContainerStyle={s.listContent}
+          onRefresh={refetch} refreshing={isRefetching}
+          renderItem={({ item }) => (
+            <View style={[s.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                <Text style={[s.cardTitle, { color: colors.foreground }]}>{item.craftsmanName}</Text>
+                <Text style={[s.cardAmount, { color: colors.foreground }]}>{formatJOD(item.totalAmount)}</Text>
+              </View>
+              <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground }}>
+                إجمالي الأيام: {item.totalDays}
+              </Text>
+            </View>
+          )}
+          ListEmptyComponent={<Text style={[s.empty, { color: colors.mutedForeground }]}>لا يوجد بيانات</Text>}
+        />
+      ) : (
+        <FlatList
+          data={entries}
+          keyExtractor={(e) => `e_${e.id}`}
+          contentContainerStyle={s.listContent}
+          onRefresh={refetch} refreshing={isRefetching}
+          renderItem={({ item }) => (
+            <View style={[s.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                <Text style={[s.cardTitle, { color: colors.foreground }]}>
+                  {isFormwork ? item.craftsmanName : item.description}
+                </Text>
+                <Text style={[s.cardAmount, { color: colors.foreground }]}>
+                  {formatJOD(isFormwork ? (item.days * item.dailyWage + item.extraAmount) : item.cost)}
+                </Text>
+              </View>
+              <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground }}>
+                {format(new Date(item.date), 'dd MMM yyyy', { locale: ar })} • {item.projectName}
+              </Text>
+              {isFormwork && (
+                <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 11, color: colors.mutedForeground, marginTop: 2 }}>
+                  {item.days} أيام • يومية: {item.dailyWage} د.أ
+                  {item.extraAmount > 0 ? ` • إضافي: ${item.extraAmount} د.أ` : ''}
+                </Text>
+              )}
+              {item.notes && <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground, marginTop: 4 }}>{item.notes}</Text>}
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                <Pressable style={[s.actionBtn, { backgroundColor: colors.primary + '15', borderColor: colors.primary + '40' }]} onPress={() => openEdit(item)}>
+                  <Feather name="edit-2" size={12} color={colors.primary} />
+                  <Text style={[s.actionText, { color: colors.primary }]}>تعديل</Text>
+                </Pressable>
+                <Pressable style={[s.actionBtn, { backgroundColor: colors.destructive + '15', borderColor: colors.destructive + '40' }]} onPress={() => handleDelete(item)}>
+                  <Feather name="trash-2" size={12} color={colors.destructive} />
+                  <Text style={[s.actionText, { color: colors.destructive }]}>حذف</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+          ListEmptyComponent={<Text style={[s.empty, { color: colors.mutedForeground }]}>لا يوجد يوميات</Text>}
+        />
+      )}
+
+      {/* Edit modal */}
+      <Modal visible={editModalVisible} animationType="fade" transparent onRequestClose={() => setEditModalVisible(false)}>
+        <View style={s.modalOverlay}>
+          <View style={[s.modal, { backgroundColor: colors.card }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 }}>
+              <Text style={[{ fontFamily: 'Cairo_700Bold', fontSize: 17, color: colors.foreground }]}>تعديل</Text>
+              <Pressable onPress={() => setEditModalVisible(false)}><Feather name="x" size={22} color={colors.foreground} /></Pressable>
+            </View>
+            {isFormwork ? (
+              <>
+                <Text style={[s.label, { color: colors.foreground }]}>اليومية (د.أ)</Text>
+                <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                  value={editWage} onChangeText={setEditWage} keyboardType="decimal-pad" textAlign="right" />
+                <Text style={[s.label, { color: colors.foreground, marginTop: 12 }]}>مبلغ إضافي</Text>
+                <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                  value={editExtra} onChangeText={setEditExtra} keyboardType="decimal-pad" textAlign="right" />
+              </>
+            ) : (
+              <>
+                <Text style={[s.label, { color: colors.foreground }]}>الوصف</Text>
+                <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                  value={editDesc} onChangeText={setEditDesc} textAlign="right" />
+                <Text style={[s.label, { color: colors.foreground, marginTop: 12 }]}>التكلفة (د.أ)</Text>
+                <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                  value={editCost} onChangeText={setEditCost} keyboardType="decimal-pad" textAlign="right" />
+              </>
+            )}
+            {editError && <Text style={{ fontFamily: 'Cairo_400Regular', color: colors.destructive, marginTop: 8 }}>{editError}</Text>}
+            <Pressable style={[s.saveBtn, { backgroundColor: colors.primary, marginTop: 16 }]} onPress={handleSave}
+              disabled={updateFormworkMutation.isPending || updatePourMutation.isPending}>
+              <Text style={{ fontFamily: 'Cairo_700Bold', color: colors.primaryForeground }}>حفظ</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  container: { flex: 1 },
+  summaryCard: { padding: 16, borderBottomWidth: 1 },
+  supervisorName: { fontFamily: 'Cairo_700Bold', fontSize: 18, marginBottom: 12 },
+  statsRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 },
+  stat: { alignItems: 'center' },
+  statLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginBottom: 4 },
+  statValue: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
+  exportRow: { flexDirection: 'row', gap: 10 },
+  exportBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8, borderWidth: 1, borderRadius: 8 },
+  exportText: { fontFamily: 'Cairo_700Bold', fontSize: 13 },
+  filterBar: { padding: 12, borderBottomWidth: 1 },
+  dateRow: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  filterLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginBottom: 4, textAlign: 'right' },
+  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1 },
+  chipText: { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
+  tabsRow: { flexDirection: 'row', gap: 10, padding: 12 },
+  tab: { flex: 1, paddingVertical: 9, alignItems: 'center', borderRadius: 18, borderWidth: 1 },
+  tabText: { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
+  listContent: { padding: 16, paddingBottom: 40 },
+  card: { borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 10 },
+  cardTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15, flex: 1 },
+  cardAmount: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
+  actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1 },
+  actionText: { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
+  empty: { fontFamily: 'Cairo_400Regular', fontSize: 14, textAlign: 'center', paddingVertical: 40 },
+  modalOverlay: { flex: 1, backgroundColor: '#00000060', justifyContent: 'center', alignItems: 'center', padding: 20 },
+  modal: { width: '100%', maxWidth: 400, borderRadius: 16, padding: 20 },
+  label: { fontFamily: 'Cairo_600SemiBold', fontSize: 14, marginBottom: 6 },
+  input: { fontFamily: 'Cairo_400Regular', height: 48, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontSize: 15 },
+  saveBtn: { height: 46, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
+});
