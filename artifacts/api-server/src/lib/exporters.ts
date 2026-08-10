@@ -20,7 +20,9 @@ function arabicFontPath(): string {
 export async function buildXlsx(tables: ReportTable[]): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   for (const table of tables) {
-    const ws = wb.addWorksheet(table.title.slice(0, 31), {
+    // Excel forbids these chars in sheet names: * ? : \ / [ ]
+    const sheetName = table.title.replace(/[*?:\\/\[\]]/g, '-').slice(0, 31);
+    const ws = wb.addWorksheet(sheetName, {
       views: [{ rightToLeft: true }],
     });
     ws.addRow([table.title]).font = { bold: true, size: 14 };

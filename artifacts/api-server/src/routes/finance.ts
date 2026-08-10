@@ -76,7 +76,14 @@ function rangeFilters(
   return conditions;
 }
 
-router.use("/costs", requireAuth, requireRole("manager", "accountant"));
+// GET + POST open to formwork_supervisor; PATCH/DELETE restricted to manager/accountant
+router.use("/costs", requireAuth, (req, res, next) => {
+  if (req.method === "GET" || req.method === "POST") {
+    requireRole("manager", "accountant", "formwork_supervisor")(req as AuthedRequest, res, next);
+  } else {
+    requireRole("manager", "accountant")(req as AuthedRequest, res, next);
+  }
+});
 router.use("/budgets", requireAuth, requireRole("manager", "accountant"));
 router.use("/payments", requireAuth, requireRole("manager", "accountant"));
 

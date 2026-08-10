@@ -8,6 +8,7 @@ import { DayPickerDropdown } from '@/components/DayPickerDropdown';
 import {
   createFormworkEntry,
   deleteFormworkEntry,
+  createCost,
   useListCraftsmen,
   useListProjects,
   getGetSupervisorReportQueryKey,
@@ -45,6 +46,12 @@ export default function NewFormworkEntry() {
   const [workers, setWorkers] = useState<WorkerEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Supervisor extra expenses
+  const [expenses, setExpenses] = useState<{ amount: string; description: string }[]>([]);
+  const [expenseAmount, setExpenseAmount] = useState('');
+  const [expenseDesc, setExpenseDesc] = useState('');
+  const [showExpenseInput, setShowExpenseInput] = useState(false);
 
   // Add worker modal state
   const [modalVisible, setModalVisible] = useState(false);
@@ -109,6 +116,20 @@ export default function NewFormworkEntry() {
     setWorkers(prev => prev.filter((_, i) => i !== index));
   };
 
+  const addExpense = () => {
+    const amt = parseFloat(expenseAmount);
+    if (!expenseAmount || isNaN(amt) || amt <= 0) return;
+    if (!expenseDesc.trim()) return;
+    setExpenses(prev => [...prev, { amount: expenseAmount, description: expenseDesc.trim() }]);
+    setExpenseAmount('');
+    setExpenseDesc('');
+    setShowExpenseInput(false);
+  };
+
+  const removeExpense = (index: number) => {
+    setExpenses(prev => prev.filter((_, i) => i !== index));
+  };
+
   const totalAmount = workers.reduce(
     (sum, w) => sum + parseFloat(w.dailyWage || '0') + parseFloat(w.extraAmount || '0'),
     0
@@ -143,6 +164,17 @@ export default function NewFormworkEntry() {
           status: 'submitted',
         });
         createdIds.push(entry.id);
+      }
+
+      // Submit supervisor expenses as project cost entries
+      for (const exp of expenses) {
+        await createCost({
+          projectId: projectId!,
+          date,
+          amount: parseFloat(exp.amount),
+          description: exp.description,
+          category: 'materials',
+        });
       }
 
       queryClient.invalidateQueries({ queryKey: getListFormworkEntriesQueryKey() });
@@ -262,6 +294,68 @@ export default function NewFormworkEntry() {
             </View>
           </View>
         )}
+
+        {/* ── Supervisor Expenses ── */}
+        <View style={styles.inputGroup}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <Text style={[styles.label, { color: colors.foreground, marginBottom: 0 }]}>مبالغ يدفعها المشرف</Text>
+            <Pressable
+              onPress={() => { setShowExpenseInput(v => !v); setExpenseAmount(''); setExpenseDesc(''); }}
+              style={[styles.addWorkerBtn, { paddingHorizontal: 14, paddingVertical: 6, borderStyle: 'solid', borderRadius: 20 }]}
+            >
+              <Feather name={showExpenseInput ? 'x' : 'plus'} size={14} color={colors.primary} />
+              <Text style={[styles.addWorkerText, { color: colors.primary, fontSize: 13 }]}>
+                {showExpenseInput ? 'إلغاء' : 'إضافة'}
+              </Text>
+            </Pressable>
+          </View>
+
+          {/* Existing expenses */}
+          {expenses.map((exp, i) => (
+            <View key={i} style={[styles.workerRow, { backgroundColor: colors.background, borderColor: colors.border, marginBottom: 8 }]}>
+              <Feather name="dollar-sign" size={16} color={colors.accent} style={{ marginLeft: 8 }} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.workerName, { color: colors.foreground }]}>{exp.description}</Text>
+                <Text style={[styles.workerWage, { color: colors.mutedForeground }]}>{exp.amount} د.أ</Text>
+              </View>
+              <Pressable onPress={() => removeExpense(i)} hitSlop={8}
+                style={[styles.removeBtn, { backgroundColor: colors.destructive + '1A' }]}>
+                <Feather name="x" size={14} color={colors.destructive} />
+              </Pressable>
+            </View>
+          ))}
+
+          {/* New expense input */}
+          {showExpenseInput && (
+            <View style={[styles.workerRow, { backgroundColor: colors.background, borderColor: colors.primary, flexDirection: 'column', alignItems: 'stretch', gap: 10, padding: 12 }]}>
+              <TextInput
+                style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                value={expenseDesc}
+                onChangeText={setExpenseDesc}
+                placeholder="وصف المبلغ (مثال: وقود، أدوات...)"
+                placeholderTextColor={colors.mutedForeground}
+                textAlign="right"
+              />
+              <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+                <TextInput
+                  style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border, flex: 1 }]}
+                  value={expenseAmount}
+                  onChangeText={setExpenseAmount}
+                  placeholder="المبلغ (د.أ)"
+                  placeholderTextColor={colors.mutedForeground}
+                  keyboardType="decimal-pad"
+                  textAlign="right"
+                />
+                <Pressable
+                  onPress={addExpense}
+                  style={[styles.button, { backgroundColor: colors.primary, paddingHorizontal: 20, height: 44 }]}
+                >
+                  <Text style={[styles.buttonText, { color: colors.primaryForeground, fontSize: 14 }]}>إضافة</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+        </View>
 
         {error && (
           <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>

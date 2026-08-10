@@ -278,7 +278,7 @@ export default function ManagerProjectDetails() {
 
       {isAddCostMode ? (
         /* ── Add cost form ── */
-        <KeyboardAwareScrollViewCompat style={styles.addCostContainer}>
+        <KeyboardAwareScrollViewCompat style={{ flex: 1 }} contentContainerStyle={styles.addCostContainer}>
           <Text style={[styles.addCostTitle, { color: colors.foreground }]}>إضافة مصروف / فاتورة</Text>
 
           {/* نوع المصروف */}
