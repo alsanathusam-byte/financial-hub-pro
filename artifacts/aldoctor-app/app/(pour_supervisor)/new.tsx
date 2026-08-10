@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, Pressable, TextInput, ActivityIndicator, Alert 
 import { useColors } from '@/hooks/useColors';
 import { useRouter } from 'expo-router';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
-import { ArabicDatePicker } from '@/components/ArabicDatePicker';
+import { DayPickerDropdown } from '@/components/DayPickerDropdown';
 import { useCreatePourEntry, useListProjects } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getGetSupervisorReportQueryKey, getListPourEntriesQueryKey } from '@workspace/api-client-react';
@@ -114,10 +114,11 @@ export default function NewPourEntry() {
 
         {/* Date picker */}
         <View style={styles.inputGroup}>
-          <ArabicDatePicker
-            label="تاريخ الصبة *"
+          <Text style={[styles.label, { color: colors.foreground }]}>تاريخ الصبة *</Text>
+          <DayPickerDropdown
             value={date}
-            onChange={setDate}
+            onSelect={setDate}
+            placeholder="اختر تاريخ الصبة"
           />
         </View>
 

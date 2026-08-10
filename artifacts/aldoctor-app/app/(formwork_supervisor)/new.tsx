@@ -4,7 +4,7 @@ import { useColors } from '@/hooks/useColors';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
-import { ArabicDatePicker } from '@/components/ArabicDatePicker';
+import { DayPickerDropdown } from '@/components/DayPickerDropdown';
 import {
   createFormworkEntry,
   deleteFormworkEntry,
@@ -19,6 +19,7 @@ interface WorkerEntry {
   craftsmanId: number;
   craftsmanName: string;
   dailyWage: string;
+  extraAmount: string;
   notes: string;
 }
 
@@ -49,6 +50,7 @@ export default function NewFormworkEntry() {
   const [modalVisible, setModalVisible] = useState(false);
   const [modalCraftsmanId, setModalCraftsmanId] = useState<number | null>(null);
   const [modalDailyWage, setModalDailyWage] = useState('');
+  const [modalExtraAmount, setModalExtraAmount] = useState('');
   const [modalNotes, setModalNotes] = useState('');
   const [modalError, setModalError] = useState<string | null>(null);
 
@@ -69,6 +71,7 @@ export default function NewFormworkEntry() {
   const openAddWorkerModal = () => {
     setModalCraftsmanId(null);
     setModalDailyWage('');
+    setModalExtraAmount('');
     setModalNotes('');
     setModalError(null);
     setModalVisible(true);
@@ -84,6 +87,10 @@ export default function NewFormworkEntry() {
       setModalError('الرجاء إدخال يومية صحيحة');
       return;
     }
+    if (modalExtraAmount && isNaN(parseFloat(modalExtraAmount))) {
+      setModalError('المبلغ الإضافي يجب أن يكون رقماً صحيحاً');
+      return;
+    }
     const craftsman = allCraftsmen?.find(c => c.id === modalCraftsmanId);
     setWorkers(prev => [
       ...prev,
@@ -91,6 +98,7 @@ export default function NewFormworkEntry() {
         craftsmanId: modalCraftsmanId,
         craftsmanName: craftsman?.name || '',
         dailyWage: modalDailyWage,
+        extraAmount: modalExtraAmount,
         notes: modalNotes,
       },
     ]);
@@ -101,7 +109,10 @@ export default function NewFormworkEntry() {
     setWorkers(prev => prev.filter((_, i) => i !== index));
   };
 
-  const totalAmount = workers.reduce((sum, w) => sum + parseFloat(w.dailyWage || '0'), 0);
+  const totalAmount = workers.reduce(
+    (sum, w) => sum + parseFloat(w.dailyWage || '0') + parseFloat(w.extraAmount || '0'),
+    0
+  );
 
   const handleCreate = async () => {
     setError(null);
@@ -127,7 +138,7 @@ export default function NewFormworkEntry() {
           craftsmanId: worker.craftsmanId,
           days: 1,
           dailyWage: parseFloat(worker.dailyWage),
-          extraAmount: 0,
+          extraAmount: parseFloat(worker.extraAmount || '0'),
           notes: worker.notes.trim() || undefined,
           status: 'submitted',
         });
@@ -187,10 +198,11 @@ export default function NewFormworkEntry() {
 
         {/* Date picker */}
         <View style={styles.inputGroup}>
-          <ArabicDatePicker
-            label="تاريخ العمل *"
+          <Text style={[styles.label, { color: colors.foreground }]}>تاريخ العمل *</Text>
+          <DayPickerDropdown
             value={date}
-            onChange={setDate}
+            onSelect={setDate}
+            placeholder="اختر تاريخ العمل"
           />
         </View>
 
@@ -210,7 +222,8 @@ export default function NewFormworkEntry() {
                     <Text style={[styles.workerName, { color: colors.foreground }]}>{w.craftsmanName}</Text>
                     <Text style={[styles.workerWage, { color: colors.mutedForeground }]}>
                       اليومية: {w.dailyWage} د.أ
-                      {w.notes ? ` • ${w.notes}` : ''}
+                      {parseFloat(w.extraAmount || '0') > 0 ? `  •  إضافي: ${w.extraAmount} د.أ` : ''}
+                      {w.notes ? `  •  ${w.notes}` : ''}
                     </Text>
                   </View>
                   <Pressable
@@ -320,6 +333,19 @@ export default function NewFormworkEntry() {
               value={modalDailyWage}
               onChangeText={setModalDailyWage}
               placeholder="مثال: 25"
+              placeholderTextColor={colors.mutedForeground}
+              keyboardType="decimal-pad"
+              textAlign="right"
+            />
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={[styles.label, { color: colors.foreground }]}>مبلغ إضافي (د.أ)</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+              value={modalExtraAmount}
+              onChangeText={setModalExtraAmount}
+              placeholder="0 (اختياري)"
               placeholderTextColor={colors.mutedForeground}
               keyboardType="decimal-pad"
               textAlign="right"

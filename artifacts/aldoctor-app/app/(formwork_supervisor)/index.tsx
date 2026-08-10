@@ -95,29 +95,42 @@ export default function FormworkHome() {
           </Pressable>
         </View>
 
-        {report?.formworkEntries.slice(0, 5).map((entry) => (
-          <View key={`fe_${entry.id}`} style={[styles.listItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={styles.listItemIcon}>
-              <Feather name="clock" size={20} color={colors.primary} />
+        {(() => {
+          // Group entries by date, show last 5 days
+          const grouped = new Map<string, { total: number; workerCount: number; projects: Set<string> }>();
+          for (const entry of report?.formworkEntries ?? []) {
+            const existing = grouped.get(entry.date);
+            const amount = entry.days * entry.dailyWage + entry.extraAmount;
+            if (existing) {
+              existing.total += amount;
+              existing.workerCount += 1;
+              existing.projects.add(entry.projectName);
+            } else {
+              grouped.set(entry.date, { total: amount, workerCount: 1, projects: new Set([entry.projectName]) });
+            }
+          }
+          const days = Array.from(grouped.entries())
+            .sort((a, b) => b[0].localeCompare(a[0]))
+            .slice(0, 5);
+          return days.map(([dateStr, info]) => (
+            <View key={dateStr} style={[styles.listItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={styles.listItemIcon}>
+                <Feather name="calendar" size={20} color={colors.primary} />
+              </View>
+              <View style={styles.listItemContent}>
+                <Text style={[styles.listItemTitle, { color: colors.foreground }]}>
+                  {format(new Date(dateStr), 'dd MMM yyyy', { locale: ar })}
+                </Text>
+                <Text style={[styles.listItemSubtitle, { color: colors.mutedForeground }]}>
+                  {info.workerCount} {info.workerCount === 1 ? 'عامل' : 'عمال'} • {Array.from(info.projects).join('، ')}
+                </Text>
+              </View>
+              <Text style={[styles.listItemAmount, { color: colors.primary }]}>
+                {formatJOD(info.total)}
+              </Text>
             </View>
-            <View style={styles.listItemContent}>
-              <Text style={[styles.listItemTitle, { color: colors.foreground }]}>
-                {entry.craftsmanName}
-              </Text>
-              <Text style={[styles.listItemSubtitle, { color: colors.mutedForeground }]}>
-                {format(new Date(entry.date), 'dd MMM yyyy', { locale: ar })} • {entry.projectName}
-              </Text>
-            </View>
-            <View style={{ alignItems: 'center' }}>
-              <Text style={[styles.listItemAmount, { color: colors.foreground }]}>
-                {formatJOD((entry.days * entry.dailyWage) + entry.extraAmount)}
-              </Text>
-              <Text style={[styles.listItemSubtitle, { color: colors.mutedForeground, marginTop: 2 }]}>
-                {entry.days} أيام
-              </Text>
-            </View>
-          </View>
-        ))}
+          ));
+        })()}
 
         {(!report || report.formworkEntries.length === 0) && (
           <View style={styles.emptyState}>
