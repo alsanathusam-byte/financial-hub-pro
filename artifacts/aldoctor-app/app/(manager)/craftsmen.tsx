@@ -1,131 +1,86 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, Alert, Modal, TextInput } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Alert, Modal, TextInput, RefreshControl } from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import { useListCraftsmen, useCreateCraftsman, useUpdateCraftsman, useDeleteCraftsman, useGetCraftsmanReport, Craftsman } from '@workspace/api-client-react';
+import {
+  useListUsers,
+  useGetSupervisorReport,
+  useListCraftsmen,
+  useCreateCraftsman,
+  useUpdateCraftsman,
+  useDeleteCraftsman,
+  Craftsman,
+  User,
+} from '@workspace/api-client-react';
 import { Feather } from '@expo/vector-icons';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { useQueryClient } from '@tanstack/react-query';
-import { getListCraftsmenQueryKey, getGetCraftsmanReportQueryKey } from '@workspace/api-client-react';
-import { format } from 'date-fns';
-import { ar } from 'date-fns/locale';
+import { getListCraftsmenQueryKey } from '@workspace/api-client-react';
 
-// Modal for showing craftsman financial report + access to edit
-function CraftsmanDetailModal({ craftsman, visible, onClose, onEdit, colors }: {
-  craftsman: Craftsman | null;
-  visible: boolean;
-  onClose: () => void;
-  onEdit: () => void;
-  colors: any;
-}) {
-  const craftsmanId = craftsman?.id ?? 0;
-  const { data: report, isLoading } = useGetCraftsmanReport(craftsmanId, undefined, {
-    query: {
-      enabled: visible && !!craftsmanId,
-      queryKey: getGetCraftsmanReportQueryKey(craftsmanId),
-    }
-  });
+// ─── بطاقة ملخص مسؤول الطوبار ─────────────────────────────────────
+function SupervisorSummaryCard({ user, colors }: { user: User; colors: any }) {
+  const { data: report, isLoading } = useGetSupervisorReport({ userId: user.id });
 
-  const formatJOD = (amount: number) => {
-    return `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
-  };
+  const formatJOD = (n: number) =>
+    `${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: colors.background }}>
-        <View style={[detailStyles.header, { borderBottomColor: colors.border }]}>
-          <Pressable onPress={onClose}>
-            <Feather name="x" size={24} color={colors.foreground} />
-          </Pressable>
-          <Text style={[detailStyles.title, { color: colors.foreground }]}>{craftsman?.name}</Text>
-          <Pressable
-            style={[detailStyles.editBtn, { backgroundColor: colors.primary + '1A', borderColor: colors.primary }]}
-            onPress={onEdit}
-          >
-            <Feather name="edit-2" size={16} color={colors.primary} />
-            <Text style={[detailStyles.editBtnText, { color: colors.primary }]}>تعديل البيانات</Text>
-          </Pressable>
+    <View style={[card.container, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <View style={card.header}>
+        <View style={[card.avatar, { backgroundColor: '#3B82F6' + '1A' }]}>
+          <Feather name="layers" size={20} color="#3B82F6" />
         </View>
-
-        {isLoading ? (
-          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-            <ActivityIndicator size="large" color={colors.primary} />
-          </View>
-        ) : (
-          <KeyboardAwareScrollViewCompat style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }}>
-            <View style={detailStyles.statsRow}>
-              <View style={[detailStyles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                <Text style={[detailStyles.statLabel, { color: colors.mutedForeground }]}>إجمالي المستحق</Text>
-                <Text style={[detailStyles.statValue, { color: colors.foreground }]}>{formatJOD(report?.totalEarned ?? 0)}</Text>
-              </View>
-              <View style={[detailStyles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                <Text style={[detailStyles.statLabel, { color: colors.mutedForeground }]}>إجمالي المدفوع</Text>
-                <Text style={[detailStyles.statValue, { color: colors.accent }]}>{formatJOD(report?.totalPaid ?? 0)}</Text>
-              </View>
-              <View style={[detailStyles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                <Text style={[detailStyles.statLabel, { color: colors.mutedForeground }]}>المتبقي</Text>
-                <Text style={[detailStyles.statValue, { color: (report?.remaining ?? 0) > 0 ? colors.destructive : colors.primary }]}>
-                  {formatJOD(report?.remaining ?? 0)}
-                </Text>
-              </View>
-            </View>
-
-            {(report?.payments?.length ?? 0) > 0 && (
-              <View style={{ marginTop: 16 }}>
-                <Text style={[detailStyles.sectionLabel, { color: colors.foreground }]}>سجل الدفعات</Text>
-                {report!.payments.map(payment => (
-                  <View key={payment.id} style={[detailStyles.paymentRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[{ fontFamily: 'Cairo_700Bold', fontSize: 15, color: colors.foreground }]}>
-                        {formatJOD(payment.amount)}
-                      </Text>
-                      {payment.notes && (
-                        <Text style={[{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground, marginTop: 2 }]}>
-                          {payment.notes}
-                        </Text>
-                      )}
-                    </View>
-                    <Text style={[{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground }]}>
-                      {format(new Date(payment.date), 'dd MMM yyyy', { locale: ar })}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            )}
-
-            {(report?.payments?.length ?? 0) === 0 && (
-              <View style={detailStyles.emptyPayments}>
-                <Text style={[{ fontFamily: 'Cairo_400Regular', color: colors.mutedForeground, fontSize: 14 }]}>لا يوجد دفعات مسجلة</Text>
-              </View>
-            )}
-          </KeyboardAwareScrollViewCompat>
-        )}
+        <Text style={[card.name, { color: colors.foreground }]}>{user.name}</Text>
       </View>
-    </Modal>
+
+      {isLoading ? (
+        <ActivityIndicator size="small" color={colors.primary} style={{ marginTop: 12 }} />
+      ) : (
+        <View style={card.statsRow}>
+          <View style={card.stat}>
+            <Text style={[card.statLabel, { color: colors.mutedForeground }]}>المجموع الكلي</Text>
+            <Text style={[card.statValue, { color: colors.foreground }]}>{formatJOD(report?.totalWork ?? 0)}</Text>
+          </View>
+          <View style={[card.divider, { backgroundColor: colors.border }]} />
+          <View style={card.stat}>
+            <Text style={[card.statLabel, { color: colors.mutedForeground }]}>المدفوع</Text>
+            <Text style={[card.statValue, { color: '#10B981' }]}>{formatJOD(report?.totalPaid ?? 0)}</Text>
+          </View>
+          <View style={[card.divider, { backgroundColor: colors.border }]} />
+          <View style={card.stat}>
+            <Text style={[card.statLabel, { color: colors.mutedForeground }]}>المتبقي</Text>
+            <Text style={[card.statValue, { color: (report?.remaining ?? 0) > 0 ? '#EF4444' : colors.mutedForeground }]}>
+              {formatJOD(report?.remaining ?? 0)}
+            </Text>
+          </View>
+        </View>
+      )}
+    </View>
   );
 }
 
+// ─── الشاشة الرئيسية ────────────────────────────────────────────────
 export default function CraftsmenScreen() {
   const colors = useColors();
   const queryClient = useQueryClient();
 
-  const { data: craftsmen, isLoading, refetch, isRefetching } = useListCraftsmen();
+  const { data: users, isLoading: isLoadingUsers, refetch: refetchUsers, isRefetching } = useListUsers();
+  const { data: craftsmen, isLoading: isLoadingCraftsmen, refetch: refetchCraftsmen } = useListCraftsmen();
   const createMutation = useCreateCraftsman();
   const updateMutation = useUpdateCraftsman();
   const deleteMutation = useDeleteCraftsman();
 
-  const [detailCraftsman, setDetailCraftsman] = useState<Craftsman | null>(null);
-  const [isDetailVisible, setIsDetailVisible] = useState(false);
-
   const [isEditModalVisible, setIsEditModalVisible] = useState(false);
   const [editingCraftsman, setEditingCraftsman] = useState<Craftsman | null>(null);
-
   const [name, setName] = useState('');
   const [category, setCategory] = useState('طوبار');
   const [phone, setPhone] = useState('');
   const [defaultWage, setDefaultWage] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [showCraftsmenList, setShowCraftsmenList] = useState(false);
 
-  const categories = ['طوبار', 'عامل', 'صب', 'أخرى'];
+  const categories = ['طوبار', 'صب', 'أخرى'];
+
+  const formworkSupervisors = users?.filter(u => u.role === 'formwork_supervisor' && u.active) ?? [];
 
   const resetForm = () => {
     setEditingCraftsman(null);
@@ -136,178 +91,116 @@ export default function CraftsmenScreen() {
     setError(null);
   };
 
-  const openAddModal = () => {
-    resetForm();
-    setIsEditModalVisible(true);
-  };
+  const openAddModal = () => { resetForm(); setIsEditModalVisible(true); };
 
-  const openEditModal = (craftsman: Craftsman) => {
-    setEditingCraftsman(craftsman);
-    setName(craftsman.name);
-    setCategory(craftsman.category);
-    setPhone(craftsman.phone || '');
-    setDefaultWage(craftsman.defaultDailyWage ? craftsman.defaultDailyWage.toString() : '');
+  const openEditModal = (c: Craftsman) => {
+    setEditingCraftsman(c);
+    setName(c.name);
+    setCategory(c.category);
+    setPhone(c.phone || '');
+    setDefaultWage(c.defaultDailyWage != null ? String(c.defaultDailyWage) : '');
     setError(null);
-    setIsDetailVisible(false);
     setIsEditModalVisible(true);
   };
 
-  const openDetailModal = (craftsman: Craftsman) => {
-    setDetailCraftsman(craftsman);
-    setIsDetailVisible(true);
-  };
-
-  const handleDelete = (craftsman: Craftsman) => {
-    Alert.alert(
-      "حذف الصنايعي",
-      `هل أنت متأكد من حذف ${craftsman.name}؟ هذا الإجراء قد يفشل إذا كان لديه حركات مسجلة.`,
-      [
-        { text: "إلغاء", style: "cancel" },
-        {
-          text: "حذف",
-          style: "destructive",
-          onPress: () => {
-            deleteMutation.mutate(
-              { id: craftsman.id },
-              {
-                onSuccess: () => queryClient.invalidateQueries({ queryKey: getListCraftsmenQueryKey() }),
-                onError: () => Alert.alert("خطأ", "لا يمكن حذف صنايعي له حركات مسجلة. يفضل تعديل حالته لغير نشط.")
-              }
-            );
-          }
-        }
-      ]
-    );
+  const handleDelete = (c: Craftsman) => {
+    Alert.alert('حذف الصنايعي', `هل أنت متأكد من حذف ${c.name}؟`, [
+      { text: 'إلغاء', style: 'cancel' },
+      {
+        text: 'حذف', style: 'destructive',
+        onPress: () => deleteMutation.mutate({ id: c.id }, {
+          onSuccess: () => queryClient.invalidateQueries({ queryKey: getListCraftsmenQueryKey() }),
+          onError: () => Alert.alert('خطأ', 'لا يمكن حذف صنايعي له حركات مسجلة.'),
+        }),
+      },
+    ]);
   };
 
   const handleSave = () => {
     setError(null);
-    if (!name.trim()) {
-      setError('الرجاء إدخال اسم الصنايعي');
-      return;
-    }
-
+    if (!name.trim()) { setError('الرجاء إدخال الاسم'); return; }
     const wageNum = defaultWage ? parseFloat(defaultWage) : undefined;
-    if (defaultWage && isNaN(wageNum as number)) {
-      setError('الرجاء إدخال يومية صحيحة');
-      return;
-    }
+    if (defaultWage && isNaN(wageNum as number)) { setError('يومية غير صحيحة'); return; }
 
-    const payload = {
-      name: name.trim(),
-      category: category,
-      phone: phone.trim() || undefined,
-      defaultDailyWage: wageNum
+    const payload = { name: name.trim(), category, phone: phone.trim() || undefined, defaultDailyWage: wageNum };
+    const opts = {
+      onSuccess: () => { setIsEditModalVisible(false); queryClient.invalidateQueries({ queryKey: getListCraftsmenQueryKey() }); },
+      onError: (err: any) => setError(err?.message || 'فشل الحفظ'),
     };
-
-    if (editingCraftsman) {
-      updateMutation.mutate(
-        { id: editingCraftsman.id, data: payload },
-        {
-          onSuccess: () => {
-            setIsEditModalVisible(false);
-            queryClient.invalidateQueries({ queryKey: getListCraftsmenQueryKey() });
-          },
-          onError: (err) => setError(err.message || 'فشل التعديل')
-        }
-      );
-    } else {
-      createMutation.mutate(
-        { data: payload },
-        {
-          onSuccess: () => {
-            setIsEditModalVisible(false);
-            queryClient.invalidateQueries({ queryKey: getListCraftsmenQueryKey() });
-          },
-          onError: (err) => setError(err.message || 'فشل الإضافة')
-        }
-      );
-    }
+    editingCraftsman
+      ? updateMutation.mutate({ id: editingCraftsman.id, data: payload }, opts)
+      : createMutation.mutate({ data: payload }, opts);
   };
 
+  const isLoading = isLoadingUsers || isLoadingCraftsmen;
+
   if (isLoading) {
-    return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
+    return <View style={[s.center, { backgroundColor: colors.background }]}><ActivityIndicator size="large" color={colors.primary} /></View>;
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <FlatList
-        data={craftsmen}
-        keyExtractor={(item) => item.id.toString()}
-        contentContainerStyle={styles.listContent}
-        onRefresh={refetch}
-        refreshing={isRefetching}
-        renderItem={({ item }) => (
-          <Pressable
-            style={({ pressed }) => [styles.card, { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.85 : 1 }]}
-            onPress={() => openDetailModal(item)}
-          >
-            <View style={styles.cardHeader}>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.name, { color: colors.foreground }]}>{item.name}</Text>
-                <View style={[styles.categoryBadge, { backgroundColor: colors.secondary }]}>
-                  <Text style={[styles.categoryText, { color: colors.secondaryForeground }]}>{item.category}</Text>
-                </View>
-              </View>
-              <Pressable
-                style={[styles.deleteButton, { backgroundColor: colors.destructive + '1A' }]}
-                onPress={() => handleDelete(item)}
-              >
-                <Feather name="trash-2" size={16} color={colors.destructive} />
-              </Pressable>
-            </View>
-
-            <View style={styles.cardDetails}>
-              {item.phone && (
-                <View style={styles.detailRow}>
-                  <Feather name="phone" size={14} color={colors.mutedForeground} />
-                  <Text style={[styles.detailText, { color: colors.mutedForeground }]}>{item.phone}</Text>
-                </View>
-              )}
-              {item.defaultDailyWage != null && (
-                <View style={styles.detailRow}>
-                  <Feather name="dollar-sign" size={14} color={colors.primary} />
-                  <Text style={[styles.detailText, { color: colors.foreground, fontFamily: 'Cairo_600SemiBold' }]}>
-                    {item.defaultDailyWage} د.أ / يوم
-                  </Text>
-                </View>
-              )}
-            </View>
-          </Pressable>
-        )}
-        ListEmptyComponent={
-          <View style={styles.emptyState}>
-            <Feather name="users" size={48} color={colors.mutedForeground} style={{ marginBottom: 16 }} />
-            <Text style={[styles.emptyTitle, { color: colors.foreground }]}>لا يوجد صنايعية</Text>
-          </View>
-        }
-      />
-
-      <Pressable
-        style={[styles.fab, { backgroundColor: colors.primary }]}
-        onPress={openAddModal}
+    <View style={[s.container, { backgroundColor: colors.background }]}>
+      <ScrollView
+        contentContainerStyle={{ padding: 16, paddingBottom: 96 }}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { refetchUsers(); refetchCraftsmen(); }} colors={[colors.primary]} />}
       >
+        {/* ── ملخص مسؤولي الطوبار ── */}
+        {formworkSupervisors.length > 0 ? (
+          <>
+            <Text style={[s.sectionTitle, { color: colors.foreground }]}>ملخص مسؤولي الطوبار</Text>
+            {formworkSupervisors.map(u => (
+              <SupervisorSummaryCard key={u.id} user={u} colors={colors} />
+            ))}
+          </>
+        ) : (
+          <View style={[s.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Feather name="users" size={36} color={colors.mutedForeground} style={{ marginBottom: 10 }} />
+            <Text style={{ fontFamily: 'Cairo_400Regular', color: colors.mutedForeground }}>لا يوجد مسؤولو طوبار</Text>
+          </View>
+        )}
+
+        {/* ── قائمة الصنايعية (قابلة للإخفاء) ── */}
+        <Pressable
+          style={[s.toggleBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+          onPress={() => setShowCraftsmenList(v => !v)}
+        >
+          <Feather name="tool" size={16} color={colors.primary} />
+          <Text style={[s.toggleBtnText, { color: colors.primary }]}>إدارة الصنايعية ({craftsmen?.length ?? 0})</Text>
+          <Feather name={showCraftsmenList ? 'chevron-up' : 'chevron-down'} size={16} color={colors.mutedForeground} />
+        </Pressable>
+
+        {showCraftsmenList && (craftsmen ?? []).map(item => (
+          <Pressable
+            key={item.id}
+            style={[s.craftsmanCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+            onPress={() => openEditModal(item)}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={[s.craftsmanName, { color: colors.foreground }]}>{item.name}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
+                <Text style={[s.badge, { backgroundColor: colors.secondary, color: colors.secondaryForeground }]}>{item.category}</Text>
+                {item.defaultDailyWage != null && (
+                  <Text style={[s.wage, { color: colors.mutedForeground }]}>{item.defaultDailyWage} د.أ/يوم</Text>
+                )}
+              </View>
+            </View>
+            <Pressable style={[s.deleteBtn, { backgroundColor: colors.destructive + '1A' }]} onPress={() => handleDelete(item)}>
+              <Feather name="trash-2" size={15} color={colors.destructive} />
+            </Pressable>
+          </Pressable>
+        ))}
+      </ScrollView>
+
+      {/* ── زر إضافة صنايعي ── */}
+      <Pressable style={[s.fab, { backgroundColor: colors.primary }]} onPress={openAddModal}>
         <Feather name="plus" size={24} color={colors.primaryForeground} />
       </Pressable>
 
-      {/* Financial Detail Modal */}
-      <CraftsmanDetailModal
-        craftsman={detailCraftsman}
-        visible={isDetailVisible}
-        onClose={() => setIsDetailVisible(false)}
-        onEdit={() => detailCraftsman && openEditModal(detailCraftsman)}
-        colors={colors}
-      />
-
-      {/* Edit / Create Modal */}
+      {/* ── Modal تعديل / إضافة ── */}
       <Modal visible={isEditModalVisible} animationType="slide" presentationStyle="formSheet" onRequestClose={() => setIsEditModalVisible(false)}>
         <KeyboardAwareScrollViewCompat style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: 16 }}>
-          <View style={styles.modalHeader}>
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+          <View style={s.modalHeader}>
+            <Text style={[s.modalTitle, { color: colors.foreground }]}>
               {editingCraftsman ? 'تعديل بيانات الصنايعي' : 'إضافة صنايعي جديد'}
             </Text>
             <Pressable onPress={() => setIsEditModalVisible(false)}>
@@ -315,82 +208,49 @@ export default function CraftsmenScreen() {
             </Pressable>
           </View>
 
-          <View style={styles.inputGroup}>
-            <Text style={[styles.label, { color: colors.foreground }]}>الاسم *</Text>
-            <TextInput
-              style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-              value={name}
-              onChangeText={setName}
-              placeholder="مثال: أبو محمد الطوبرجي"
-              placeholderTextColor={colors.mutedForeground}
-              textAlign="right"
-            />
+          <View style={s.inputGroup}>
+            <Text style={[s.label, { color: colors.foreground }]}>الاسم *</Text>
+            <TextInput style={[s.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+              value={name} onChangeText={setName} placeholder="مثال: أبو محمد" placeholderTextColor={colors.mutedForeground} textAlign="right" />
           </View>
 
-          <View style={styles.inputGroup}>
-            <Text style={[styles.label, { color: colors.foreground }]}>التصنيف *</Text>
-            <View style={styles.chipContainer}>
-              {categories.map((cat) => (
-                <Pressable
-                  key={cat}
-                  style={[
-                    styles.chip,
-                    {
-                      backgroundColor: category === cat ? colors.primary : colors.card,
-                      borderColor: category === cat ? colors.primary : colors.border
-                    }
-                  ]}
-                  onPress={() => setCategory(cat)}
-                >
-                  <Text style={[
-                    styles.chipText,
-                    { color: category === cat ? colors.primaryForeground : colors.foreground }
-                  ]}>
-                    {cat}
-                  </Text>
+          <View style={s.inputGroup}>
+            <Text style={[s.label, { color: colors.foreground }]}>التصنيف *</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {categories.map(cat => (
+                <Pressable key={cat}
+                  style={[s.chip, { backgroundColor: category === cat ? colors.primary : colors.card, borderColor: category === cat ? colors.primary : colors.border }]}
+                  onPress={() => setCategory(cat)}>
+                  <Text style={{ fontFamily: 'Cairo_600SemiBold', fontSize: 14, color: category === cat ? colors.primaryForeground : colors.foreground }}>{cat}</Text>
                 </Pressable>
               ))}
             </View>
           </View>
 
-          <View style={styles.inputGroup}>
-            <Text style={[styles.label, { color: colors.foreground }]}>رقم الهاتف</Text>
-            <TextInput
-              style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-              value={phone}
-              onChangeText={setPhone}
-              placeholder="079xxxxxxx"
-              placeholderTextColor={colors.mutedForeground}
-              keyboardType="phone-pad"
-              textAlign="right"
-            />
+          <View style={s.inputGroup}>
+            <Text style={[s.label, { color: colors.foreground }]}>اليومية الافتراضية (د.أ)</Text>
+            <TextInput style={[s.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+              value={defaultWage} onChangeText={setDefaultWage} placeholder="مثال: 25" placeholderTextColor={colors.mutedForeground}
+              keyboardType="decimal-pad" textAlign="right" />
           </View>
 
-          <View style={styles.inputGroup}>
-            <Text style={[styles.label, { color: colors.foreground }]}>اليومية الافتراضية (د.أ)</Text>
-            <TextInput
-              style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-              value={defaultWage}
-              onChangeText={setDefaultWage}
-              placeholder="مثال: 25"
-              placeholderTextColor={colors.mutedForeground}
-              keyboardType="decimal-pad"
-              textAlign="right"
-            />
+          <View style={s.inputGroup}>
+            <Text style={[s.label, { color: colors.foreground }]}>رقم الهاتف</Text>
+            <TextInput style={[s.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+              value={phone} onChangeText={setPhone} placeholder="079xxxxxxx" placeholderTextColor={colors.mutedForeground}
+              keyboardType="phone-pad" textAlign="right" />
           </View>
 
-          {error && <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>}
+          {error && <Text style={[{ fontFamily: 'Cairo_400Regular', fontSize: 14, color: colors.destructive, marginBottom: 12 }]}>{error}</Text>}
 
           <Pressable
-            style={[styles.button, { backgroundColor: (createMutation.isPending || updateMutation.isPending) ? colors.muted : colors.primary, marginTop: 16 }]}
+            style={[s.saveBtn, { backgroundColor: createMutation.isPending || updateMutation.isPending ? colors.muted : colors.primary }]}
             onPress={handleSave}
             disabled={createMutation.isPending || updateMutation.isPending}
           >
-            {(createMutation.isPending || updateMutation.isPending) ? (
-              <ActivityIndicator color={colors.primaryForeground} />
-            ) : (
-              <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>حفظ</Text>
-            )}
+            {createMutation.isPending || updateMutation.isPending
+              ? <ActivityIndicator color={colors.primaryForeground} />
+              : <Text style={{ fontFamily: 'Cairo_700Bold', fontSize: 16, color: colors.primaryForeground }}>حفظ</Text>}
           </Pressable>
         </KeyboardAwareScrollViewCompat>
       </Modal>
@@ -398,45 +258,36 @@ export default function CraftsmenScreen() {
   );
 }
 
-const detailStyles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderBottomWidth: 1 },
-  title: { fontFamily: 'Cairo_700Bold', fontSize: 18, flex: 1, textAlign: 'center' },
-  editBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1 },
-  editBtnText: { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
-  statsRow: { flexDirection: 'row', gap: 8, marginBottom: 8 },
-  statCard: { flex: 1, borderWidth: 1, borderRadius: 12, padding: 12, alignItems: 'center' },
-  statLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 11, marginBottom: 6, textAlign: 'center' },
-  statValue: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
-  sectionLabel: { fontFamily: 'Cairo_700Bold', fontSize: 16, marginBottom: 12 },
-  paymentRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 10, padding: 12, marginBottom: 8 },
-  emptyPayments: { alignItems: 'center', paddingVertical: 32 },
+const card = StyleSheet.create({
+  container: { borderWidth: 1, borderRadius: 16, padding: 16, marginBottom: 14 },
+  header:    { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 },
+  avatar:    { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
+  name:      { fontFamily: 'Cairo_700Bold', fontSize: 16, flex: 1 },
+  statsRow:  { flexDirection: 'row', alignItems: 'center' },
+  stat:      { flex: 1, alignItems: 'center' },
+  statLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 11, marginBottom: 4, textAlign: 'center' },
+  statValue: { fontFamily: 'Cairo_700Bold', fontSize: 13 },
+  divider:   { width: 1, height: 36 },
 });
 
-const styles = StyleSheet.create({
+const s = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   container: { flex: 1 },
-  listContent: { padding: 16, paddingBottom: 80 },
-  card: { borderWidth: 1, borderRadius: 16, padding: 16, marginBottom: 12 },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
-  name: { fontFamily: 'Cairo_700Bold', fontSize: 16, marginBottom: 4 },
-  categoryBadge: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  categoryText: { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
-  deleteButton: { width: 32, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center' },
-  cardDetails: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#00000010' },
-  detailRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  detailText: { fontFamily: 'Cairo_400Regular', fontSize: 13 },
-  emptyState: { alignItems: 'center', paddingVertical: 64 },
-  emptyTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18 },
-  fab: { position: 'absolute', bottom: 24, right: 24, width: 56, height: 56, borderRadius: 28, justifyContent: 'center', alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 4 },
+  sectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18, marginBottom: 14 },
+  emptyCard: { borderWidth: 1, borderRadius: 16, padding: 32, alignItems: 'center', marginBottom: 16, borderStyle: 'dashed' },
+  toggleBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, marginBottom: 12 },
+  toggleBtnText: { fontFamily: 'Cairo_700Bold', fontSize: 15, flex: 1 },
+  craftsmanCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 14, padding: 14, marginBottom: 10 },
+  craftsmanName: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
+  badge: { fontFamily: 'Cairo_600SemiBold', fontSize: 11, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
+  wage:  { fontFamily: 'Cairo_400Regular', fontSize: 12 },
+  deleteBtn: { width: 32, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center' },
+  fab: { position: 'absolute', bottom: 24, right: 24, width: 56, height: 56, borderRadius: 28, justifyContent: 'center', alignItems: 'center', elevation: 4, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8 },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, marginTop: 8 },
-  modalTitle: { fontFamily: 'Cairo_700Bold', fontSize: 20 },
-  inputGroup: { marginBottom: 16 },
+  modalTitle:  { fontFamily: 'Cairo_700Bold', fontSize: 20 },
+  inputGroup:  { marginBottom: 16 },
   label: { fontFamily: 'Cairo_600SemiBold', fontSize: 14, marginBottom: 8, textAlign: 'left' },
   input: { fontFamily: 'Cairo_400Regular', height: 48, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontSize: 15 },
-  chipContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderWidth: 1, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20 },
-  chipText: { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
-  button: { height: 48, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
-  buttonText: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
-  errorText: { fontFamily: 'Cairo_400Regular', fontSize: 14, marginBottom: 16 }
+  chip:  { borderWidth: 1, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20 },
+  saveBtn: { height: 48, borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginTop: 8 },
 });

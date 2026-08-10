@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, Linking, TextInput } from 'react-native';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, Linking } from 'react-native';
 import { useColors } from '@/hooks/useColors';
+import { DayPickerDropdown } from '@/components/DayPickerDropdown';
 import { useGetAccountantReport, useExportReport, ExportRequestReportType, ExportRequestFormat } from '@workspace/api-client-react';
 import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
@@ -85,31 +86,22 @@ export default function ReconciliationScreen() {
         <View style={styles.filterRow}>
           <View style={styles.filterInputWrapper}>
             <Text style={[styles.filterLabel, { color: colors.mutedForeground }]}>من</Text>
-            <TextInput
-              style={[styles.filterInput, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+            <DayPickerDropdown
               value={fromDate}
-              onChangeText={setFromDate}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor={colors.mutedForeground}
-              textAlign="center"
+              onSelect={setFromDate}
+              placeholder="تاريخ البداية"
+              onClear={() => setFromDate('')}
             />
           </View>
           <View style={styles.filterInputWrapper}>
             <Text style={[styles.filterLabel, { color: colors.mutedForeground }]}>إلى</Text>
-            <TextInput
-              style={[styles.filterInput, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+            <DayPickerDropdown
               value={toDate}
-              onChangeText={setToDate}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor={colors.mutedForeground}
-              textAlign="center"
+              onSelect={setToDate}
+              placeholder="تاريخ النهاية"
+              onClear={() => setToDate('')}
             />
           </View>
-          {hasFilters && (
-            <Pressable style={[styles.clearBtn, { backgroundColor: colors.destructive + '1A' }]} onPress={clearFilters}>
-              <Feather name="x" size={16} color={colors.destructive} />
-            </Pressable>
-          )}
         </View>
 
         <View style={styles.exportRow}>

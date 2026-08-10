@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, Linking, Modal, TextInput, Alert } from 'react-native';
 import { useColors } from '@/hooks/useColors';
+import { DayPickerDropdown } from '@/components/DayPickerDropdown';
 import {
   useGetSupervisorReport,
   useExportReport,
@@ -217,34 +218,22 @@ export default function PourReportsScreen() {
         <View style={styles.dateRangeRow}>
           <View style={{ flex: 1 }}>
             <Text style={[styles.filterLabel, { color: colors.mutedForeground }]}>من تاريخ</Text>
-            <TextInput
-              style={[styles.filterInput, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+            <DayPickerDropdown
               value={filterFrom}
-              onChangeText={setFilterFrom}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor={colors.mutedForeground}
-              textAlign="right"
+              onSelect={setFilterFrom}
+              placeholder="اختر تاريخ البداية"
+              onClear={() => setFilterFrom('')}
             />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.filterLabel, { color: colors.mutedForeground }]}>إلى تاريخ</Text>
-            <TextInput
-              style={[styles.filterInput, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+            <DayPickerDropdown
               value={filterTo}
-              onChangeText={setFilterTo}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor={colors.mutedForeground}
-              textAlign="right"
+              onSelect={setFilterTo}
+              placeholder="اختر تاريخ النهاية"
+              onClear={() => setFilterTo('')}
             />
           </View>
-          {(filterFrom || filterTo) && (
-            <Pressable
-              style={[styles.clearBtn, { backgroundColor: colors.muted }]}
-              onPress={() => { setFilterFrom(''); setFilterTo(''); }}
-            >
-              <Feather name="x" size={14} color={colors.mutedForeground} />
-            </Pressable>
-          )}
         </View>
       </View>
 
