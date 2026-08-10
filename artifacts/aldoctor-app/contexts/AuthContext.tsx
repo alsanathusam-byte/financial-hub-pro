@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 import { User, setAuthTokenGetter } from '@workspace/api-client-react';
 
 interface AuthContextData {
@@ -54,7 +55,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = async () => {
     await AsyncStorage.removeItem('auth_token');
     await AsyncStorage.removeItem('auth_user');
-    await AsyncStorage.removeItem('remember_me_credentials');
+    await SecureStore.deleteItemAsync('remember_me_credentials');
     setToken(null);
     setUser(null);
   };
