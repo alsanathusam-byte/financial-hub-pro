@@ -1,28 +1,126 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, Alert, Modal, TextInput } from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import { useListCraftsmen, useCreateCraftsman, useUpdateCraftsman, useDeleteCraftsman, Craftsman } from '@workspace/api-client-react';
+import { useListCraftsmen, useCreateCraftsman, useUpdateCraftsman, useDeleteCraftsman, useGetCraftsmanReport, Craftsman } from '@workspace/api-client-react';
 import { Feather } from '@expo/vector-icons';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { useQueryClient } from '@tanstack/react-query';
-import { getListCraftsmenQueryKey } from '@workspace/api-client-react';
+import { getListCraftsmenQueryKey, getGetCraftsmanReportQueryKey } from '@workspace/api-client-react';
+import { format } from 'date-fns';
+import { ar } from 'date-fns/locale';
+
+// Modal for showing craftsman financial report + access to edit
+function CraftsmanDetailModal({ craftsman, visible, onClose, onEdit, colors }: {
+  craftsman: Craftsman | null;
+  visible: boolean;
+  onClose: () => void;
+  onEdit: () => void;
+  colors: any;
+}) {
+  const craftsmanId = craftsman?.id ?? 0;
+  const { data: report, isLoading } = useGetCraftsmanReport(craftsmanId, undefined, {
+    query: {
+      enabled: visible && !!craftsmanId,
+      queryKey: getGetCraftsmanReportQueryKey(craftsmanId),
+    }
+  });
+
+  const formatJOD = (amount: number) => {
+    return `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
+  };
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: colors.background }}>
+        <View style={[detailStyles.header, { borderBottomColor: colors.border }]}>
+          <Pressable onPress={onClose}>
+            <Feather name="x" size={24} color={colors.foreground} />
+          </Pressable>
+          <Text style={[detailStyles.title, { color: colors.foreground }]}>{craftsman?.name}</Text>
+          <Pressable
+            style={[detailStyles.editBtn, { backgroundColor: colors.primary + '1A', borderColor: colors.primary }]}
+            onPress={onEdit}
+          >
+            <Feather name="edit-2" size={16} color={colors.primary} />
+            <Text style={[detailStyles.editBtnText, { color: colors.primary }]}>تعديل البيانات</Text>
+          </Pressable>
+        </View>
+
+        {isLoading ? (
+          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+            <ActivityIndicator size="large" color={colors.primary} />
+          </View>
+        ) : (
+          <KeyboardAwareScrollViewCompat style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }}>
+            <View style={detailStyles.statsRow}>
+              <View style={[detailStyles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <Text style={[detailStyles.statLabel, { color: colors.mutedForeground }]}>إجمالي المستحق</Text>
+                <Text style={[detailStyles.statValue, { color: colors.foreground }]}>{formatJOD(report?.totalEarned ?? 0)}</Text>
+              </View>
+              <View style={[detailStyles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <Text style={[detailStyles.statLabel, { color: colors.mutedForeground }]}>إجمالي المدفوع</Text>
+                <Text style={[detailStyles.statValue, { color: colors.accent }]}>{formatJOD(report?.totalPaid ?? 0)}</Text>
+              </View>
+              <View style={[detailStyles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <Text style={[detailStyles.statLabel, { color: colors.mutedForeground }]}>المتبقي</Text>
+                <Text style={[detailStyles.statValue, { color: (report?.remaining ?? 0) > 0 ? colors.destructive : colors.primary }]}>
+                  {formatJOD(report?.remaining ?? 0)}
+                </Text>
+              </View>
+            </View>
+
+            {(report?.payments?.length ?? 0) > 0 && (
+              <View style={{ marginTop: 16 }}>
+                <Text style={[detailStyles.sectionLabel, { color: colors.foreground }]}>سجل الدفعات</Text>
+                {report!.payments.map(payment => (
+                  <View key={payment.id} style={[detailStyles.paymentRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[{ fontFamily: 'Cairo_700Bold', fontSize: 15, color: colors.foreground }]}>
+                        {formatJOD(payment.amount)}
+                      </Text>
+                      {payment.notes && (
+                        <Text style={[{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground, marginTop: 2 }]}>
+                          {payment.notes}
+                        </Text>
+                      )}
+                    </View>
+                    <Text style={[{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground }]}>
+                      {format(new Date(payment.date), 'dd MMM yyyy', { locale: ar })}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            {(report?.payments?.length ?? 0) === 0 && (
+              <View style={detailStyles.emptyPayments}>
+                <Text style={[{ fontFamily: 'Cairo_400Regular', color: colors.mutedForeground, fontSize: 14 }]}>لا يوجد دفعات مسجلة</Text>
+              </View>
+            )}
+          </KeyboardAwareScrollViewCompat>
+        )}
+      </View>
+    </Modal>
+  );
+}
 
 export default function CraftsmenScreen() {
   const colors = useColors();
   const queryClient = useQueryClient();
-  
+
   const { data: craftsmen, isLoading, refetch, isRefetching } = useListCraftsmen();
   const createMutation = useCreateCraftsman();
   const updateMutation = useUpdateCraftsman();
-  // We use useUpdateCraftsman to deactivate instead of delete since we don't want to lose history
-  // Actually, there's useDeleteCraftsman available, let's use it for deleting if needed, or active=false for soft delete
   const deleteMutation = useDeleteCraftsman();
 
-  const [isModalVisible, setIsModalVisible] = useState(false);
+  const [detailCraftsman, setDetailCraftsman] = useState<Craftsman | null>(null);
+  const [isDetailVisible, setIsDetailVisible] = useState(false);
+
+  const [isEditModalVisible, setIsEditModalVisible] = useState(false);
   const [editingCraftsman, setEditingCraftsman] = useState<Craftsman | null>(null);
-  
+
   const [name, setName] = useState('');
-  const [category, setCategory] = useState('طوبار'); // Default
+  const [category, setCategory] = useState('طوبار');
   const [phone, setPhone] = useState('');
   const [defaultWage, setDefaultWage] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +138,7 @@ export default function CraftsmenScreen() {
 
   const openAddModal = () => {
     resetForm();
-    setIsModalVisible(true);
+    setIsEditModalVisible(true);
   };
 
   const openEditModal = (craftsman: Craftsman) => {
@@ -50,7 +148,13 @@ export default function CraftsmenScreen() {
     setPhone(craftsman.phone || '');
     setDefaultWage(craftsman.defaultDailyWage ? craftsman.defaultDailyWage.toString() : '');
     setError(null);
-    setIsModalVisible(true);
+    setIsDetailVisible(false);
+    setIsEditModalVisible(true);
+  };
+
+  const openDetailModal = (craftsman: Craftsman) => {
+    setDetailCraftsman(craftsman);
+    setIsDetailVisible(true);
   };
 
   const handleDelete = (craftsman: Craftsman) => {
@@ -59,15 +163,15 @@ export default function CraftsmenScreen() {
       `هل أنت متأكد من حذف ${craftsman.name}؟ هذا الإجراء قد يفشل إذا كان لديه حركات مسجلة.`,
       [
         { text: "إلغاء", style: "cancel" },
-        { 
-          text: "حذف", 
+        {
+          text: "حذف",
           style: "destructive",
           onPress: () => {
             deleteMutation.mutate(
               { id: craftsman.id },
               {
                 onSuccess: () => queryClient.invalidateQueries({ queryKey: getListCraftsmenQueryKey() }),
-                onError: (err) => Alert.alert("خطأ", "لا يمكن حذف صنايعي له حركات مسجلة. يفضل تعديل حالته لغير نشط.")
+                onError: () => Alert.alert("خطأ", "لا يمكن حذف صنايعي له حركات مسجلة. يفضل تعديل حالته لغير نشط.")
               }
             );
           }
@@ -101,7 +205,7 @@ export default function CraftsmenScreen() {
         { id: editingCraftsman.id, data: payload },
         {
           onSuccess: () => {
-            setIsModalVisible(false);
+            setIsEditModalVisible(false);
             queryClient.invalidateQueries({ queryKey: getListCraftsmenQueryKey() });
           },
           onError: (err) => setError(err.message || 'فشل التعديل')
@@ -112,7 +216,7 @@ export default function CraftsmenScreen() {
         { data: payload },
         {
           onSuccess: () => {
-            setIsModalVisible(false);
+            setIsEditModalVisible(false);
             queryClient.invalidateQueries({ queryKey: getListCraftsmenQueryKey() });
           },
           onError: (err) => setError(err.message || 'فشل الإضافة')
@@ -138,9 +242,9 @@ export default function CraftsmenScreen() {
         onRefresh={refetch}
         refreshing={isRefetching}
         renderItem={({ item }) => (
-          <Pressable 
-            style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}
-            onPress={() => openEditModal(item)}
+          <Pressable
+            style={({ pressed }) => [styles.card, { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.85 : 1 }]}
+            onPress={() => openDetailModal(item)}
           >
             <View style={styles.cardHeader}>
               <View style={{ flex: 1 }}>
@@ -149,14 +253,14 @@ export default function CraftsmenScreen() {
                   <Text style={[styles.categoryText, { color: colors.secondaryForeground }]}>{item.category}</Text>
                 </View>
               </View>
-              <Pressable 
+              <Pressable
                 style={[styles.deleteButton, { backgroundColor: colors.destructive + '1A' }]}
                 onPress={() => handleDelete(item)}
               >
                 <Feather name="trash-2" size={16} color={colors.destructive} />
               </Pressable>
             </View>
-            
+
             <View style={styles.cardDetails}>
               {item.phone && (
                 <View style={styles.detailRow}>
@@ -183,20 +287,30 @@ export default function CraftsmenScreen() {
         }
       />
 
-      <Pressable 
+      <Pressable
         style={[styles.fab, { backgroundColor: colors.primary }]}
         onPress={openAddModal}
       >
         <Feather name="plus" size={24} color={colors.primaryForeground} />
       </Pressable>
 
-      <Modal visible={isModalVisible} animationType="slide" presentationStyle="formSheet" onRequestClose={() => setIsModalVisible(false)}>
+      {/* Financial Detail Modal */}
+      <CraftsmanDetailModal
+        craftsman={detailCraftsman}
+        visible={isDetailVisible}
+        onClose={() => setIsDetailVisible(false)}
+        onEdit={() => detailCraftsman && openEditModal(detailCraftsman)}
+        colors={colors}
+      />
+
+      {/* Edit / Create Modal */}
+      <Modal visible={isEditModalVisible} animationType="slide" presentationStyle="formSheet" onRequestClose={() => setIsEditModalVisible(false)}>
         <KeyboardAwareScrollViewCompat style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: 16 }}>
           <View style={styles.modalHeader}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>
               {editingCraftsman ? 'تعديل بيانات الصنايعي' : 'إضافة صنايعي جديد'}
             </Text>
-            <Pressable onPress={() => setIsModalVisible(false)}>
+            <Pressable onPress={() => setIsEditModalVisible(false)}>
               <Feather name="x" size={24} color={colors.foreground} />
             </Pressable>
           </View>
@@ -221,7 +335,7 @@ export default function CraftsmenScreen() {
                   key={cat}
                   style={[
                     styles.chip,
-                    { 
+                    {
                       backgroundColor: category === cat ? colors.primary : colors.card,
                       borderColor: category === cat ? colors.primary : colors.border
                     }
@@ -267,7 +381,7 @@ export default function CraftsmenScreen() {
 
           {error && <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>}
 
-          <Pressable 
+          <Pressable
             style={[styles.button, { backgroundColor: (createMutation.isPending || updateMutation.isPending) ? colors.muted : colors.primary, marginTop: 16 }]}
             onPress={handleSave}
             disabled={createMutation.isPending || updateMutation.isPending}
@@ -283,6 +397,20 @@ export default function CraftsmenScreen() {
     </View>
   );
 }
+
+const detailStyles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderBottomWidth: 1 },
+  title: { fontFamily: 'Cairo_700Bold', fontSize: 18, flex: 1, textAlign: 'center' },
+  editBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1 },
+  editBtnText: { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
+  statsRow: { flexDirection: 'row', gap: 8, marginBottom: 8 },
+  statCard: { flex: 1, borderWidth: 1, borderRadius: 12, padding: 12, alignItems: 'center' },
+  statLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 11, marginBottom: 6, textAlign: 'center' },
+  statValue: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
+  sectionLabel: { fontFamily: 'Cairo_700Bold', fontSize: 16, marginBottom: 12 },
+  paymentRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 10, padding: 12, marginBottom: 8 },
+  emptyPayments: { alignItems: 'center', paddingVertical: 32 },
+});
 
 const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },

@@ -1,31 +1,20 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, TextInput, ActivityIndicator, Alert } from 'react-native';
+import React from 'react';
+import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, RefreshControl } from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import { useGetAccountantReport, useCreatePayment, useCreateCost, useListCraftsmen, useListProjects, Craftsman, Project, useUploadInvoicePhoto } from '@workspace/api-client-react';
+import { useGetAccountantReport } from '@workspace/api-client-react';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
-import { useQueryClient } from '@tanstack/react-query';
-import { getGetAccountantReportQueryKey } from '@workspace/api-client-react';
-import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
-import * as ImagePicker from 'expo-image-picker';
 
 export default function AccountantHome() {
   const colors = useColors();
-  const queryClient = useQueryClient();
   const router = useRouter();
 
   const { data: report, isLoading, refetch, isRefetching } = useGetAccountantReport();
-  const { data: craftsmen } = useListCraftsmen();
-  const { data: projects } = useListProjects();
 
   const formatJOD = (amount: number) => {
     return `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
-  };
-
-  const handleRefresh = () => {
-    refetch();
   };
 
   if (isLoading) {
@@ -37,17 +26,23 @@ export default function AccountantHome() {
   }
 
   return (
-    <ScrollView 
+    <ScrollView
       style={[styles.container, { backgroundColor: colors.background }]}
       contentContainerStyle={{ paddingBottom: 24 }}
-      refreshControl={<React.Fragment><ActivityIndicator style={{display:'none'}}/></React.Fragment>} // using custom approach below
+      refreshControl={
+        <RefreshControl
+          refreshing={isRefetching}
+          onRefresh={refetch}
+          colors={[colors.primary]}
+        />
+      }
     >
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.foreground }]}>الرصيد المتوفر</Text>
         <Text style={[styles.balance, { color: report && report.remaining < 0 ? colors.destructive : colors.primary }]}>
           {formatJOD(report?.remaining || 0)}
         </Text>
-        
+
         <View style={styles.statsRow}>
           <View style={styles.statCol}>
             <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>إجمالي المقبوضات</Text>
@@ -64,7 +59,7 @@ export default function AccountantHome() {
       <View style={styles.actionsContainer}>
         <Text style={[styles.sectionTitle, { color: colors.foreground }]}>إجراءات سريعة</Text>
         <View style={styles.grid}>
-          <Pressable 
+          <Pressable
             style={[styles.actionCard, { backgroundColor: colors.card, borderColor: colors.border }]}
             onPress={() => router.push('/(accountant)/payments')}
           >
@@ -74,7 +69,7 @@ export default function AccountantHome() {
             <Text style={[styles.actionTitle, { color: colors.foreground }]}>دفع لصنايعي</Text>
           </Pressable>
 
-          <Pressable 
+          <Pressable
             style={[styles.actionCard, { backgroundColor: colors.card, borderColor: colors.border }]}
             onPress={() => router.push('/(accountant)/costs')}
           >

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, Linking } from 'react-native';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, Linking, TextInput } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { useGetAccountantReport, useExportReport, ExportRequestReportType, ExportRequestFormat } from '@workspace/api-client-react';
 import { Feather } from '@expo/vector-icons';
@@ -8,10 +8,20 @@ import { ar } from 'date-fns/locale';
 
 export default function ReconciliationScreen() {
   const colors = useColors();
-  const { data: report, isLoading, refetch, isRefetching } = useGetAccountantReport();
   const exportMutation = useExportReport();
 
   const [activeTab, setActiveTab] = useState<'all' | 'in' | 'out'>('all');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+
+  // Build params only when valid dates are provided
+  const reportParams: { from?: string; to?: string } = {};
+  if (fromDate.match(/^\d{4}-\d{2}-\d{2}$/)) reportParams.from = fromDate;
+  if (toDate.match(/^\d{4}-\d{2}-\d{2}$/)) reportParams.to = toDate;
+
+  const { data: report, isLoading, refetch, isRefetching } = useGetAccountantReport(
+    Object.keys(reportParams).length > 0 ? reportParams : undefined
+  );
 
   const formatJOD = (amount: number) => {
     return `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
@@ -21,12 +31,17 @@ export default function ReconciliationScreen() {
     exportMutation.mutate(
       { data: { reportType: 'accountant' as ExportRequestReportType, format: formatType } },
       {
-        onSuccess: (res) => {
-          Linking.openURL(res.url);
-        }
+        onSuccess: (res) => { Linking.openURL(res.url); }
       }
     );
   };
+
+  const clearFilters = () => {
+    setFromDate('');
+    setToDate('');
+  };
+
+  const hasFilters = fromDate || toDate;
 
   if (isLoading) {
     return (
@@ -66,8 +81,39 @@ export default function ReconciliationScreen() {
           </View>
         </View>
 
+        {/* Date filter row */}
+        <View style={styles.filterRow}>
+          <View style={styles.filterInputWrapper}>
+            <Text style={[styles.filterLabel, { color: colors.mutedForeground }]}>من</Text>
+            <TextInput
+              style={[styles.filterInput, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+              value={fromDate}
+              onChangeText={setFromDate}
+              placeholder="YYYY-MM-DD"
+              placeholderTextColor={colors.mutedForeground}
+              textAlign="center"
+            />
+          </View>
+          <View style={styles.filterInputWrapper}>
+            <Text style={[styles.filterLabel, { color: colors.mutedForeground }]}>إلى</Text>
+            <TextInput
+              style={[styles.filterInput, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+              value={toDate}
+              onChangeText={setToDate}
+              placeholder="YYYY-MM-DD"
+              placeholderTextColor={colors.mutedForeground}
+              textAlign="center"
+            />
+          </View>
+          {hasFilters && (
+            <Pressable style={[styles.clearBtn, { backgroundColor: colors.destructive + '1A' }]} onPress={clearFilters}>
+              <Feather name="x" size={16} color={colors.destructive} />
+            </Pressable>
+          )}
+        </View>
+
         <View style={styles.exportRow}>
-          <Pressable 
+          <Pressable
             style={[styles.exportBtn, { backgroundColor: colors.background, borderColor: colors.border }]}
             onPress={() => handleExport('pdf' as ExportRequestFormat)}
             disabled={exportMutation.isPending}
@@ -75,7 +121,7 @@ export default function ReconciliationScreen() {
             <Feather name="file-text" size={16} color={colors.primary} />
             <Text style={[styles.exportText, { color: colors.primary }]}>تصدير PDF</Text>
           </Pressable>
-          <Pressable 
+          <Pressable
             style={[styles.exportBtn, { backgroundColor: colors.background, borderColor: colors.border }]}
             onPress={() => handleExport('xlsx' as ExportRequestFormat)}
             disabled={exportMutation.isPending}
@@ -94,19 +140,10 @@ export default function ReconciliationScreen() {
         ].map(tab => (
           <Pressable
             key={tab.id}
-            style={[
-              styles.tab, 
-              { 
-                backgroundColor: activeTab === tab.id ? colors.primary : colors.card,
-                borderColor: colors.border
-              }
-            ]}
+            style={[styles.tab, { backgroundColor: activeTab === tab.id ? colors.primary : colors.card, borderColor: colors.border }]}
             onPress={() => setActiveTab(tab.id as any)}
           >
-            <Text style={[
-              styles.tabText, 
-              { color: activeTab === tab.id ? colors.primaryForeground : colors.foreground }
-            ]}>
+            <Text style={[styles.tabText, { color: activeTab === tab.id ? colors.primaryForeground : colors.foreground }]}>
               {tab.label}
             </Text>
           </Pressable>
@@ -127,10 +164,7 @@ export default function ReconciliationScreen() {
             <View style={styles.transactionContent}>
               <View style={styles.transactionHeader}>
                 <Text style={[styles.transactionTitle, { color: colors.foreground }]}>{item.title}</Text>
-                <Text style={[
-                  styles.transactionAmount, 
-                  { color: item.type === 'in' ? '#10B981' : colors.destructive }
-                ]}>
+                <Text style={[styles.transactionAmount, { color: item.type === 'in' ? '#10B981' : colors.destructive }]}>
                   {item.amountStr}
                 </Text>
               </View>
@@ -145,6 +179,11 @@ export default function ReconciliationScreen() {
           <View style={styles.emptyState}>
             <Feather name="file-text" size={48} color={colors.mutedForeground} style={{ marginBottom: 16 }} />
             <Text style={[styles.emptyTitle, { color: colors.foreground }]}>لا يوجد حركات</Text>
+            {hasFilters && (
+              <Text style={{ fontFamily: 'Cairo_400Regular', color: colors.mutedForeground, marginTop: 8 }}>
+                جرب تغيير نطاق التاريخ
+              </Text>
+            )}
           </View>
         }
       />
@@ -155,11 +194,16 @@ export default function ReconciliationScreen() {
 const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   container: { flex: 1 },
-  summaryCard: { padding: 20, borderBottomWidth: 1 },
-  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 },
+  summaryCard: { padding: 16, borderBottomWidth: 1 },
+  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 },
   summaryCol: { alignItems: 'center' },
   summaryLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 13, marginBottom: 4 },
   summaryValue: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
+  filterRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginBottom: 12 },
+  filterInputWrapper: { flex: 1 },
+  filterLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginBottom: 4, textAlign: 'center' },
+  filterInput: { height: 38, borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, fontSize: 13, fontFamily: 'Cairo_400Regular' },
+  clearBtn: { width: 38, height: 38, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
   exportRow: { flexDirection: 'row', gap: 12 },
   exportBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10, borderWidth: 1, borderRadius: 8 },
   exportText: { fontFamily: 'Cairo_700Bold', fontSize: 14 },

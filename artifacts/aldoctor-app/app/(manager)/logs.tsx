@@ -1,17 +1,26 @@
-import React from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, Modal } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { useListLogs, LogEntry } from '@workspace/api-client-react';
 import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 
+function extractAmount(description: string): string | null {
+  const match = description.match(/(\d+(?:\.\d+)?)\s*د\.أ/);
+  if (match) return `${match[1]} د.أ`;
+  const match2 = description.match(/مبلغ[:\s]+(\d+(?:\.\d+)?)/);
+  if (match2) return `${match2[1]} د.أ`;
+  return null;
+}
+
 export default function LogsScreen() {
   const colors = useColors();
   const { data: logs, isLoading, refetch, isRefetching } = useListLogs();
+  const [selectedLog, setSelectedLog] = useState<LogEntry | null>(null);
 
   const getActionIcon = (action: string) => {
-    switch(action) {
+    switch (action) {
       case 'create': return 'plus-circle';
       case 'update': return 'edit';
       case 'delete': return 'trash-2';
@@ -20,7 +29,7 @@ export default function LogsScreen() {
   };
 
   const getActionColor = (action: string) => {
-    switch(action) {
+    switch (action) {
       case 'create': return colors.primary;
       case 'update': return colors.accent;
       case 'delete': return colors.destructive;
@@ -29,7 +38,7 @@ export default function LogsScreen() {
   };
 
   const getActionName = (action: string) => {
-    switch(action) {
+    switch (action) {
       case 'create': return 'إضافة';
       case 'update': return 'تعديل';
       case 'delete': return 'حذف';
@@ -38,7 +47,7 @@ export default function LogsScreen() {
   };
 
   const getEntityName = (entityType: string) => {
-    switch(entityType) {
+    switch (entityType) {
       case 'user': return 'مستخدم';
       case 'project': return 'مشروع';
       case 'craftsman': return 'صنايعي';
@@ -67,30 +76,44 @@ export default function LogsScreen() {
         contentContainerStyle={styles.listContent}
         onRefresh={refetch}
         refreshing={isRefetching}
-        renderItem={({ item }) => (
-          <View style={[styles.logCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={[styles.iconContainer, { backgroundColor: getActionColor(item.action) + '1A' }]}>
-              <Feather name={getActionIcon(item.action) as any} size={20} color={getActionColor(item.action)} />
-            </View>
-            <View style={styles.logContent}>
-              <View style={styles.logHeader}>
-                <Text style={[styles.logTitle, { color: colors.foreground }]}>
-                  {getActionName(item.action)} {getEntityName(item.entityType)}
-                </Text>
-                <Text style={[styles.logTime, { color: colors.mutedForeground }]}>
-                  {format(new Date(item.createdAt), 'hh:mm a', { locale: ar })}
-                </Text>
+        renderItem={({ item }) => {
+          const amount = extractAmount(item.description);
+          return (
+            <Pressable
+              style={({ pressed }) => [
+                styles.logCard,
+                { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.85 : 1 }
+              ]}
+              onPress={() => setSelectedLog(item)}
+            >
+              <View style={[styles.iconContainer, { backgroundColor: getActionColor(item.action) + '1A' }]}>
+                <Feather name={getActionIcon(item.action) as any} size={20} color={getActionColor(item.action)} />
               </View>
-              <Text style={[styles.logDesc, { color: colors.foreground }]}>{item.description}</Text>
-              <View style={styles.logFooter}>
-                <Text style={[styles.logUser, { color: colors.mutedForeground }]}>بواسطة: {item.userName}</Text>
-                <Text style={[styles.logDate, { color: colors.mutedForeground }]}>
-                  {format(new Date(item.createdAt), 'dd MMM yyyy', { locale: ar })}
-                </Text>
+              <View style={styles.logContent}>
+                <View style={styles.logHeader}>
+                  <Text style={[styles.logTitle, { color: colors.foreground }]}>
+                    {getActionName(item.action)} {getEntityName(item.entityType)}
+                  </Text>
+                  <Text style={[styles.logTime, { color: colors.mutedForeground }]}>
+                    {format(new Date(item.createdAt), 'hh:mm a', { locale: ar })}
+                  </Text>
+                </View>
+                <Text style={[styles.logDesc, { color: colors.foreground }]} numberOfLines={2}>{item.description}</Text>
+                <View style={styles.logFooter}>
+                  <Text style={[styles.logUser, { color: colors.mutedForeground }]}>بواسطة: {item.userName}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    {amount && (
+                      <Text style={[styles.logAmount, { color: colors.primary }]}>{amount}</Text>
+                    )}
+                    <Text style={[styles.logDate, { color: colors.mutedForeground }]}>
+                      {format(new Date(item.createdAt), 'dd MMM yyyy', { locale: ar })}
+                    </Text>
+                  </View>
+                </View>
               </View>
-            </View>
-          </View>
-        )}
+            </Pressable>
+          );
+        }}
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <Feather name="activity" size={48} color={colors.mutedForeground} style={{ marginBottom: 16 }} />
@@ -98,6 +121,48 @@ export default function LogsScreen() {
           </View>
         }
       />
+
+      <Modal
+        visible={selectedLog !== null}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setSelectedLog(null)}
+      >
+        <Pressable style={styles.overlay} onPress={() => setSelectedLog(null)}>
+          <Pressable style={[styles.detailModal, { backgroundColor: colors.card }]} onPress={() => {}}>
+            <View style={styles.detailHeader}>
+              <Text style={[styles.detailTitle, { color: colors.foreground }]}>تفاصيل الحركة</Text>
+              <Pressable onPress={() => setSelectedLog(null)}>
+                <Feather name="x" size={24} color={colors.foreground} />
+              </Pressable>
+            </View>
+
+            {selectedLog && (
+              <View style={{ gap: 12 }}>
+                <DetailRow label="النوع" value={`${getActionName(selectedLog.action)} ${getEntityName(selectedLog.entityType)}`} colors={colors} />
+                <DetailRow label="المستخدم" value={selectedLog.userName} colors={colors} />
+                <DetailRow label="التاريخ والوقت" value={format(new Date(selectedLog.createdAt), 'dd MMMM yyyy - hh:mm a', { locale: ar })} colors={colors} />
+                <DetailRow label="الوصف" value={selectedLog.description} colors={colors} multiline />
+                <DetailRow label="معرف الكيان" value={`#${selectedLog.entityId}`} colors={colors} />
+                {extractAmount(selectedLog.description) && (
+                  <DetailRow label="المبلغ" value={extractAmount(selectedLog.description)!} colors={colors} highlight />
+                )}
+              </View>
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </View>
+  );
+}
+
+function DetailRow({ label, value, colors, multiline, highlight }: { label: string; value: string; colors: any; multiline?: boolean; highlight?: boolean }) {
+  return (
+    <View style={styles.detailRow}>
+      <Text style={[styles.detailLabel, { color: colors.mutedForeground }]}>{label}</Text>
+      <Text style={[styles.detailValue, { color: highlight ? colors.primary : colors.foreground }, multiline && { flexShrink: 1 }]} numberOfLines={multiline ? 0 : 1}>
+        {value}
+      </Text>
     </View>
   );
 }
@@ -116,6 +181,14 @@ const styles = StyleSheet.create({
   logFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: '#00000010', paddingTop: 8 },
   logUser: { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
   logDate: { fontFamily: 'Cairo_400Regular', fontSize: 12 },
+  logAmount: { fontFamily: 'Cairo_700Bold', fontSize: 13 },
   emptyState: { alignItems: 'center', paddingVertical: 64 },
-  emptyTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18 }
+  emptyTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18 },
+  overlay: { flex: 1, backgroundColor: '#00000060', justifyContent: 'center', alignItems: 'center', padding: 24 },
+  detailModal: { width: '100%', borderRadius: 20, padding: 24, maxWidth: 480 },
+  detailHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
+  detailTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18 },
+  detailRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },
+  detailLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 13, minWidth: 90, textAlign: 'right' },
+  detailValue: { fontFamily: 'Cairo_400Regular', fontSize: 14, flex: 1, textAlign: 'left' },
 });
