@@ -1,45 +1,21 @@
-# [Project name]
+# شركة الدكتور للإسكان — إدارة المشاريع الهندسية
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+Arabic-only (RTL) construction project management system for Al-Doctor Housing (Jordan). Expo mobile app + Express API + PostgreSQL, currency JOD.
 
-## Run & Operate
+## Architecture
+- `artifacts/aldoctor-app` — Expo (React Native) app, Arabic RTL, Cairo font, role-based routing (Expo Router groups per role).
+- `artifacts/api-server` — Express 5 API implementing `lib/api-spec/openapi.yaml`. Bearer-token sessions (DB table), bcrypt passwords, role middleware, activity log on every write.
+- `lib/db` — Drizzle schema: users, user_projects, sessions, projects, craftsmen, formwork_entries, pour_entries, costs, budgets, payments, logs.
+- Invoice photos: client sends base64 → `POST /api/uploads/invoice` → GCS object storage (private dir) → served via `GET /api/objects/invoices/:name`.
+- Excel/PDF exports: `POST /api/reports/export` (exceljs / pdfkit with Cairo TTF from `@expo-google-fonts/cairo`), files written to tmp and served from `/api/exports/:fileId`.
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
-- `pnpm run typecheck` — full typecheck across all packages
-- `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+## Roles
+manager (full control, creates users/projects/budgets/costs), formwork_supervisor (طوبار daily wages), pour_supervisor (صب), accountant (payments from budgets, reconciliation), owner (read-only own projects).
 
-## Stack
-
-- pnpm workspaces, Node.js 24, TypeScript 5.9
-- API: Express 5
-- DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
-- API codegen: Orval (from OpenAPI spec)
-- Build: esbuild (CJS bundle)
-
-## Where things live
-
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
-
-## Architecture decisions
-
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
-
-## Product
-
-_Describe the high-level user-facing capabilities of this app once they exist._
+## Notes
+- Initial manager login: username `075461647` (seeded at server startup; password same as username — user should change it).
+- Codegen: `pnpm --filter @workspace/api-spec run codegen` (includes a sed step rewriting zod imports to `zod/v4`).
+- All user-facing text must be Arabic; amounts in د.أ.
 
 ## User preferences
-
-_Populate as you build — explicit user instructions worth remembering across sessions._
-
-## Gotchas
-
-_Populate as you build — sharp edges, "always run X before Y" rules._
-
-## Pointers
-
-- See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details
+- Communicate in Arabic.

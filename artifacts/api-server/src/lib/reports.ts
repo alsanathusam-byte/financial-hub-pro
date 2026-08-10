@@ -1,0 +1,210 @@
+import { and, desc, eq, gte, isNull, lte, or, type SQL } from "drizzle-orm";
+import {
+  db,
+  budgetsTable,
+  costsTable,
+  craftsmenTable,
+  formworkEntriesTable,
+  paymentsTable,
+  pourEntriesTable,
+} from "@workspace/db";
+import { lookupNames, toApiFormwork, toApiPour } from "../routes/entries";
+import { toApiBudget, toApiCost, toApiPayment } from "../routes/finance";
+
+export interface ReportFilters {
+  from?: string;
+  to?: string;
+  projectId?: number;
+  userId?: number;
+}
+
+type Names = Awaited<ReturnType<typeof lookupNames>>;
+
+export async function buildSupervisorReport(
+  filters: ReportFilters,
+  names?: Names,
+): Promise<Record<string, unknown>> {
+  const n = names ?? (await lookupNames());
+  const fwConds: SQL[] = [];
+  const pourConds: SQL[] = [];
+  if (filters.from) {
+    fwConds.push(gte(formworkEntriesTable.date, filters.from));
+    pourConds.push(gte(pourEntriesTable.date, filters.from));
+  }
+  if (filters.to) {
+    fwConds.push(lte(formworkEntriesTable.date, filters.to));
+    pourConds.push(lte(pourEntriesTable.date, filters.to));
+  }
+  if (filters.projectId) {
+    fwConds.push(eq(formworkEntriesTable.projectId, filters.projectId));
+    pourConds.push(eq(pourEntriesTable.projectId, filters.projectId));
+  }
+  if (filters.userId) {
+    fwConds.push(eq(formworkEntriesTable.createdBy, filters.userId));
+    pourConds.push(eq(pourEntriesTable.createdBy, filters.userId));
+  }
+  const fwRows = await db
+    .select()
+    .from(formworkEntriesTable)
+    .where(fwConds.length ? and(...fwConds) : undefined)
+    .orderBy(desc(formworkEntriesTable.date));
+  const pourRows = await db
+    .select()
+    .from(pourEntriesTable)
+    .where(pourConds.length ? and(...pourConds) : undefined)
+    .orderBy(desc(pourEntriesTable.date));
+
+  const payConds: SQL[] = [];
+  if (filters.from) payConds.push(gte(paymentsTable.date, filters.from));
+  if (filters.to) payConds.push(lte(paymentsTable.date, filters.to));
+  if (filters.userId) payConds.push(eq(paymentsTable.payeeUserId, filters.userId));
+  const payRows = filters.userId
+    ? await db
+        .select()
+        .from(paymentsTable)
+        .where(and(...payConds))
+        .orderBy(desc(paymentsTable.date))
+    : [];
+
+  // Only submitted work counts toward totals; drafts still appear in the lists.
+  const totalFormwork = fwRows
+    .filter((e) => e.status === "submitted")
+    .reduce((s, e) => s + Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount), 0);
+  const totalPours = pourRows
+    .filter((e) => e.status === "submitted")
+    .reduce((s, e) => s + Number(e.cost), 0);
+  const totalWork = totalFormwork + totalPours;
+  const totalPaid = payRows.reduce((s, p) => s + Number(p.amount), 0);
+
+  const workerMap = new Map<number, { totalDays: number; totalAmount: number }>();
+  for (const e of fwRows) {
+    const w = workerMap.get(e.craftsmanId) ?? { totalDays: 0, totalAmount: 0 };
+    w.totalDays += Number(e.days);
+    w.totalAmount += Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount);
+    workerMap.set(e.craftsmanId, w);
+  }
+  const workerTotals = [...workerMap.entries()].map(([craftsmanId, w]) => ({
+    craftsmanId,
+    craftsmanName: n.craftsmen.get(craftsmanId) ?? "",
+    totalDays: w.totalDays,
+    totalAmount: w.totalAmount,
+  }));
+
+  return {
+    totalWork,
+    totalPaid,
+    remaining: totalWork - totalPaid,
+    payments: payRows.map((p) => toApiPayment(p, n)),
+    formworkEntries: fwRows.map((e) => toApiFormwork(e, n)),
+    pourEntries: pourRows.map((e) => toApiPour(e, n)),
+    workerTotals,
+  };
+}
+
+export async function buildAccountantReport(
+  filters: ReportFilters,
+  names?: Names,
+): Promise<Record<string, unknown>> {
+  const n = names ?? (await lookupNames());
+  const budConds: SQL[] = [];
+  const payConds: SQL[] = [];
+  const costConds: SQL[] = [];
+  if (filters.from) {
+    budConds.push(gte(budgetsTable.date, filters.from));
+    payConds.push(gte(paymentsTable.date, filters.from));
+    costConds.push(gte(costsTable.date, filters.from));
+  }
+  if (filters.to) {
+    budConds.push(lte(budgetsTable.date, filters.to));
+    payConds.push(lte(paymentsTable.date, filters.to));
+    costConds.push(lte(costsTable.date, filters.to));
+  }
+  if (filters.userId) {
+    payConds.push(eq(paymentsTable.createdBy, filters.userId));
+    costConds.push(eq(costsTable.createdBy, filters.userId));
+    // Budgets assigned to this accountant, plus unassigned ones.
+    budConds.push(
+      or(eq(budgetsTable.accountantId, filters.userId), isNull(budgetsTable.accountantId))!,
+    );
+  }
+  const budgets = await db
+    .select()
+    .from(budgetsTable)
+    .where(budConds.length ? and(...budConds) : undefined)
+    .orderBy(desc(budgetsTable.date));
+  const payments = await db
+    .select()
+    .from(paymentsTable)
+    .where(payConds.length ? and(...payConds) : undefined)
+    .orderBy(desc(paymentsTable.date));
+  const costs = await db
+    .select()
+    .from(costsTable)
+    .where(costConds.length ? and(...costConds) : undefined)
+    .orderBy(desc(costsTable.date));
+
+  const totalReceived = budgets.reduce((s, b) => s + Number(b.amount), 0);
+  const totalSpent =
+    payments.reduce((s, p) => s + Number(p.amount), 0) +
+    costs.reduce((s, c) => s + Number(c.amount), 0);
+
+  return {
+    totalReceived,
+    totalSpent,
+    remaining: totalReceived - totalSpent,
+    budgets: budgets.map((b) => toApiBudget(b, n)),
+    payments: payments.map((p) => toApiPayment(p, n)),
+    costs: costs.map((c) => toApiCost(c, n)),
+  };
+}
+
+export async function buildCraftsmanReport(
+  craftsmanId: number,
+  filters: ReportFilters,
+  names?: Names,
+): Promise<Record<string, unknown> | null> {
+  const n = names ?? (await lookupNames());
+  const [craftsman] = await db
+    .select()
+    .from(craftsmenTable)
+    .where(eq(craftsmenTable.id, craftsmanId));
+  if (!craftsman) return null;
+
+  const fwConds: SQL[] = [eq(formworkEntriesTable.craftsmanId, craftsmanId)];
+  const payConds: SQL[] = [eq(paymentsTable.craftsmanId, craftsmanId)];
+  if (filters.from) {
+    fwConds.push(gte(formworkEntriesTable.date, filters.from));
+    payConds.push(gte(paymentsTable.date, filters.from));
+  }
+  if (filters.to) {
+    fwConds.push(lte(formworkEntriesTable.date, filters.to));
+    payConds.push(lte(paymentsTable.date, filters.to));
+  }
+  const fwRows = await db.select().from(formworkEntriesTable).where(and(...fwConds));
+  const payments = await db
+    .select()
+    .from(paymentsTable)
+    .where(and(...payConds))
+    .orderBy(desc(paymentsTable.date));
+
+  const totalEarned = fwRows
+    .filter((e) => e.status === "submitted")
+    .reduce((s, e) => s + Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount), 0);
+  const totalPaid = payments.reduce((s, p) => s + Number(p.amount), 0);
+
+  return {
+    craftsman: {
+      id: craftsman.id,
+      name: craftsman.name,
+      category: craftsman.category,
+      phone: craftsman.phone,
+      defaultDailyWage: craftsman.defaultDailyWage == null ? null : Number(craftsman.defaultDailyWage),
+      active: craftsman.active,
+      createdAt: craftsman.createdAt.toISOString(),
+    },
+    totalEarned,
+    totalPaid,
+    remaining: totalEarned - totalPaid,
+    payments: payments.map((p) => toApiPayment(p, n)),
+  };
+}

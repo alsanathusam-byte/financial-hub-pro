@@ -1,0 +1,23 @@
+import { Stack } from 'expo-router';
+import { useColors } from '@/hooks/useColors';
+
+export default function AccountantLayout() {
+  const colors = useColors();
+
+  return (
+    <Stack
+      screenOptions={{
+        headerStyle: { backgroundColor: colors.card },
+        headerTintColor: colors.foreground,
+        headerTitleStyle: { fontFamily: 'Cairo_700Bold', fontSize: 18 },
+        headerShadowVisible: false,
+        headerTitleAlign: 'center',
+      }}
+    >
+      <Stack.Screen name="index" options={{ title: 'لوحة تحكم المحاسب' }} />
+      <Stack.Screen name="payments" options={{ title: 'المدفوعات' }} />
+      <Stack.Screen name="costs" options={{ title: 'المصاريف المباشرة' }} />
+      <Stack.Screen name="reconciliation" options={{ title: 'كشف الحساب' }} />
+    </Stack>
+  );
+}

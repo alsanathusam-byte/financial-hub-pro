@@ -1,0 +1,421 @@
+import { randomUUID } from "crypto";
+import fs from "fs";
+import os from "os";
+import path from "path";
+import { Router, type IRouter, type Response } from "express";
+import { and, count, sum, eq, desc, gte, lte } from "drizzle-orm";
+import {
+  db,
+  costsTable,
+  logsTable,
+  paymentsTable,
+  projectsTable,
+  formworkEntriesTable,
+  pourEntriesTable,
+} from "@workspace/db";
+import { ExportReportBody } from "@workspace/api-zod";
+import { requireAuth, requireRole, getUserProjectIds, type AuthedRequest } from "../lib/auth";
+import {
+  buildAccountantReport,
+  buildCraftsmanReport,
+  buildSupervisorReport,
+  type ReportFilters,
+} from "../lib/reports";
+import { buildPdf, buildXlsx, type ReportTable } from "../lib/exporters";
+import { signExport, verifyExportSig } from "../lib/sign";
+import { lookupNames, toApiFormwork, toApiPour } from "./entries";
+import { toApiCost, toApiPayment } from "./finance";
+import { projectTotals, toApiProject } from "./projects";
+import { toApiLog } from "./logs";
+
+const router: IRouter = Router();
+const EXPORT_DIR = path.join(os.tmpdir(), "aldoctor-exports");
+fs.mkdirSync(EXPORT_DIR, { recursive: true });
+
+function parseFilters(req: AuthedRequest): ReportFilters {
+  return {
+    from: typeof req.query["from"] === "string" ? req.query["from"] : undefined,
+    to: typeof req.query["to"] === "string" ? req.query["to"] : undefined,
+    projectId: req.query["projectId"] ? Number(req.query["projectId"]) : undefined,
+    userId: req.query["userId"] ? Number(req.query["userId"]) : undefined,
+  };
+}
+
+router.get(
+  "/reports/supervisor",
+  requireAuth,
+  requireRole("manager", "formwork_supervisor", "pour_supervisor"),
+  async (req: AuthedRequest, res: Response): Promise<void> => {
+    const filters = parseFilters(req);
+    if (!filters.userId || req.user!.role !== "manager") filters.userId = req.user!.id;
+    res.json(await buildSupervisorReport(filters));
+  },
+);
+
+router.get(
+  "/reports/accountant",
+  requireAuth,
+  requireRole("manager", "accountant"),
+  async (req: AuthedRequest, res: Response): Promise<void> => {
+    const filters = parseFilters(req);
+    if (req.user!.role === "accountant") filters.userId = req.user!.id;
+    res.json(await buildAccountantReport(filters));
+  },
+);
+
+router.get(
+  "/reports/craftsman/:id",
+  requireAuth,
+  requireRole("manager", "accountant"),
+  async (req: AuthedRequest, res: Response): Promise<void> => {
+    const id = parseInt(String(req.params["id"]), 10);
+    if (!Number.isInteger(id)) {
+      res.status(400).json({ message: "معرف غير صالح" });
+      return;
+    }
+    const report = await buildCraftsmanReport(id, parseFilters(req));
+    if (!report) {
+      res.status(404).json({ message: "الصنايعي غير موجود" });
+      return;
+    }
+    res.json(report);
+  },
+);
+
+router.get(
+  "/reports/dashboard",
+  requireAuth,
+  requireRole("manager"),
+  async (_req: AuthedRequest, res: Response): Promise<void> => {
+    const [activeProjects] = await db
+      .select({ n: count() })
+      .from(projectsTable)
+      .where(eq(projectsTable.status, "active"));
+    const totals = await projectTotals();
+    const totalCosts = [...totals.values()].reduce((s, v) => s + v, 0);
+    const [pay] = await db.select({ total: sum(paymentsTable.amount) }).from(paymentsTable);
+    const recentLogs = await db.select().from(logsTable).orderBy(desc(logsTable.createdAt)).limit(10);
+    const names = await lookupNames();
+    res.json({
+      activeProjects: activeProjects?.n ?? 0,
+      totalCosts,
+      totalPayments: Number(pay?.total ?? 0),
+      recentLogs: recentLogs.map((l) => toApiLog(l, names)),
+    });
+  },
+);
+
+router.get(
+  "/projects/:id/summary",
+  requireAuth,
+  async (req: AuthedRequest, res: Response): Promise<void> => {
+    const id = parseInt(String(req.params["id"]), 10);
+    if (!Number.isInteger(id)) {
+      res.status(400).json({ message: "معرف غير صالح" });
+      return;
+    }
+    // Full financial summary: manager, or the owner assigned to this project.
+    if (req.user!.role === "owner") {
+      const allowed = await getUserProjectIds(req.user!.id);
+      if (!allowed.includes(id)) {
+        res.status(403).json({ message: "لا تملك صلاحية لعرض هذا المشروع" });
+        return;
+      }
+    } else if (req.user!.role !== "manager") {
+      res.status(403).json({ message: "لا تملك صلاحية لعرض ملخص المشروع" });
+      return;
+    }
+    const [project] = await db.select().from(projectsTable).where(eq(projectsTable.id, id));
+    if (!project) {
+      res.status(404).json({ message: "المشروع غير موجود" });
+      return;
+    }
+    const names = await lookupNames();
+    const from = typeof req.query["from"] === "string" ? req.query["from"] : undefined;
+    const to = typeof req.query["to"] === "string" ? req.query["to"] : undefined;
+    const costConds = [eq(costsTable.projectId, id)];
+    const fwConds = [eq(formworkEntriesTable.projectId, id)];
+    const pourConds = [eq(pourEntriesTable.projectId, id)];
+    const payConds = [eq(paymentsTable.projectId, id)];
+    if (from) {
+      costConds.push(gte(costsTable.date, from));
+      fwConds.push(gte(formworkEntriesTable.date, from));
+      pourConds.push(gte(pourEntriesTable.date, from));
+      payConds.push(gte(paymentsTable.date, from));
+    }
+    if (to) {
+      costConds.push(lte(costsTable.date, to));
+      fwConds.push(lte(formworkEntriesTable.date, to));
+      pourConds.push(lte(pourEntriesTable.date, to));
+      payConds.push(lte(paymentsTable.date, to));
+    }
+    const costs = await db.select().from(costsTable).where(and(...costConds)).orderBy(desc(costsTable.date));
+    const fw = await db.select().from(formworkEntriesTable).where(and(...fwConds)).orderBy(desc(formworkEntriesTable.date));
+    const pours = await db.select().from(pourEntriesTable).where(and(...pourConds)).orderBy(desc(pourEntriesTable.date));
+    const payments = await db.select().from(paymentsTable).where(and(...payConds)).orderBy(desc(paymentsTable.date));
+    const totalMaterials = costs.reduce((s, c) => s + Number(c.amount), 0);
+    const totalFormwork = fw.reduce(
+      (s, e) => s + Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount),
+      0,
+    );
+    const totalPours = pours.reduce((s, e) => s + Number(e.cost), 0);
+    const totalPayments = payments.reduce((s, p) => s + Number(p.amount), 0);
+    const totals = await projectTotals();
+    res.json({
+      project: toApiProject(project, totals),
+      totalCosts: totalMaterials + totalFormwork + totalPours,
+      totalFormwork,
+      totalPours,
+      totalMaterials,
+      totalPayments,
+      costs: costs.map((c) => toApiCost(c, names)),
+      formworkEntries: fw.map((e) => toApiFormwork(e, names)),
+      pourEntries: pours.map((e) => toApiPour(e, names)),
+      payments: payments.map((p) => toApiPayment(p, names)),
+    });
+  },
+);
+
+const fmt = (n: number): string => `${n.toFixed(3)} د.أ`;
+
+router.post(
+  "/reports/export",
+  requireAuth,
+  async (req: AuthedRequest, res: Response): Promise<void> => {
+    const parsed = ExportReportBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ message: "بيانات غير صالحة" });
+      return;
+    }
+    const d = parsed.data;
+    const role = req.user!.role;
+    const allowed: Record<string, string[]> = {
+      supervisor: ["manager", "formwork_supervisor", "pour_supervisor"],
+      accountant: ["manager", "accountant"],
+      craftsman: ["manager", "accountant"],
+      project: ["manager", "owner"],
+      logs: ["manager"],
+    };
+    if (!allowed[d.reportType]?.includes(role)) {
+      res.status(403).json({ message: "لا تملك صلاحية لهذا التقرير" });
+      return;
+    }
+    if (d.reportType === "project" && role === "owner") {
+      const ownerProjects = await getUserProjectIds(req.user!.id);
+      if (!d.projectId || !ownerProjects.includes(d.projectId)) {
+        res.status(403).json({ message: "لا تملك صلاحية لهذا المشروع" });
+        return;
+      }
+    }
+    const filters: ReportFilters = {};
+    if (d.from !== undefined) filters.from = d.from;
+    if (d.to !== undefined) filters.to = d.to;
+    if (d.projectId !== undefined) filters.projectId = d.projectId;
+    if (d.userId !== undefined) filters.userId = d.userId;
+    const names = await lookupNames();
+    const tables: ReportTable[] = [];
+    const range = [d.from, d.to].filter(Boolean).join(" - ");
+
+    if (d.reportType === "supervisor") {
+      if (!filters.userId || req.user!.role !== "manager") filters.userId = req.user!.id;
+      const r = (await buildSupervisorReport(filters, names)) as {
+        formworkEntries: Record<string, unknown>[];
+        pourEntries: Record<string, unknown>[];
+        totalWork: number;
+        totalPaid: number;
+        remaining: number;
+      };
+      tables.push({
+        title: `تقرير الطوبار ${range}`,
+        headers: ["التاريخ", "المشروع", "الصنايعي", "اليوميات", "اليومية", "إضافي", "المجموع"],
+        rows: r.formworkEntries.map((e) => [
+          String(e["date"]),
+          String(e["projectName"]),
+          String(e["craftsmanName"]),
+          Number(e["days"]),
+          fmt(Number(e["dailyWage"])),
+          fmt(Number(e["extraAmount"])),
+          fmt(Number(e["days"]) * Number(e["dailyWage"]) + Number(e["extraAmount"])),
+        ]),
+        summary: [
+          ["إجمالي الأعمال", fmt(r.totalWork)],
+          ["المدفوع", fmt(r.totalPaid)],
+          ["المتبقي", fmt(r.remaining)],
+        ],
+      });
+      if (r.pourEntries.length) {
+        tables.push({
+          title: `أعمال الصب ${range}`,
+          headers: ["التاريخ", "المشروع", "الأيام", "العمال", "الوصف", "التكلفة"],
+          rows: r.pourEntries.map((e) => [
+            String(e["date"]),
+            String(e["projectName"]),
+            Number(e["numDays"]),
+            Number(e["numWorkers"]),
+            String(e["description"]),
+            fmt(Number(e["cost"])),
+          ]),
+        });
+      }
+    } else if (d.reportType === "accountant") {
+      if (req.user!.role === "accountant") filters.userId = req.user!.id;
+      const r = (await buildAccountantReport(filters, names)) as {
+        budgets: Record<string, unknown>[];
+        payments: Record<string, unknown>[];
+        costs: Record<string, unknown>[];
+        totalReceived: number;
+        totalSpent: number;
+        remaining: number;
+      };
+      tables.push({
+        title: `تقرير المحاسب ${range}`,
+        headers: ["التاريخ", "النوع", "الجهة", "الوصف", "المبلغ"],
+        rows: [
+          ...r.budgets.map((b) => [
+            String(b["date"]),
+            "ميزانية مستلمة",
+            String(b["createdByName"]),
+            String(b["notes"] ?? ""),
+            fmt(Number(b["amount"])),
+          ]),
+          ...r.payments.map((p) => [
+            String(p["date"]),
+            "دفعة",
+            String(p["craftsmanName"] ?? p["payeeUserName"] ?? ""),
+            String(p["notes"] ?? ""),
+            fmt(Number(p["amount"])),
+          ]),
+          ...r.costs.map((c) => [
+            String(c["date"]),
+            "مواد",
+            String(c["projectName"]),
+            String(c["description"]),
+            fmt(Number(c["amount"])),
+          ]),
+        ],
+        summary: [
+          ["المستلم", fmt(r.totalReceived)],
+          ["المصروف", fmt(r.totalSpent)],
+          ["المتبقي", fmt(r.remaining)],
+        ],
+      });
+    } else if (d.reportType === "craftsman" && d.craftsmanId) {
+      const r = (await buildCraftsmanReport(d.craftsmanId, filters, names)) as {
+        craftsman: { name: string };
+        payments: Record<string, unknown>[];
+        totalEarned: number;
+        totalPaid: number;
+        remaining: number;
+      } | null;
+      if (!r) {
+        res.status(404).json({ message: "الصنايعي غير موجود" });
+        return;
+      }
+      tables.push({
+        title: `كشف حساب: ${r.craftsman.name} ${range}`,
+        headers: ["التاريخ", "المشروع", "ملاحظات", "المبلغ"],
+        rows: r.payments.map((p) => [
+          String(p["date"]),
+          String(p["projectName"] ?? ""),
+          String(p["notes"] ?? ""),
+          fmt(Number(p["amount"])),
+        ]),
+        summary: [
+          ["المستحق", fmt(r.totalEarned)],
+          ["المدفوع", fmt(r.totalPaid)],
+          ["المتبقي", fmt(r.remaining)],
+        ],
+      });
+    } else if (d.reportType === "project" && d.projectId) {
+      const [project] = await db.select().from(projectsTable).where(eq(projectsTable.id, d.projectId));
+      if (!project) {
+        res.status(404).json({ message: "المشروع غير موجود" });
+        return;
+      }
+      const costs = await db.select().from(costsTable).where(eq(costsTable.projectId, d.projectId));
+      const fw = await db.select().from(formworkEntriesTable).where(eq(formworkEntriesTable.projectId, d.projectId));
+      const pours = await db.select().from(pourEntriesTable).where(eq(pourEntriesTable.projectId, d.projectId));
+      const totalMaterials = costs.reduce((s, c) => s + Number(c.amount), 0);
+      const totalFormwork = fw.reduce(
+        (s, e) => s + Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount),
+        0,
+      );
+      const totalPours = pours.reduce((s, e) => s + Number(e.cost), 0);
+      tables.push({
+        title: `تقرير مشروع: ${project.name}`,
+        headers: ["التاريخ", "البند", "الوصف", "المبلغ"],
+        rows: [
+          ...costs.map((c) => [String(c.date), "تكلفة/فاتورة", c.description, fmt(Number(c.amount))]),
+          ...fw.map((e) => [
+            String(e.date),
+            "طوبار",
+            names.craftsmen.get(e.craftsmanId) ?? "",
+            fmt(Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount)),
+          ]),
+          ...pours.map((e) => [String(e.date), "صب", e.description, fmt(Number(e.cost))]),
+        ],
+        summary: [
+          ["المواد والفواتير", fmt(totalMaterials)],
+          ["الطوبار", fmt(totalFormwork)],
+          ["الصب", fmt(totalPours)],
+          ["الإجمالي", fmt(totalMaterials + totalFormwork + totalPours)],
+        ],
+      });
+    } else if (d.reportType === "logs") {
+      const logs = await db.select().from(logsTable).orderBy(desc(logsTable.createdAt)).limit(1000);
+      tables.push({
+        title: `سجل المدخلات ${range}`,
+        headers: ["التاريخ", "المستخدم", "العملية", "الوصف"],
+        rows: logs.map((l) => [
+          l.createdAt.toISOString().slice(0, 16).replace("T", " "),
+          names.users.get(l.userId) ?? "",
+          l.action === "create" ? "إضافة" : l.action === "update" ? "تعديل" : "حذف",
+          l.description,
+        ]),
+      });
+    } else {
+      res.status(400).json({ message: "نوع تقرير غير صالح" });
+      return;
+    }
+
+    // Expire old export files (30 min) so download links are short-lived.
+    for (const f of fs.readdirSync(EXPORT_DIR)) {
+      try {
+        const st = fs.statSync(path.join(EXPORT_DIR, f));
+        if (Date.now() - st.mtimeMs > 30 * 60 * 1000) fs.unlinkSync(path.join(EXPORT_DIR, f));
+      } catch {
+        // ignore cleanup races
+      }
+    }
+    const filename = `${d.reportType}-${Date.now()}.${d.format}`;
+    const buffer = d.format === "xlsx" ? await buildXlsx(tables) : await buildPdf(tables);
+    const fileId = `${randomUUID()}-${filename}`;
+    fs.writeFileSync(path.join(EXPORT_DIR, fileId), buffer);
+    const base = `${req.protocol}://${req.get("host")}`;
+    const { sig, exp } = signExport(fileId, 30 * 60 * 1000);
+    res.json({ url: `${base}/api/exports/${fileId}?sig=${sig}&exp=${exp}`, filename });
+  },
+);
+
+router.get("/exports/:fileId", async (req, res): Promise<void> => {
+  const fileId = String(req.params["fileId"]);
+  if (fileId.includes("/") || fileId.includes("..")) {
+    res.status(400).json({ message: "غير صالح" });
+    return;
+  }
+  const sig = typeof req.query["sig"] === "string" ? req.query["sig"] : "";
+  const exp = Number(req.query["exp"]);
+  if (!verifyExportSig(fileId, sig, exp)) {
+    res.status(403).json({ message: "انتهت صلاحية الرابط أو غير مصرح" });
+    return;
+  }
+  const filePath = path.join(EXPORT_DIR, fileId);
+  if (!fs.existsSync(filePath)) {
+    res.status(404).json({ message: "الملف غير موجود أو انتهت صلاحيته" });
+    return;
+  }
+  const downloadName = fileId.slice(37);
+  res.download(filePath, downloadName);
+});
+
+export default router;

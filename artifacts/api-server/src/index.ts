@@ -1,5 +1,10 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import { seedManager } from "./lib/auth";
+
+seedManager().catch((err) => {
+  logger.error({ err }, "Failed to seed manager account");
+});
 
 const rawPort = process.env["PORT"];
 

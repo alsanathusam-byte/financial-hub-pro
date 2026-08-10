@@ -1,0 +1,24 @@
+kind = "mobile"
+previewPath = "/"
+title = "إدارة المشاريع الهندسية"
+description = "Arabic RTL mobile app for managing engineering/construction projects for Al-Doctor Housing company. Role-based screens for manager, formwork supervisor, pouring supervisor, accountant, and project owners, with JOD payments tracking, invoice photos, budgets, reports and Excel/PDF export, backed by a shared API and PostgreSQL."
+version = "1.0.0"
+id = "artifacts/aldoctor-app"
+router = "expo-domain"
+
+[[services]]
+name = "expo"
+ensurePreviewReachable = "/status"
+paths = [ "/" ]
+localPort = 20470
+
+[services.development]
+run = "pnpm --filter @workspace/aldoctor-app run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/aldoctor-app", "run", "build" ]
+run = [ "pnpm", "--filter", "@workspace/aldoctor-app", "run", "serve" ]
+
+[services.env]
+PORT = "20470"
+BASE_PATH = "/"

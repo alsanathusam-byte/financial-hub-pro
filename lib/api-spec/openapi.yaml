@@ -3,20 +3,30 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Al-Doctor Housing engineering project management API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
-    description: Health operations
+  - name: auth
+  - name: users
+  - name: projects
+  - name: craftsmen
+  - name: formwork
+  - name: pours
+  - name: costs
+  - name: budgets
+  - name: payments
+  - name: logs
+  - name: reports
+  - name: uploads
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,13 +34,1214 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Login with username/phone and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get current user
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+  /auth/change-password:
+    post:
+      operationId: changePassword
+      tags: [auth]
+      summary: Change own password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                currentPassword: { type: string }
+                newPassword: { type: string, minLength: 6 }
+              required: [currentPassword, newPassword]
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+  /users:
+    get:
+      operationId: listUsers
+      tags: [users]
+      summary: List users (manager only)
+      responses:
+        "200":
+          description: Users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/User"
+    post:
+      operationId: createUser
+      tags: [users]
+      summary: Create user (manager only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+  /users/{id}:
+    patch:
+      operationId: updateUser
+      tags: [users]
+      summary: Update user (manager only; can reset password, change name/role/projects)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+    delete:
+      operationId: deleteUser
+      tags: [users]
+      summary: Deactivate user (manager only)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+  /projects:
+    get:
+      operationId: listProjects
+      tags: [projects]
+      summary: List projects (owners see only their own)
+      responses:
+        "200":
+          description: Projects
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Project"
+    post:
+      operationId: createProject
+      tags: [projects]
+      summary: Create project (manager only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProjectRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+  /projects/{id}:
+    patch:
+      operationId: updateProject
+      tags: [projects]
+      summary: Update project (manager only)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProjectRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+  /projects/{id}/summary:
+    get:
+      operationId: getProjectSummary
+      tags: [projects, reports]
+      summary: Detailed project cost summary (owner sees own project only)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+        - $ref: "#/components/parameters/FromParam"
+        - $ref: "#/components/parameters/ToParam"
+      responses:
+        "200":
+          description: Summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectSummary"
+  /craftsmen:
+    get:
+      operationId: listCraftsmen
+      tags: [craftsmen]
+      summary: List craftsmen/workers
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: Craftsmen
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Craftsman"
+    post:
+      operationId: createCraftsman
+      tags: [craftsmen]
+      summary: Add craftsman/worker
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCraftsmanRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Craftsman"
+  /craftsmen/{id}:
+    patch:
+      operationId: updateCraftsman
+      tags: [craftsmen]
+      summary: Update craftsman/worker
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCraftsmanRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Craftsman"
+    delete:
+      operationId: deleteCraftsman
+      tags: [craftsmen]
+      summary: Remove craftsman/worker
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+  /formwork-entries:
+    get:
+      operationId: listFormworkEntries
+      tags: [formwork]
+      summary: List formwork daily-wage entries
+      parameters:
+        - $ref: "#/components/parameters/FromParam"
+        - $ref: "#/components/parameters/ToParam"
+        - $ref: "#/components/parameters/ProjectIdParam"
+      responses:
+        "200":
+          description: Entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FormworkEntry"
+    post:
+      operationId: createFormworkEntry
+      tags: [formwork]
+      summary: Create formwork daily-wage entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateFormworkEntryRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormworkEntry"
+  /formwork-entries/{id}:
+    patch:
+      operationId: updateFormworkEntry
+      tags: [formwork]
+      summary: Update formwork entry
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateFormworkEntryRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormworkEntry"
+    delete:
+      operationId: deleteFormworkEntry
+      tags: [formwork]
+      summary: Delete formwork entry
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+  /pour-entries:
+    get:
+      operationId: listPourEntries
+      tags: [pours]
+      summary: List concrete pour entries
+      parameters:
+        - $ref: "#/components/parameters/FromParam"
+        - $ref: "#/components/parameters/ToParam"
+        - $ref: "#/components/parameters/ProjectIdParam"
+      responses:
+        "200":
+          description: Entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PourEntry"
+    post:
+      operationId: createPourEntry
+      tags: [pours]
+      summary: Create pour entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePourEntryRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PourEntry"
+  /pour-entries/{id}:
+    patch:
+      operationId: updatePourEntry
+      tags: [pours]
+      summary: Update pour entry
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePourEntryRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PourEntry"
+    delete:
+      operationId: deletePourEntry
+      tags: [pours]
+      summary: Delete pour entry
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+  /costs:
+    get:
+      operationId: listCosts
+      tags: [costs]
+      summary: List project costs/invoices
+      parameters:
+        - $ref: "#/components/parameters/FromParam"
+        - $ref: "#/components/parameters/ToParam"
+        - $ref: "#/components/parameters/ProjectIdParam"
+      responses:
+        "200":
+          description: Costs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CostEntry"
+    post:
+      operationId: createCost
+      tags: [costs]
+      summary: Add cost/invoice (with optional photo)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCostRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CostEntry"
+  /costs/{id}:
+    patch:
+      operationId: updateCost
+      tags: [costs]
+      summary: Update cost/invoice
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCostRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CostEntry"
+    delete:
+      operationId: deleteCost
+      tags: [costs]
+      summary: Delete cost/invoice
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+  /budgets:
+    get:
+      operationId: listBudgets
+      tags: [budgets]
+      summary: List accountant budget allocations
+      parameters:
+        - $ref: "#/components/parameters/FromParam"
+        - $ref: "#/components/parameters/ToParam"
+      responses:
+        "200":
+          description: Budgets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Budget"
+    post:
+      operationId: createBudget
+      tags: [budgets]
+      summary: Allocate budget to accountant (manager only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateBudgetRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Budget"
+  /budgets/{id}:
+    patch:
+      operationId: updateBudget
+      tags: [budgets]
+      summary: Update budget allocation
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateBudgetRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Budget"
+    delete:
+      operationId: deleteBudget
+      tags: [budgets]
+      summary: Delete budget allocation
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+  /payments:
+    get:
+      operationId: listPayments
+      tags: [payments]
+      summary: List payments to craftsmen/supervisors
+      parameters:
+        - $ref: "#/components/parameters/FromParam"
+        - $ref: "#/components/parameters/ToParam"
+        - $ref: "#/components/parameters/ProjectIdParam"
+        - name: craftsmanId
+          in: query
+          required: false
+          schema: { type: integer }
+        - name: payeeUserId
+          in: query
+          required: false
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Payments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Payment"
+    post:
+      operationId: createPayment
+      tags: [payments]
+      summary: Record a payment (accountant or manager)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePaymentRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+  /payments/{id}:
+    patch:
+      operationId: updatePayment
+      tags: [payments]
+      summary: Update payment
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePaymentRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+    delete:
+      operationId: deletePayment
+      tags: [payments]
+      summary: Delete payment
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+  /logs:
+    get:
+      operationId: listLogs
+      tags: [logs]
+      summary: Entries log (manager only)
+      parameters:
+        - $ref: "#/components/parameters/FromParam"
+        - $ref: "#/components/parameters/ToParam"
+        - name: entityType
+          in: query
+          required: false
+          schema: { type: string }
+        - name: userId
+          in: query
+          required: false
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Log entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LogEntry"
+  /reports/supervisor:
+    get:
+      operationId: getSupervisorReport
+      tags: [reports]
+      summary: Supervisor report (formwork or pour) with entries, totals, payments received and remaining balance
+      parameters:
+        - $ref: "#/components/parameters/FromParam"
+        - $ref: "#/components/parameters/ToParam"
+        - $ref: "#/components/parameters/ProjectIdParam"
+        - name: userId
+          in: query
+          required: false
+          description: Supervisor user id (defaults to current user)
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupervisorReport"
+  /reports/accountant:
+    get:
+      operationId: getAccountantReport
+      tags: [reports]
+      summary: Accountant reconciliation over a date range (received, spent, remaining)
+      parameters:
+        - $ref: "#/components/parameters/FromParam"
+        - $ref: "#/components/parameters/ToParam"
+      responses:
+        "200":
+          description: Report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountantReport"
+  /reports/craftsman/{id}:
+    get:
+      operationId: getCraftsmanReport
+      tags: [reports]
+      summary: Payments to a craftsman with dates and remaining balance
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+        - $ref: "#/components/parameters/FromParam"
+        - $ref: "#/components/parameters/ToParam"
+      responses:
+        "200":
+          description: Report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CraftsmanReport"
+  /reports/dashboard:
+    get:
+      operationId: getDashboard
+      tags: [reports]
+      summary: Overview totals per role (projects count, total costs, recent activity)
+      responses:
+        "200":
+          description: Dashboard
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dashboard"
+  /reports/export:
+    post:
+      operationId: exportReport
+      tags: [reports]
+      summary: Export a report as Excel or PDF; returns a download URL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportRequest"
+      responses:
+        "200":
+          description: Export file info
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportResponse"
+  /uploads/invoice:
+    post:
+      operationId: uploadInvoicePhoto
+      tags: [uploads]
+      summary: Upload an invoice photo (base64) and get back a URL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadInvoiceRequest"
+      responses:
+        "201":
+          description: Uploaded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadInvoiceResponse"
 components:
+  parameters:
+    IdParam:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer }
+    FromParam:
+      name: from
+      in: query
+      required: false
+      schema: { type: string, format: date }
+    ToParam:
+      name: to
+      in: query
+      required: false
+      schema: { type: string, format: date }
+    ProjectIdParam:
+      name: projectId
+      in: query
+      required: false
+      schema: { type: integer }
   schemas:
     HealthStatus:
       type: object
       properties:
+        status: { type: string }
+      required: [status]
+    OkResponse:
+      type: object
+      properties:
+        ok: { type: boolean }
+      required: [ok]
+    ApiError:
+      type: object
+      properties:
+        message: { type: string }
+      required: [message]
+    UserRole:
+      type: string
+      enum: [manager, formwork_supervisor, pour_supervisor, accountant, owner]
+    LoginRequest:
+      type: object
+      properties:
+        username: { type: string }
+        password: { type: string }
+      required: [username, password]
+    LoginResponse:
+      type: object
+      properties:
+        token: { type: string }
+        user:
+          $ref: "#/components/schemas/User"
+      required: [token, user]
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        username: { type: string }
+        name: { type: string }
+        role:
+          $ref: "#/components/schemas/UserRole"
+        projectIds:
+          type: array
+          items: { type: integer }
+          description: For owners, the projects they can view
+        active: { type: boolean }
+        createdAt: { type: string }
+      required: [id, username, name, role, projectIds, active, createdAt]
+    CreateUserRequest:
+      type: object
+      properties:
+        username: { type: string }
+        password: { type: string, minLength: 6 }
+        name: { type: string }
+        role:
+          $ref: "#/components/schemas/UserRole"
+        projectIds:
+          type: array
+          items: { type: integer }
+      required: [username, password, name, role]
+    UpdateUserRequest:
+      type: object
+      properties:
+        username: { type: string }
+        password: { type: string, minLength: 6 }
+        name: { type: string }
+        role:
+          $ref: "#/components/schemas/UserRole"
+        projectIds:
+          type: array
+          items: { type: integer }
+        active: { type: boolean }
+    Project:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        location: { type: string, nullable: true }
         status:
           type: string
-      required:
-        - status
-
+          enum: [active, completed, archived]
+        totalCosts: { type: number }
+        createdAt: { type: string }
+      required: [id, name, status, totalCosts, createdAt]
+    CreateProjectRequest:
+      type: object
+      properties:
+        name: { type: string }
+        location: { type: string }
+      required: [name]
+    UpdateProjectRequest:
+      type: object
+      properties:
+        name: { type: string }
+        location: { type: string }
+        status:
+          type: string
+          enum: [active, completed, archived]
+    ProjectSummary:
+      type: object
+      properties:
+        project:
+          $ref: "#/components/schemas/Project"
+        totalCosts: { type: number }
+        totalFormwork: { type: number }
+        totalPours: { type: number }
+        totalMaterials: { type: number }
+        totalPayments: { type: number }
+        costs:
+          type: array
+          items:
+            $ref: "#/components/schemas/CostEntry"
+        formworkEntries:
+          type: array
+          items:
+            $ref: "#/components/schemas/FormworkEntry"
+        pourEntries:
+          type: array
+          items:
+            $ref: "#/components/schemas/PourEntry"
+        payments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Payment"
+      required: [project, totalCosts, totalFormwork, totalPours, totalMaterials, totalPayments, costs, formworkEntries, pourEntries, payments]
+    Craftsman:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        category:
+          type: string
+          description: e.g. formwork_worker, pour_worker, other
+        phone: { type: string, nullable: true }
+        defaultDailyWage: { type: number, nullable: true }
+        active: { type: boolean }
+        createdAt: { type: string }
+      required: [id, name, category, active, createdAt]
+    CreateCraftsmanRequest:
+      type: object
+      properties:
+        name: { type: string }
+        category: { type: string }
+        phone: { type: string }
+        defaultDailyWage: { type: number }
+      required: [name, category]
+    UpdateCraftsmanRequest:
+      type: object
+      properties:
+        name: { type: string }
+        category: { type: string }
+        phone: { type: string }
+        defaultDailyWage: { type: number }
+        active: { type: boolean }
+    FormworkEntry:
+      type: object
+      properties:
+        id: { type: integer }
+        date: { type: string }
+        projectId: { type: integer }
+        projectName: { type: string }
+        craftsmanId: { type: integer }
+        craftsmanName: { type: string }
+        days: { type: number }
+        dailyWage: { type: number }
+        extraAmount: { type: number }
+        notes: { type: string, nullable: true }
+        status:
+          type: string
+          enum: [draft, submitted]
+        createdBy: { type: integer }
+        createdByName: { type: string }
+        createdAt: { type: string }
+      required: [id, date, projectId, projectName, craftsmanId, craftsmanName, days, dailyWage, extraAmount, status, createdBy, createdByName, createdAt]
+    CreateFormworkEntryRequest:
+      type: object
+      properties:
+        date: { type: string }
+        projectId: { type: integer }
+        craftsmanId: { type: integer }
+        days: { type: number }
+        dailyWage: { type: number }
+        extraAmount: { type: number }
+        notes: { type: string }
+        status:
+          type: string
+          enum: [draft, submitted]
+      required: [date, projectId, craftsmanId, days, dailyWage]
+    UpdateFormworkEntryRequest:
+      type: object
+      properties:
+        date: { type: string }
+        projectId: { type: integer }
+        craftsmanId: { type: integer }
+        days: { type: number }
+        dailyWage: { type: number }
+        extraAmount: { type: number }
+        notes: { type: string }
+        status:
+          type: string
+          enum: [draft, submitted]
+    PourEntry:
+      type: object
+      properties:
+        id: { type: integer }
+        date: { type: string }
+        projectId: { type: integer }
+        projectName: { type: string }
+        numDays: { type: number }
+        numWorkers: { type: number }
+        cost: { type: number }
+        description: { type: string }
+        status:
+          type: string
+          enum: [draft, submitted]
+        createdBy: { type: integer }
+        createdByName: { type: string }
+        createdAt: { type: string }
+      required: [id, date, projectId, projectName, numDays, numWorkers, cost, description, status, createdBy, createdByName, createdAt]
+    CreatePourEntryRequest:
+      type: object
+      properties:
+        date: { type: string }
+        projectId: { type: integer }
+        numDays: { type: number }
+        numWorkers: { type: number }
+        cost: { type: number }
+        description: { type: string }
+        status:
+          type: string
+          enum: [draft, submitted]
+      required: [date, projectId, numDays, numWorkers, cost, description]
+    UpdatePourEntryRequest:
+      type: object
+      properties:
+        date: { type: string }
+        projectId: { type: integer }
+        numDays: { type: number }
+        numWorkers: { type: number }
+        cost: { type: number }
+        description: { type: string }
+        status:
+          type: string
+          enum: [draft, submitted]
+    CostEntry:
+      type: object
+      properties:
+        id: { type: integer }
+        date: { type: string }
+        projectId: { type: integer }
+        projectName: { type: string }
+        amount: { type: number }
+        description: { type: string }
+        category:
+          type: string
+          description: e.g. invoice, materials, wages, other
+        invoicePhotoUrl: { type: string, nullable: true }
+        createdBy: { type: integer }
+        createdByName: { type: string }
+        createdAt: { type: string }
+      required: [id, date, projectId, projectName, amount, description, category, createdBy, createdByName, createdAt]
+    CreateCostRequest:
+      type: object
+      properties:
+        date: { type: string }
+        projectId: { type: integer }
+        amount: { type: number }
+        description: { type: string }
+        category: { type: string }
+        invoicePhotoUrl: { type: string }
+      required: [date, projectId, amount, description, category]
+    UpdateCostRequest:
+      type: object
+      properties:
+        date: { type: string }
+        projectId: { type: integer }
+        amount: { type: number }
+        description: { type: string }
+        category: { type: string }
+        invoicePhotoUrl: { type: string }
+    Budget:
+      type: object
+      properties:
+        id: { type: integer }
+        date: { type: string }
+        amount: { type: number }
+        notes: { type: string, nullable: true }
+        accountantId: { type: integer, nullable: true }
+        createdBy: { type: integer }
+        createdByName: { type: string }
+        createdAt: { type: string }
+      required: [id, date, amount, createdBy, createdByName, createdAt]
+    CreateBudgetRequest:
+      type: object
+      properties:
+        date: { type: string }
+        amount: { type: number }
+        notes: { type: string }
+        accountantId: { type: integer }
+      required: [date, amount]
+    UpdateBudgetRequest:
+      type: object
+      properties:
+        date: { type: string }
+        amount: { type: number }
+        notes: { type: string }
+    Payment:
+      type: object
+      properties:
+        id: { type: integer }
+        date: { type: string }
+        amount: { type: number }
+        craftsmanId: { type: integer, nullable: true }
+        craftsmanName: { type: string, nullable: true }
+        payeeUserId: { type: integer, nullable: true }
+        payeeUserName: { type: string, nullable: true }
+        projectId: { type: integer, nullable: true }
+        projectName: { type: string, nullable: true }
+        notes: { type: string, nullable: true }
+        createdBy: { type: integer }
+        createdByName: { type: string }
+        createdAt: { type: string }
+      required: [id, date, amount, createdBy, createdByName, createdAt]
+    CreatePaymentRequest:
+      type: object
+      properties:
+        date: { type: string }
+        amount: { type: number }
+        craftsmanId: { type: integer }
+        payeeUserId: { type: integer }
+        projectId: { type: integer }
+        notes: { type: string }
+      required: [date, amount]
+    UpdatePaymentRequest:
+      type: object
+      properties:
+        date: { type: string }
+        amount: { type: number }
+        craftsmanId: { type: integer }
+        payeeUserId: { type: integer }
+        projectId: { type: integer }
+        notes: { type: string }
+    LogEntry:
+      type: object
+      properties:
+        id: { type: integer }
+        userId: { type: integer }
+        userName: { type: string }
+        action:
+          type: string
+          enum: [create, update, delete]
+        entityType: { type: string }
+        entityId: { type: integer }
+        description: { type: string }
+        createdAt: { type: string }
+      required: [id, userId, userName, action, entityType, entityId, description, createdAt]
+    SupervisorReport:
+      type: object
+      properties:
+        totalWork: { type: number, description: Total value of submitted work in JOD }
+        totalPaid: { type: number }
+        remaining: { type: number }
+        payments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Payment"
+        formworkEntries:
+          type: array
+          items:
+            $ref: "#/components/schemas/FormworkEntry"
+        pourEntries:
+          type: array
+          items:
+            $ref: "#/components/schemas/PourEntry"
+        workerTotals:
+          type: array
+          items:
+            type: object
+            properties:
+              craftsmanId: { type: integer }
+              craftsmanName: { type: string }
+              totalDays: { type: number }
+              totalAmount: { type: number }
+            required: [craftsmanId, craftsmanName, totalDays, totalAmount]
+      required: [totalWork, totalPaid, remaining, payments, formworkEntries, pourEntries, workerTotals]
+    AccountantReport:
+      type: object
+      properties:
+        totalReceived: { type: number }
+        totalSpent: { type: number }
+        remaining: { type: number }
+        budgets:
+          type: array
+          items:
+            $ref: "#/components/schemas/Budget"
+        payments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Payment"
+        costs:
+          type: array
+          items:
+            $ref: "#/components/schemas/CostEntry"
+      required: [totalReceived, totalSpent, remaining, budgets, payments, costs]
+    CraftsmanReport:
+      type: object
+      properties:
+        craftsman:
+          $ref: "#/components/schemas/Craftsman"
+        totalEarned: { type: number }
+        totalPaid: { type: number }
+        remaining: { type: number }
+        payments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Payment"
+      required: [craftsman, totalEarned, totalPaid, remaining, payments]
+    Dashboard:
+      type: object
+      properties:
+        activeProjects: { type: integer }
+        totalCosts: { type: number }
+        totalPayments: { type: number }
+        recentLogs:
+          type: array
+          items:
+            $ref: "#/components/schemas/LogEntry"
+      required: [activeProjects, totalCosts, totalPayments, recentLogs]
+    ExportRequest:
+      type: object
+      properties:
+        reportType:
+          type: string
+          enum: [supervisor, accountant, project, craftsman, logs]
+        format:
+          type: string
+          enum: [xlsx, pdf]
+        from: { type: string }
+        to: { type: string }
+        projectId: { type: integer }
+        craftsmanId: { type: integer }
+        userId: { type: integer }
+      required: [reportType, format]
+    UploadInvoiceRequest:
+      type: object
+      properties:
+        imageBase64: { type: string }
+        mimeType: { type: string }
+      required: [imageBase64, mimeType]
+    UploadInvoiceResponse:
+      type: object
+      properties:
+        url: { type: string }
+      required: [url]
+    ExportResponse:
+      type: object
+      properties:
+        url: { type: string }
+        filename: { type: string }
+      required: [url, filename]
