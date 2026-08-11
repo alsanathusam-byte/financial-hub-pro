@@ -1,0 +1,25 @@
+The user just imported this project from a zip upload. It could be anything — an app to run on Replit, a library, a fork to study, code to reuse — so the first thing to do is ask what they want; everything after depends on the answer.
+
+I can see this is Al-Doktor — a React Native (Expo) mobile app for managing construction projects, paired with an Express API server. It's a pnpm monorepo with two main pieces:
+
+artifacts/al-doktor — the Expo mobile app (role-based: manager, tabarji, casting, accountant, tradesman)
+artifacts/api-server — an Express + TypeScript backend with JWT auth
+What would you like to do with this project?
+What's your goal?
+Make specific changes or add features
+Good — let me first get the app running so you have a working baseline, then you can tell me what to change. Let me check the failures.
+
+Dependencies aren't installed yet. Let me install everything first.
+
+Both the API server and Expo app are now running. What changes or features would you like to make?
+
+What would you like to change or add to Al-Doktor?
+Declined.
+عدل على كلمة المرورللمدير لتكون qwerty
+
+تم تحديث كلمة مرور المدير إلى qwerty.
+
+تم — كلمة مرور المدير الآن هي qwerty. يمكنك تسجيل الدخول برقم الهاتف 0775461647 وكلمة المرور الجديدة.
+
+في الشاشة الرئيسية للمدير، قم بحذف مسؤول الصب ومسؤول الطبار، وأبقي نافذة الصناعية، ومن ثم أضف بعدها نافذة المحاسبة. الميزانيات في نافذة المحاسب. في نافذة المحاسبة، في حال الضغط عليها، يمكن للمدير الاطلاع على التقارير الموجودة لدى المحاسب. إمكانية التعديل على اسم المستخدم أو كلمة السر الخاصة به من قبل المدير. في نافذة المدير عند الضغط على «الصنايعية» ومن ثم على «صنايعية آخرين» تظهر قائمة بالصنايعية الآخرين. ويمكن للمدير من خلال هذه القائمة إضافة أو دفع مبلغ للصنايعي ومعرفة المبالغ المستحقة للصنايعي وكل مبلغ على أي مشروع. أيضًا عند دخول المدير على الشاشة الرئيسية، ومن ثم على مشروع معين، وعند الضغط على... عند الضغط على فواتير ومصاريف، وعند إدخال أجرة صنايعي، يجب أن ينعكس هذا المدخل على حساب الصنايعي. بحيث إذا قام المدير الدخول على الصنايعية، ومن ثم صنايعية آخرين، أن يجد المبلغ الذي تم دفعه في التقرير الخاص بالصنايعي في نافذة المدير أيضًا عند الضغط على الصناعية، ومن ثم على مسؤول الطبار أو مسؤول الصب، أتاح إمكانية دفع دفعات لهم من خلال هذه النافذة من قبل المدير.
+
