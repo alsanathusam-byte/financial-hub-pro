@@ -11,11 +11,12 @@ import {
   useUpdateFormworkEntry, useDeleteFormworkEntry,
   useUpdatePourEntry, useDeletePourEntry,
   useListProjects,
+  useCreatePayment,
   ExportRequestReportType, ExportRequestFormat,
   getGetSupervisorReportQueryKey,
 } from '@workspace/api-client-react';
 import { Feather } from '@expo/vector-icons';
-import { format } from 'date-fns';
+import { format, format as formatDate } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { useLocalSearchParams } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -45,6 +46,40 @@ export default function SupervisorDetailScreen() {
   const deletePourMutation = useDeletePourEntry();
 
   const isFormwork = type === 'formwork';
+
+  // payment modal state
+  const [payModalVisible, setPayModalVisible] = useState(false);
+  const [payAmount, setPayAmount] = useState('');
+  const [payNotes, setPayNotes] = useState('');
+  const [payError, setPayError] = useState<string | null>(null);
+  const createPaymentMutation = useCreatePayment();
+
+  const handlePay = () => {
+    setPayError(null);
+    if (!payAmount || isNaN(parseFloat(payAmount)) || parseFloat(payAmount) <= 0) {
+      setPayError('الرجاء إدخال مبلغ صحيح');
+      return;
+    }
+    createPaymentMutation.mutate(
+      {
+        data: {
+          amount: parseFloat(payAmount),
+          date: formatDate(new Date(), 'yyyy-MM-dd'),
+          payeeUserId: Number(userId),
+          notes: payNotes.trim() || undefined,
+        },
+      },
+      {
+        onSuccess: () => {
+          setPayModalVisible(false);
+          setPayAmount('');
+          setPayNotes('');
+          invalidate();
+        },
+        onError: (e: any) => setPayError(e?.message || 'فشل تسجيل الدفعة'),
+      }
+    );
+  };
 
   // edit modal state
   const [editModalVisible, setEditModalVisible] = useState(false);
@@ -143,6 +178,12 @@ export default function SupervisorDetailScreen() {
             </Text>
           </View>
         </View>
+        <Pressable
+          style={[s.payBtn, { backgroundColor: colors.primary, marginBottom: 10 }]}
+          onPress={() => { setPayAmount(''); setPayNotes(''); setPayError(null); setPayModalVisible(true); }}>
+          <Feather name="dollar-sign" size={16} color={colors.primaryForeground} />
+          <Text style={[s.payBtnText, { color: colors.primaryForeground }]}>تسجيل دفعة</Text>
+        </Pressable>
         <View style={s.exportRow}>
           <Pressable style={[s.exportBtn, { backgroundColor: colors.background, borderColor: colors.border }]}
             onPress={() => handleExport('pdf' as ExportRequestFormat)} disabled={exportMutation.isPending}>
@@ -259,6 +300,38 @@ export default function SupervisorDetailScreen() {
         />
       )}
 
+      {/* Payment modal */}
+      <Modal visible={payModalVisible} animationType="fade" transparent onRequestClose={() => setPayModalVisible(false)}>
+        <View style={s.modalOverlay}>
+          <View style={[s.modal, { backgroundColor: colors.card }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 }}>
+              <Text style={[{ fontFamily: 'Cairo_700Bold', fontSize: 17, color: colors.foreground }]}>تسجيل دفعة</Text>
+              <Pressable onPress={() => setPayModalVisible(false)}><Feather name="x" size={22} color={colors.foreground} /></Pressable>
+            </View>
+            <Text style={[s.label, { color: colors.foreground }]}>المبلغ (د.أ)</Text>
+            <TextInput
+              style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+              value={payAmount} onChangeText={setPayAmount}
+              keyboardType="decimal-pad" textAlign="right" placeholder="0.00"
+              placeholderTextColor={colors.mutedForeground} />
+            <Text style={[s.label, { color: colors.foreground, marginTop: 12 }]}>ملاحظات (اختياري)</Text>
+            <TextInput
+              style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+              value={payNotes} onChangeText={setPayNotes}
+              textAlign="right" placeholder="ملاحظات..."
+              placeholderTextColor={colors.mutedForeground} />
+            {payError && <Text style={{ fontFamily: 'Cairo_400Regular', color: colors.destructive, marginTop: 8 }}>{payError}</Text>}
+            <Pressable
+              style={[s.saveBtn, { backgroundColor: createPaymentMutation.isPending ? colors.muted : colors.primary, marginTop: 16 }]}
+              onPress={handlePay} disabled={createPaymentMutation.isPending}>
+              {createPaymentMutation.isPending
+                ? <ActivityIndicator color={colors.primaryForeground} />
+                : <Text style={{ fontFamily: 'Cairo_700Bold', color: colors.primaryForeground }}>حفظ الدفعة</Text>}
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
       {/* Edit modal */}
       <Modal visible={editModalVisible} animationType="fade" transparent onRequestClose={() => setEditModalVisible(false)}>
         <View style={s.modalOverlay}>
@@ -330,4 +403,6 @@ const s = StyleSheet.create({
   label: { fontFamily: 'Cairo_600SemiBold', fontSize: 14, marginBottom: 6 },
   input: { fontFamily: 'Cairo_400Regular', height: 48, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontSize: 15 },
   saveBtn: { height: 46, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
+  payBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10, borderRadius: 10 },
+  payBtnText: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
 });
