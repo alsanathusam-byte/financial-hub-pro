@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, FlatList, Pressable,
-  ActivityIndicator, Modal, TextInput, Linking,
+  ActivityIndicator, Modal, TextInput, Linking, Alert,
 } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { DayPickerDropdown } from '@/components/DayPickerDropdown';
@@ -10,6 +10,9 @@ import {
   useExportReport,
   useListBudgets,
   useCreateBudget,
+  useUpdateBudget,
+  useDeleteBudget,
+  Budget,
   ExportRequestReportType,
   ExportRequestFormat,
 } from '@workspace/api-client-react';
@@ -31,11 +34,17 @@ export default function AccountingScreen() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
 
-  // Budget modal state
+  // Add budget modal
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [amount, setAmount] = useState('');
   const [notes, setNotes] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+
+  // Edit budget modal
+  const [editingBudget, setEditingBudget] = useState<Budget | null>(null);
+  const [editAmount, setEditAmount] = useState('');
+  const [editNotes, setEditNotes] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
 
   const reportParams: { from?: string; to?: string } = {};
   if (fromDate.match(/^\d{4}-\d{2}-\d{2}$/)) reportParams.from = fromDate;
@@ -48,6 +57,8 @@ export default function AccountingScreen() {
     useListBudgets();
 
   const createMutation = useCreateBudget();
+  const updateMutation = useUpdateBudget();
+  const deleteMutation = useDeleteBudget();
 
   const formatJOD = (n: number) =>
     `${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
@@ -56,6 +67,45 @@ export default function AccountingScreen() {
     exportMutation.mutate(
       { data: { reportType: 'accountant' as ExportRequestReportType, format: fmt } },
       { onSuccess: (res) => { Linking.openURL(res.url); } }
+    );
+  };
+
+  const invalidateBudgets = () =>
+    queryClient.invalidateQueries({ queryKey: getListBudgetsQueryKey() });
+
+  const openEditBudget = (b: Budget) => {
+    setEditingBudget(b);
+    setEditAmount(b.amount.toString());
+    setEditNotes(b.notes || '');
+    setEditError(null);
+  };
+
+  const handleSaveEdit = () => {
+    if (!editingBudget) return;
+    setEditError(null);
+    const parsed = parseFloat(editAmount);
+    if (isNaN(parsed) || parsed <= 0) { setEditError('الرجاء إدخال مبلغ صحيح'); return; }
+    updateMutation.mutate(
+      { id: editingBudget.id, data: { amount: parsed, notes: editNotes.trim() || undefined } },
+      {
+        onSuccess: () => { setEditingBudget(null); invalidateBudgets(); },
+        onError: () => setEditError('فشل حفظ التعديل'),
+      }
+    );
+  };
+
+  const handleDeleteBudget = (b: Budget) => {
+    Alert.alert(
+      'حذف الميزانية',
+      `هل أنت متأكد من حذف ميزانية بقيمة ${formatJOD(b.amount)}؟`,
+      [
+        { text: 'إلغاء', style: 'cancel' },
+        {
+          text: 'حذف', style: 'destructive',
+          onPress: () =>
+            deleteMutation.mutate({ id: b.id }, { onSuccess: invalidateBudgets, onError: () => Alert.alert('خطأ', 'فشل حذف الميزانية') }),
+        },
+      ]
     );
   };
 
@@ -237,6 +287,21 @@ export default function AccountingScreen() {
                 )}
                 <View style={[styles.cardFooter, { borderTopColor: '#00000010' }]}>
                   <Text style={[styles.cardCreator, { color: colors.mutedForeground }]}>بواسطة: {item.createdByName}</Text>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <Pressable
+                      style={[styles.actionBtn, { backgroundColor: colors.accent + '1A' }]}
+                      onPress={() => openEditBudget(item)}
+                    >
+                      <Feather name="edit-2" size={14} color={colors.accent} />
+                    </Pressable>
+                    <Pressable
+                      style={[styles.actionBtn, { backgroundColor: colors.destructive + '1A' }]}
+                      onPress={() => handleDeleteBudget(item)}
+                      disabled={deleteMutation.isPending}
+                    >
+                      <Feather name="trash-2" size={14} color={colors.destructive} />
+                    </Pressable>
+                  </View>
                 </View>
               </View>
             )}
@@ -296,6 +361,45 @@ export default function AccountingScreen() {
           }
         />
       )}
+
+      {/* ── Edit Budget Modal ── */}
+      <Modal visible={editingBudget !== null} animationType="fade" transparent onRequestClose={() => setEditingBudget(null)}>
+        <View style={styles.editOverlay}>
+          <View style={[styles.editModal, { backgroundColor: colors.card }]}>
+            <View style={styles.editModalHeader}>
+              <Text style={[styles.editModalTitle, { color: colors.foreground }]}>تعديل الميزانية</Text>
+              <Pressable onPress={() => setEditingBudget(null)}>
+                <Feather name="x" size={22} color={colors.foreground} />
+              </Pressable>
+            </View>
+            <View style={styles.inputGroup}>
+              <Text style={[styles.label, { color: colors.foreground }]}>المبلغ (د.أ)</Text>
+              <TextInput
+                style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                value={editAmount} onChangeText={setEditAmount}
+                keyboardType="decimal-pad" textAlign="right"
+              />
+            </View>
+            <View style={styles.inputGroup}>
+              <Text style={[styles.label, { color: colors.foreground }]}>ملاحظات</Text>
+              <TextInput
+                style={[styles.textArea, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                value={editNotes} onChangeText={setEditNotes}
+                multiline numberOfLines={3} textAlign="right" textAlignVertical="top"
+              />
+            </View>
+            {editError && <Text style={[styles.errorText, { color: colors.destructive }]}>{editError}</Text>}
+            <Pressable
+              style={[styles.button, { backgroundColor: updateMutation.isPending ? colors.muted : colors.primary }]}
+              onPress={handleSaveEdit} disabled={updateMutation.isPending}
+            >
+              {updateMutation.isPending
+                ? <ActivityIndicator color={colors.primaryForeground} />
+                : <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>حفظ</Text>}
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
 
       {/* ── Add Budget Modal ── */}
       <Modal visible={isModalVisible} animationType="slide" presentationStyle="formSheet" onRequestClose={() => setIsModalVisible(false)}>
@@ -403,8 +507,9 @@ const styles = StyleSheet.create({
   cardDate: { fontFamily: 'Cairo_400Regular', fontSize: 13 },
   notesContainer: { padding: 12, borderRadius: 8, marginBottom: 12 },
   notesText: { fontFamily: 'Cairo_400Regular', fontSize: 14, lineHeight: 20 },
-  cardFooter: { borderTopWidth: 1, paddingTop: 12 },
+  cardFooter: { borderTopWidth: 1, paddingTop: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   cardCreator: { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
+  actionBtn:   { width: 30, height: 30, borderRadius: 15, justifyContent: 'center', alignItems: 'center' },
 
   /* empty */
   emptyState: { alignItems: 'center', paddingVertical: 64 },
@@ -413,7 +518,13 @@ const styles = StyleSheet.create({
   /* FAB */
   fab: { position: 'absolute', bottom: 24, right: 24, width: 56, height: 56, borderRadius: 28, justifyContent: 'center', alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 4 },
 
-  /* modal */
+  /* edit modal (inline overlay) */
+  editOverlay:      { flex: 1, backgroundColor: '#00000060', justifyContent: 'center', alignItems: 'center', padding: 20 },
+  editModal:        { width: '100%', maxWidth: 480, borderRadius: 16, padding: 20 },
+  editModalHeader:  { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  editModalTitle:   { fontFamily: 'Cairo_700Bold', fontSize: 17 },
+
+  /* add modal */
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, marginTop: 8 },
   modalTitle: { fontFamily: 'Cairo_700Bold', fontSize: 20 },
   inputGroup: { marginBottom: 16 },

@@ -56,7 +56,18 @@ router.patch("/users/:id", async (req: AuthedRequest, res: Response): Promise<vo
   const { password, projectIds, ...rest } = parsed.data;
   const update: Record<string, unknown> = { ...rest };
   if (password) update["passwordHash"] = hashPassword(password);
-  const [user] = await db.update(usersTable).set(update).where(eq(usersTable.id, id)).returning();
+
+  let user: typeof usersTable.$inferSelect | undefined;
+  if (Object.keys(update).length > 0) {
+    // There are user-table fields to update
+    const [updated] = await db.update(usersTable).set(update).where(eq(usersTable.id, id)).returning();
+    user = updated;
+  } else {
+    // Only projectIds was sent — fetch existing user without touching usersTable
+    const [existing] = await db.select().from(usersTable).where(eq(usersTable.id, id));
+    user = existing;
+  }
+
   if (!user) {
     res.status(404).json({ message: "المستخدم غير موجود" });
     return;
