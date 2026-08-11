@@ -85,29 +85,41 @@ export default function PourHome() {
           </Pressable>
         </View>
 
-        {report?.pourEntries.slice(0, 5).map((entry) => (
-          <View key={`pe_${entry.id}`} style={[styles.listItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={styles.listItemIcon}>
-              <Feather name="droplet" size={20} color={colors.primary} />
+        {(() => {
+          // Group entries by date, show last 5 days
+          const grouped = new Map<string, { total: number; workerCount: number; projects: Set<string> }>();
+          for (const entry of report?.pourEntries ?? []) {
+            const existing = grouped.get(entry.date);
+            if (existing) {
+              existing.total += entry.cost;
+              existing.workerCount += entry.numWorkers;
+              existing.projects.add(entry.projectName);
+            } else {
+              grouped.set(entry.date, { total: entry.cost, workerCount: entry.numWorkers, projects: new Set([entry.projectName]) });
+            }
+          }
+          const days = Array.from(grouped.entries())
+            .sort((a, b) => b[0].localeCompare(a[0]))
+            .slice(0, 5);
+          return days.map(([dateStr, info]) => (
+            <View key={dateStr} style={[styles.listItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={styles.listItemIcon}>
+                <Feather name="calendar" size={20} color={colors.primary} />
+              </View>
+              <View style={styles.listItemContent}>
+                <Text style={[styles.listItemTitle, { color: colors.foreground }]}>
+                  {format(new Date(dateStr), 'dd MMM yyyy', { locale: ar })}
+                </Text>
+                <Text style={[styles.listItemSubtitle, { color: colors.mutedForeground }]}>
+                  {info.workerCount} {info.workerCount === 1 ? 'عامل' : 'عمال'} • {Array.from(info.projects).join('، ')}
+                </Text>
+              </View>
+              <Text style={[styles.listItemAmount, { color: colors.primary }]}>
+                {formatJOD(info.total)}
+              </Text>
             </View>
-            <View style={styles.listItemContent}>
-              <Text style={[styles.listItemTitle, { color: colors.foreground }]}>
-                {entry.description}
-              </Text>
-              <Text style={[styles.listItemSubtitle, { color: colors.mutedForeground }]}>
-                {format(new Date(entry.date), 'dd MMM yyyy', { locale: ar })} • {entry.projectName}
-              </Text>
-            </View>
-            <View style={{ alignItems: 'center' }}>
-              <Text style={[styles.listItemAmount, { color: colors.foreground }]}>
-                {formatJOD(entry.cost)}
-              </Text>
-              <Text style={[styles.listItemSubtitle, { color: colors.mutedForeground, marginTop: 2 }]}>
-                {entry.numWorkers} عمال
-              </Text>
-            </View>
-          </View>
-        ))}
+          ));
+        })()}
 
         {(!report || report.pourEntries.length === 0) && (
           <View style={styles.emptyState}>
