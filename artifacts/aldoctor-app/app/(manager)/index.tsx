@@ -2,19 +2,11 @@ import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, RefreshControl, ActivityIndicator } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useListProjects, useListUsers, User } from '@workspace/api-client-react';
+import { useListProjects } from '@workspace/api-client-react';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
-
-const ROLE_ORDER = ['formwork_supervisor', 'pour_supervisor', 'accountant'] as const;
-
-const ROLE_META: Record<string, { label: string; icon: string; color: string }> = {
-  formwork_supervisor: { label: 'مسؤول طوبار', icon: 'layers', color: '#3B82F6' },
-  pour_supervisor:    { label: 'مسؤول صب',    icon: 'droplet', color: '#8B5CF6' },
-  accountant:         { label: 'محاسب',        icon: 'dollar-sign', color: '#10B981' },
-};
 
 export default function ManagerHome() {
   const colors = useColors();
@@ -22,19 +14,14 @@ export default function ManagerHome() {
   const router = useRouter();
 
   const { data: projects, isLoading: isLoadingProjects, refetch: refetchProjects, isRefetching: isRefetchingProjects } = useListProjects();
-  const { data: users,    isLoading: isLoadingUsers,    refetch: refetchUsers,    isRefetching: isRefetchingUsers }    = useListUsers();
 
-  const isRefreshing = isRefetchingProjects || isRefetchingUsers;
-  const handleRefresh = () => { refetchProjects(); refetchUsers(); };
+  const isRefreshing = isRefetchingProjects;
+  const handleRefresh = () => { refetchProjects(); };
 
   const formatJOD = (amount: number) =>
     `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
 
-  const navigateToUser = (user: User) => {
-    router.push(`/(manager)/users?userId=${user.id}&role=${user.role}`);
-  };
-
-  if (isLoadingProjects || isLoadingUsers) {
+  if (isLoadingProjects) {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>
         <ActivityIndicator size="large" color={colors.primary} />
@@ -43,7 +30,6 @@ export default function ManagerHome() {
   }
 
   const activeProjects = projects?.filter(p => p.status === 'active') || [];
-  const activeUsers    = users?.filter(u => u.active) || [];
 
   return (
     <ScrollView
@@ -95,48 +81,35 @@ export default function ManagerHome() {
         )}
       </View>
 
-      {/* ── المستخدمون حسب الدور ── */}
-      {ROLE_ORDER.map(role => {
-        const meta  = ROLE_META[role];
-        const group = activeUsers.filter(u => u.role === role);
-        if (group.length === 0) return null;
-        return (
-          <View key={role} style={styles.section}>
-            <View style={[styles.roleHeader, { borderColor: meta.color + '40', backgroundColor: meta.color + '0D' }]}>
-              <Feather name={meta.icon as any} size={18} color={meta.color} />
-              <Text style={[styles.roleTitle, { color: meta.color }]}>{meta.label}</Text>
-            </View>
-            {group.map(user => (
-              <Pressable
-                key={user.id}
-                style={({ pressed }) => [styles.userCard, { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.8 : 1 }]}
-                onPress={() => navigateToUser(user)}
-              >
-                <View style={[styles.userAvatar, { backgroundColor: meta.color + '1A' }]}>
-                  <Text style={[styles.avatarLetter, { color: meta.color }]}>
-                    {user.name.charAt(0)}
-                  </Text>
-                </View>
-                <Text style={[styles.userName, { color: colors.foreground }]}>{user.name}</Text>
-                <Feather name="chevron-left" size={18} color={colors.mutedForeground} />
-              </Pressable>
-            ))}
-          </View>
-        );
-      })}
-
-      {/* ── زر الصنايعية (بارز بعد المشاريع) ── */}
-      <View style={{ paddingHorizontal: 16, marginBottom: 20 }}>
+      {/* ── زر الصنايعية ── */}
+      <View style={{ paddingHorizontal: 16, marginBottom: 12 }}>
         <Pressable
-          style={({ pressed }) => [styles.craftsmenBtn, { backgroundColor: colors.card, borderColor: '#F59E0B', opacity: pressed ? 0.85 : 1 }]}
+          style={({ pressed }) => [styles.bigBtn, { backgroundColor: colors.card, borderColor: '#F59E0B', opacity: pressed ? 0.85 : 1 }]}
           onPress={() => router.push('/(manager)/craftsmen')}
         >
-          <View style={[styles.craftsmenIcon, { backgroundColor: '#F59E0B1A' }]}>
+          <View style={[styles.bigBtnIcon, { backgroundColor: '#F59E0B1A' }]}>
             <Feather name="tool" size={24} color="#F59E0B" />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.craftsmenTitle, { color: colors.foreground }]}>الصنايعية</Text>
-            <Text style={[styles.craftsmenSub, { color: colors.mutedForeground }]}>مسؤول الطوبار • مسؤول الصب • الصنايعية الآخرين</Text>
+            <Text style={[styles.bigBtnTitle, { color: colors.foreground }]}>الصنايعية</Text>
+            <Text style={[styles.bigBtnSub, { color: colors.mutedForeground }]}>مسؤول الطوبار • مسؤول الصب • الصنايعية الآخرين</Text>
+          </View>
+          <Feather name="chevron-left" size={20} color={colors.mutedForeground} />
+        </Pressable>
+      </View>
+
+      {/* ── زر المحاسبة ── */}
+      <View style={{ paddingHorizontal: 16, marginBottom: 20 }}>
+        <Pressable
+          style={({ pressed }) => [styles.bigBtn, { backgroundColor: colors.card, borderColor: '#10B981', opacity: pressed ? 0.85 : 1 }]}
+          onPress={() => router.push('/(manager)/accounting')}
+        >
+          <View style={[styles.bigBtnIcon, { backgroundColor: '#10B9811A' }]}>
+            <Feather name="dollar-sign" size={24} color="#10B981" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.bigBtnTitle, { color: colors.foreground }]}>المحاسبة</Text>
+            <Text style={[styles.bigBtnSub, { color: colors.mutedForeground }]}>المقبوضات • المصاريف • الميزانيات</Text>
           </View>
           <Feather name="chevron-left" size={20} color={colors.mutedForeground} />
         </Pressable>
@@ -146,10 +119,9 @@ export default function ManagerHome() {
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, { color: colors.foreground }]}>الوصول السريع</Text>
         <View style={styles.grid}>
-          <QuickAction icon="users"         label="المستخدمين"  onPress={() => router.push('/(manager)/users')}     colors={colors} />
-          <QuickAction icon="dollar-sign"   label="الميزانيات"  onPress={() => router.push('/(manager)/budgets')}   colors={colors} />
-          <QuickAction icon="activity"      label="سجل الحركات" onPress={() => router.push('/(manager)/logs')}      colors={colors} />
-          <QuickAction icon="settings"      label="الإعدادات"   onPress={() => router.push('/(settings)')}          colors={colors} />
+          <QuickAction icon="users"    label="المستخدمين"  onPress={() => router.push('/(manager)/users')}    colors={colors} />
+          <QuickAction icon="activity" label="سجل الحركات" onPress={() => router.push('/(manager)/logs')}     colors={colors} />
+          <QuickAction icon="settings" label="الإعدادات"   onPress={() => router.push('/(settings)')}         colors={colors} />
         </View>
       </View>
     </ScrollView>
@@ -177,16 +149,6 @@ const styles = StyleSheet.create({
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
   sectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18 },
 
-  /* role header */
-  roleHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, borderWidth: 1, marginBottom: 10 },
-  roleTitle:  { fontFamily: 'Cairo_700Bold', fontSize: 15 },
-
-  /* user card */
-  userCard:  { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 8 },
-  userAvatar: { width: 38, height: 38, borderRadius: 19, justifyContent: 'center', alignItems: 'center' },
-  avatarLetter: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
-  userName:  { fontFamily: 'Cairo_700Bold', fontSize: 15, flex: 1 },
-
   /* project card */
   projectCard: { borderWidth: 1, borderRadius: 16, padding: 16, marginBottom: 12 },
   projectHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
@@ -197,11 +159,11 @@ const styles = StyleSheet.create({
   projectDate:  { fontFamily: 'Cairo_400Regular', fontSize: 12 },
   projectCost:  { fontFamily: 'Cairo_700Bold', fontSize: 14 },
 
-  /* craftsmen button */
-  craftsmenBtn:   { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 2, borderRadius: 16, padding: 16 },
-  craftsmenIcon:  { width: 52, height: 52, borderRadius: 26, justifyContent: 'center', alignItems: 'center' },
-  craftsmenTitle: { fontFamily: 'Cairo_700Bold', fontSize: 16, marginBottom: 2 },
-  craftsmenSub:   { fontFamily: 'Cairo_400Regular', fontSize: 12 },
+  /* big nav buttons (صنايعية / محاسبة) */
+  bigBtn:     { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 2, borderRadius: 16, padding: 16 },
+  bigBtnIcon: { width: 52, height: 52, borderRadius: 26, justifyContent: 'center', alignItems: 'center' },
+  bigBtnTitle:{ fontFamily: 'Cairo_700Bold', fontSize: 16, marginBottom: 2 },
+  bigBtnSub:  { fontFamily: 'Cairo_400Regular', fontSize: 12 },
 
   /* quick actions */
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },

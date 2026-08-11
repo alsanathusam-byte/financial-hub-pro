@@ -1,0 +1,426 @@
+import React, { useState } from 'react';
+import {
+  View, Text, StyleSheet, FlatList, Pressable,
+  ActivityIndicator, Modal, TextInput, Linking,
+} from 'react-native';
+import { useColors } from '@/hooks/useColors';
+import { DayPickerDropdown } from '@/components/DayPickerDropdown';
+import {
+  useGetAccountantReport,
+  useExportReport,
+  useListBudgets,
+  useCreateBudget,
+  ExportRequestReportType,
+  ExportRequestFormat,
+} from '@workspace/api-client-react';
+import { getListBudgetsQueryKey } from '@workspace/api-client-react';
+import { Feather } from '@expo/vector-icons';
+import { format } from 'date-fns';
+import { ar } from 'date-fns/locale';
+import { useQueryClient } from '@tanstack/react-query';
+import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
+
+type Tab = 'all' | 'in' | 'out' | 'budgets';
+
+export default function AccountingScreen() {
+  const colors = useColors();
+  const queryClient = useQueryClient();
+  const exportMutation = useExportReport();
+
+  const [activeTab, setActiveTab] = useState<Tab>('all');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+
+  // Budget modal state
+  const [isModalVisible, setIsModalVisible] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [notes, setNotes] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const reportParams: { from?: string; to?: string } = {};
+  if (fromDate.match(/^\d{4}-\d{2}-\d{2}$/)) reportParams.from = fromDate;
+  if (toDate.match(/^\d{4}-\d{2}-\d{2}$/)) reportParams.to = toDate;
+
+  const { data: report, isLoading: isLoadingReport, refetch: refetchReport, isRefetching: isRefetchingReport } =
+    useGetAccountantReport(Object.keys(reportParams).length > 0 ? reportParams : undefined);
+
+  const { data: budgets, isLoading: isLoadingBudgets, refetch: refetchBudgets, isRefetching: isRefetchingBudgets } =
+    useListBudgets();
+
+  const createMutation = useCreateBudget();
+
+  const formatJOD = (n: number) =>
+    `${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
+
+  const handleExport = (fmt: ExportRequestFormat) => {
+    exportMutation.mutate(
+      { data: { reportType: 'accountant' as ExportRequestReportType, format: fmt } },
+      { onSuccess: (res) => { Linking.openURL(res.url); } }
+    );
+  };
+
+  const handleCreateBudget = () => {
+    setFormError(null);
+    if (!amount || isNaN(parseFloat(amount))) {
+      setFormError('الرجاء إدخال مبلغ صحيح');
+      return;
+    }
+    createMutation.mutate(
+      { data: { amount: parseFloat(amount), date: new Date().toISOString(), notes: notes.trim() || undefined } },
+      {
+        onSuccess: () => {
+          setIsModalVisible(false);
+          setAmount('');
+          setNotes('');
+          queryClient.invalidateQueries({ queryKey: getListBudgetsQueryKey() });
+        },
+        onError: (err) => { setFormError(err.message || 'فشل إضافة الميزانية'); }
+      }
+    );
+  };
+
+  const isLoading = isLoadingReport || (activeTab === 'budgets' && isLoadingBudgets);
+
+  if (isLoading) {
+    return (
+      <View style={[styles.center, { backgroundColor: colors.background }]}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
+
+  // Build transaction list
+  const allTransactions = [
+    ...(report?.budgets.map(b => ({
+      ...b,
+      type: 'in' as const,
+      title: 'ميزانية مستلمة',
+      amountStr: `+${formatJOD(b.amount)}`,
+      icon: 'arrow-down-left',
+      sortDate: new Date(b.date).getTime(),
+    })) || []),
+    ...(report?.payments.map(p => ({
+      ...p,
+      type: 'out' as const,
+      title: `دفعة لـ ${p.craftsmanName || p.payeeUserName || 'مجهول'}`,
+      amountStr: `-${formatJOD(p.amount)}`,
+      icon: 'user-check',
+      sortDate: new Date(p.date).getTime(),
+    })) || []),
+    ...(report?.costs.map(c => ({
+      ...c,
+      type: 'out' as const,
+      title: c.description,
+      amountStr: `-${formatJOD(c.amount)}`,
+      icon: 'shopping-bag',
+      sortDate: new Date(c.date).getTime(),
+    })) || []),
+  ].sort((a, b) => b.sortDate - a.sortDate);
+
+  const filteredTransactions = allTransactions.filter(t => {
+    if (activeTab === 'all') return true;
+    if (activeTab === 'in') return t.type === 'in';
+    if (activeTab === 'out') return t.type === 'out';
+    return false;
+  });
+
+  const budgetTotal = (budgets || []).reduce((sum, b) => sum + b.amount, 0);
+
+  const TABS: { id: Tab; label: string }[] = [
+    { id: 'all',     label: 'الكل' },
+    { id: 'in',      label: 'مقبوضات' },
+    { id: 'out',     label: 'مدفوعات' },
+    { id: 'budgets', label: 'الميزانيات' },
+  ];
+
+  return (
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      {/* ── Summary ── */}
+      <View style={[styles.summaryCard, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <View style={styles.summaryRow}>
+          <View style={styles.summaryCol}>
+            <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>المقبوضات</Text>
+            <Text style={[styles.summaryValue, { color: '#10B981' }]}>{formatJOD(report?.totalReceived || 0)}</Text>
+          </View>
+          <View style={styles.summaryCol}>
+            <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>المصاريف</Text>
+            <Text style={[styles.summaryValue, { color: colors.destructive }]}>{formatJOD(report?.totalSpent || 0)}</Text>
+          </View>
+          <View style={styles.summaryCol}>
+            <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>الرصيد</Text>
+            <Text style={[styles.summaryValue, { color: colors.primary }]}>{formatJOD(report?.remaining || 0)}</Text>
+          </View>
+        </View>
+
+        {/* Date filters */}
+        <View style={styles.filterRow}>
+          <View style={styles.filterInputWrapper}>
+            <Text style={[styles.filterLabel, { color: colors.mutedForeground }]}>من</Text>
+            <DayPickerDropdown value={fromDate} onSelect={setFromDate} placeholder="تاريخ البداية" onClear={() => setFromDate('')} />
+          </View>
+          <View style={styles.filterInputWrapper}>
+            <Text style={[styles.filterLabel, { color: colors.mutedForeground }]}>إلى</Text>
+            <DayPickerDropdown value={toDate} onSelect={setToDate} placeholder="تاريخ النهاية" onClear={() => setToDate('')} />
+          </View>
+        </View>
+
+        {/* Export buttons */}
+        <View style={styles.exportRow}>
+          <Pressable
+            style={[styles.exportBtn, { backgroundColor: colors.background, borderColor: colors.border }]}
+            onPress={() => handleExport('pdf' as ExportRequestFormat)}
+            disabled={exportMutation.isPending}
+          >
+            <Feather name="file-text" size={16} color={colors.primary} />
+            <Text style={[styles.exportText, { color: colors.primary }]}>تصدير PDF</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.exportBtn, { backgroundColor: colors.background, borderColor: colors.border }]}
+            onPress={() => handleExport('xlsx' as ExportRequestFormat)}
+            disabled={exportMutation.isPending}
+          >
+            <Feather name="grid" size={16} color={colors.primary} />
+            <Text style={[styles.exportText, { color: colors.primary }]}>تصدير Excel</Text>
+          </Pressable>
+        </View>
+      </View>
+
+      {/* ── Tabs ── */}
+      <View style={styles.tabsRow}>
+        {TABS.map(tab => (
+          <Pressable
+            key={tab.id}
+            style={[styles.tab, { backgroundColor: activeTab === tab.id ? colors.primary : colors.card, borderColor: colors.border }]}
+            onPress={() => setActiveTab(tab.id)}
+          >
+            <Text style={[styles.tabText, { color: activeTab === tab.id ? colors.primaryForeground : colors.foreground }]}>
+              {tab.label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {/* ── Budgets tab ── */}
+      {activeTab === 'budgets' ? (
+        <View style={{ flex: 1 }}>
+          {/* Budget total banner */}
+          {(budgets || []).length > 0 && (
+            <View style={[styles.budgetTotalBanner, { backgroundColor: '#10B9811A', borderColor: '#10B98133' }]}>
+              <Text style={[styles.budgetTotalLabel, { color: colors.mutedForeground }]}>إجمالي الميزانيات المحوّلة</Text>
+              <Text style={[styles.budgetTotalValue, { color: '#10B981' }]}>{formatJOD(budgetTotal)}</Text>
+            </View>
+          )}
+
+          <FlatList
+            data={budgets}
+            keyExtractor={(item) => item.id.toString()}
+            contentContainerStyle={styles.listContent}
+            onRefresh={refetchBudgets}
+            refreshing={isRefetchingBudgets}
+            renderItem={({ item }) => (
+              <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <View style={styles.cardHeader}>
+                  <View style={[styles.cardIcon, { backgroundColor: '#10B9811A' }]}>
+                    <Feather name="dollar-sign" size={20} color="#10B981" />
+                  </View>
+                  <View style={{ flex: 1, marginRight: 12 }}>
+                    <Text style={[styles.cardAmount, { color: colors.foreground }]}>{formatJOD(item.amount)}</Text>
+                    <Text style={[styles.cardDate, { color: colors.mutedForeground }]}>
+                      {format(new Date(item.date), 'dd MMMM yyyy - hh:mm a', { locale: ar })}
+                    </Text>
+                  </View>
+                </View>
+                {item.notes && (
+                  <View style={[styles.notesContainer, { backgroundColor: colors.secondary }]}>
+                    <Text style={[styles.notesText, { color: colors.secondaryForeground }]}>{item.notes}</Text>
+                  </View>
+                )}
+                <View style={[styles.cardFooter, { borderTopColor: '#00000010' }]}>
+                  <Text style={[styles.cardCreator, { color: colors.mutedForeground }]}>بواسطة: {item.createdByName}</Text>
+                </View>
+              </View>
+            )}
+            ListEmptyComponent={
+              <View style={styles.emptyState}>
+                <Feather name="briefcase" size={48} color={colors.mutedForeground} style={{ marginBottom: 16 }} />
+                <Text style={[styles.emptyTitle, { color: colors.foreground }]}>لا يوجد ميزانيات مسجلة</Text>
+              </View>
+            }
+          />
+
+          {/* FAB */}
+          <Pressable
+            style={[styles.fab, { backgroundColor: colors.primary }]}
+            onPress={() => setIsModalVisible(true)}
+          >
+            <Feather name="plus" size={24} color={colors.primaryForeground} />
+          </Pressable>
+        </View>
+      ) : (
+        /* ── Transactions tabs (all / in / out) ── */
+        <FlatList
+          data={filteredTransactions}
+          keyExtractor={(item) => `${item.type}_${item.id}`}
+          contentContainerStyle={styles.listContent}
+          onRefresh={refetchReport}
+          refreshing={isRefetchingReport}
+          renderItem={({ item }) => (
+            <View style={[styles.transactionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={[styles.txIcon, { backgroundColor: item.type === 'in' ? '#10B9811A' : colors.destructive + '1A' }]}>
+                <Feather name={item.icon as any} size={20} color={item.type === 'in' ? '#10B981' : colors.destructive} />
+              </View>
+              <View style={styles.txContent}>
+                <View style={styles.txHeader}>
+                  <Text style={[styles.txTitle, { color: colors.foreground }]}>{item.title}</Text>
+                  <Text style={[styles.txAmount, { color: item.type === 'in' ? '#10B981' : colors.destructive }]}>
+                    {item.amountStr}
+                  </Text>
+                </View>
+                <Text style={[styles.txSubtitle, { color: colors.mutedForeground }]}>
+                  {format(new Date(item.date), 'dd MMM yyyy - hh:mm a', { locale: ar })}
+                  {(item as any).projectName ? ` • ${(item as any).projectName}` : ''}
+                </Text>
+              </View>
+            </View>
+          )}
+          ListEmptyComponent={
+            <View style={styles.emptyState}>
+              <Feather name="file-text" size={48} color={colors.mutedForeground} style={{ marginBottom: 16 }} />
+              <Text style={[styles.emptyTitle, { color: colors.foreground }]}>لا يوجد حركات</Text>
+              {(fromDate || toDate) && (
+                <Text style={{ fontFamily: 'Cairo_400Regular', color: colors.mutedForeground, marginTop: 8 }}>
+                  جرب تغيير نطاق التاريخ
+                </Text>
+              )}
+            </View>
+          }
+        />
+      )}
+
+      {/* ── Add Budget Modal ── */}
+      <Modal visible={isModalVisible} animationType="slide" presentationStyle="formSheet" onRequestClose={() => setIsModalVisible(false)}>
+        <KeyboardAwareScrollViewCompat style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: 16 }}>
+          <View style={styles.modalHeader}>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>تحويل ميزانية للمحاسب</Text>
+            <Pressable onPress={() => setIsModalVisible(false)}>
+              <Feather name="x" size={24} color={colors.foreground} />
+            </Pressable>
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={[styles.label, { color: colors.foreground }]}>المبلغ (د.أ) *</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+              value={amount}
+              onChangeText={setAmount}
+              placeholder="مثال: 5000"
+              placeholderTextColor={colors.mutedForeground}
+              keyboardType="decimal-pad"
+              textAlign="right"
+            />
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={[styles.label, { color: colors.foreground }]}>ملاحظات</Text>
+            <TextInput
+              style={[styles.textArea, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+              value={notes}
+              onChangeText={setNotes}
+              placeholder="وصف أو ملاحظات حول هذه الميزانية..."
+              placeholderTextColor={colors.mutedForeground}
+              multiline
+              numberOfLines={4}
+              textAlign="right"
+              textAlignVertical="top"
+            />
+          </View>
+
+          {formError && <Text style={[styles.errorText, { color: colors.destructive }]}>{formError}</Text>}
+
+          <Pressable
+            style={[styles.button, { backgroundColor: createMutation.isPending ? colors.muted : colors.primary, marginTop: 16 }]}
+            onPress={handleCreateBudget}
+            disabled={createMutation.isPending}
+          >
+            {createMutation.isPending ? (
+              <ActivityIndicator color={colors.primaryForeground} />
+            ) : (
+              <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>حفظ وإرسال الميزانية</Text>
+            )}
+          </Pressable>
+        </KeyboardAwareScrollViewCompat>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  container: { flex: 1 },
+
+  /* summary */
+  summaryCard: { padding: 16, borderBottomWidth: 1 },
+  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 },
+  summaryCol: { alignItems: 'center' },
+  summaryLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 13, marginBottom: 4 },
+  summaryValue: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
+
+  /* filters */
+  filterRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginBottom: 12 },
+  filterInputWrapper: { flex: 1 },
+  filterLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginBottom: 4, textAlign: 'center' },
+
+  /* export */
+  exportRow: { flexDirection: 'row', gap: 12 },
+  exportBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10, borderWidth: 1, borderRadius: 8 },
+  exportText: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
+
+  /* tabs */
+  tabsRow: { flexDirection: 'row', padding: 12, gap: 8 },
+  tab: { flex: 1, paddingVertical: 9, alignItems: 'center', borderWidth: 1, borderRadius: 20 },
+  tabText: { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
+
+  /* transaction list */
+  listContent: { padding: 16, paddingBottom: 80 },
+  transactionCard: { flexDirection: 'row', padding: 16, borderWidth: 1, borderRadius: 12, marginBottom: 12, alignItems: 'center' },
+  txIcon: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center', marginLeft: 12 },
+  txContent: { flex: 1 },
+  txHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
+  txTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15, flex: 1, textAlign: 'left' },
+  txAmount: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
+  txSubtitle: { fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'left' },
+
+  /* budget total banner */
+  budgetTotalBanner: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginHorizontal: 16, marginTop: 8, marginBottom: 4, padding: 12, borderRadius: 12, borderWidth: 1 },
+  budgetTotalLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
+  budgetTotalValue: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
+
+  /* budget cards */
+  card: { borderWidth: 1, borderRadius: 16, padding: 16, marginBottom: 12 },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
+  cardIcon: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
+  cardAmount: { fontFamily: 'Cairo_700Bold', fontSize: 18, marginBottom: 2 },
+  cardDate: { fontFamily: 'Cairo_400Regular', fontSize: 13 },
+  notesContainer: { padding: 12, borderRadius: 8, marginBottom: 12 },
+  notesText: { fontFamily: 'Cairo_400Regular', fontSize: 14, lineHeight: 20 },
+  cardFooter: { borderTopWidth: 1, paddingTop: 12 },
+  cardCreator: { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
+
+  /* empty */
+  emptyState: { alignItems: 'center', paddingVertical: 64 },
+  emptyTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18 },
+
+  /* FAB */
+  fab: { position: 'absolute', bottom: 24, right: 24, width: 56, height: 56, borderRadius: 28, justifyContent: 'center', alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 4 },
+
+  /* modal */
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, marginTop: 8 },
+  modalTitle: { fontFamily: 'Cairo_700Bold', fontSize: 20 },
+  inputGroup: { marginBottom: 16 },
+  label: { fontFamily: 'Cairo_600SemiBold', fontSize: 14, marginBottom: 8, textAlign: 'left' },
+  input: { fontFamily: 'Cairo_400Regular', height: 48, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontSize: 15 },
+  textArea: { fontFamily: 'Cairo_400Regular', height: 100, borderWidth: 1, borderRadius: 8, padding: 12, fontSize: 15 },
+  button: { height: 48, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
+  buttonText: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
+  errorText: { fontFamily: 'Cairo_400Regular', fontSize: 14, marginBottom: 16 },
+});
