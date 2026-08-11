@@ -12,5 +12,6 @@ export interface CreateCostRequest {
   amount: number;
   description: string;
   category: string;
+  craftsmanId?: number;
   invoicePhotoUrl?: string;
 }

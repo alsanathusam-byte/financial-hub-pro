@@ -113,8 +113,10 @@ export interface CostEntry {
   projectName: string;
   amount: number;
   description: string;
-  /** e.g. invoice, materials, wages, other */
+  /** e.g. invoice, materials, wages, other, other_craftsman */
   category: string;
+  craftsmanId?: number | null;
+  craftsmanName?: string | null;
   invoicePhotoUrl?: string | null;
   createdBy: number;
   createdByName: string;
@@ -304,6 +306,7 @@ export interface CreateCostRequest {
   amount: number;
   description: string;
   category: string;
+  craftsmanId?: number;
   invoicePhotoUrl?: string;
 }
 
@@ -313,6 +316,7 @@ export interface UpdateCostRequest {
   amount?: number;
   description?: string;
   category?: string;
+  craftsmanId?: number;
   invoicePhotoUrl?: string;
 }
 
@@ -411,6 +415,7 @@ export interface CraftsmanReport {
   totalPaid: number;
   remaining: number;
   payments: Payment[];
+  costs: CostEntry[];
 }
 
 export interface Dashboard {

@@ -26,6 +26,8 @@ export function toApiCost(c: typeof costsTable.$inferSelect, names: Names): Reco
     amount: Number(c.amount),
     description: c.description,
     category: c.category,
+    craftsmanId: c.craftsmanId ?? null,
+    craftsmanName: c.craftsmanId == null ? null : (names.craftsmen.get(c.craftsmanId) ?? null),
     invoicePhotoUrl: c.invoicePhotoUrl,
     createdBy: c.createdBy,
     createdByName: names.users.get(c.createdBy) ?? "",
@@ -125,6 +127,7 @@ router.post("/costs", async (req: AuthedRequest, res: Response): Promise<void> =
       amount: String(d.amount),
       description: d.description,
       category: d.category,
+      craftsmanId: d.craftsmanId ?? null,
       invoicePhotoUrl: d.invoicePhotoUrl ?? null,
       createdBy: req.user!.id,
     })
@@ -148,6 +151,7 @@ router.patch("/costs/:id", async (req: AuthedRequest, res: Response): Promise<vo
   if (d.amount !== undefined) update["amount"] = String(d.amount);
   if (d.description !== undefined) update["description"] = d.description;
   if (d.category !== undefined) update["category"] = d.category;
+  if (d.craftsmanId !== undefined) update["craftsmanId"] = d.craftsmanId;
   if (d.invoicePhotoUrl !== undefined) update["invoicePhotoUrl"] = d.invoicePhotoUrl;
   const [row] = await db.update(costsTable).set(update).where(eq(costsTable.id, id)).returning();
   if (!row) {

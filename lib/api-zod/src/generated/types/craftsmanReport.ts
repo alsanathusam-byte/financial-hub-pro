@@ -5,6 +5,7 @@
  * Al-Doctor Housing engineering project management API
  * OpenAPI spec version: 0.1.0
  */
+import type { CostEntry } from './costEntry';
 import type { Craftsman } from './craftsman';
 import type { Payment } from './payment';
 
@@ -14,4 +15,5 @@ export interface CraftsmanReport {
   totalPaid: number;
   remaining: number;
   payments: Payment[];
+  costs: CostEntry[];
 }

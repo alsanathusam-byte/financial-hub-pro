@@ -13,8 +13,10 @@ export interface CostEntry {
   projectName: string;
   amount: number;
   description: string;
-  /** e.g. invoice, materials, wages, other */
+  /** e.g. invoice, materials, wages, other, other_craftsman */
   category: string;
+  craftsmanId?: number | null;
+  craftsmanName?: string | null;
   invoicePhotoUrl?: string | null;
   createdBy: number;
   createdByName: string;

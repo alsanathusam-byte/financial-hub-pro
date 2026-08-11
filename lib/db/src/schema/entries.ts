@@ -38,7 +38,8 @@ export const costsTable = pgTable("costs", {
   projectId: integer("project_id").notNull(),
   amount: numeric("amount", { precision: 12, scale: 3 }).notNull(),
   description: text("description").notNull(),
-  category: text("category").notNull(), // invoice | materials | wages | other
+  category: text("category").notNull(), // invoice | materials | wages | other | other_craftsman
+  craftsmanId: integer("craftsman_id"), // nullable; set when category = 'other_craftsman'
   invoicePhotoUrl: text("invoice_photo_url"),
   createdBy: integer("created_by").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

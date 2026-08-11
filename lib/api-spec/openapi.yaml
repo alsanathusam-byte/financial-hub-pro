@@ -1040,7 +1040,9 @@ components:
         description: { type: string }
         category:
           type: string
-          description: e.g. invoice, materials, wages, other
+          description: e.g. invoice, materials, wages, other, other_craftsman
+        craftsmanId: { type: integer, nullable: true }
+        craftsmanName: { type: string, nullable: true }
         invoicePhotoUrl: { type: string, nullable: true }
         createdBy: { type: integer }
         createdByName: { type: string }
@@ -1054,6 +1056,7 @@ components:
         amount: { type: number }
         description: { type: string }
         category: { type: string }
+        craftsmanId: { type: integer }
         invoicePhotoUrl: { type: string }
       required: [date, projectId, amount, description, category]
     UpdateCostRequest:
@@ -1064,6 +1067,7 @@ components:
         amount: { type: number }
         description: { type: string }
         category: { type: string }
+        craftsmanId: { type: integer }
         invoicePhotoUrl: { type: string }
     Budget:
       type: object
@@ -1201,7 +1205,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Payment"
-      required: [craftsman, totalEarned, totalPaid, remaining, payments]
+        costs:
+          type: array
+          items:
+            $ref: "#/components/schemas/CostEntry"
+      required: [craftsman, totalEarned, totalPaid, remaining, payments, costs]
     Dashboard:
       type: object
       properties:

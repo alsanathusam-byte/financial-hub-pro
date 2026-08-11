@@ -172,24 +172,28 @@ export async function buildCraftsmanReport(
 
   const fwConds: SQL[] = [eq(formworkEntriesTable.craftsmanId, craftsmanId)];
   const payConds: SQL[] = [eq(paymentsTable.craftsmanId, craftsmanId)];
+  const costConds: SQL[] = [eq(costsTable.craftsmanId, craftsmanId)];
   if (filters.from) {
     fwConds.push(gte(formworkEntriesTable.date, filters.from));
     payConds.push(gte(paymentsTable.date, filters.from));
+    costConds.push(gte(costsTable.date, filters.from));
   }
   if (filters.to) {
     fwConds.push(lte(formworkEntriesTable.date, filters.to));
     payConds.push(lte(paymentsTable.date, filters.to));
+    costConds.push(lte(costsTable.date, filters.to));
   }
-  const fwRows = await db.select().from(formworkEntriesTable).where(and(...fwConds));
-  const payments = await db
-    .select()
-    .from(paymentsTable)
-    .where(and(...payConds))
-    .orderBy(desc(paymentsTable.date));
+  const [fwRows, payments, costs] = await Promise.all([
+    db.select().from(formworkEntriesTable).where(and(...fwConds)),
+    db.select().from(paymentsTable).where(and(...payConds)).orderBy(desc(paymentsTable.date)),
+    db.select().from(costsTable).where(and(...costConds)).orderBy(desc(costsTable.date)),
+  ]);
 
-  const totalEarned = fwRows
-    .filter((e) => e.status === "submitted")
-    .reduce((s, e) => s + Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount), 0);
+  const totalEarned =
+    fwRows
+      .filter((e) => e.status === "submitted")
+      .reduce((s, e) => s + Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount), 0) +
+    costs.reduce((s, c) => s + Number(c.amount), 0);
   const totalPaid = payments.reduce((s, p) => s + Number(p.amount), 0);
 
   return {
@@ -206,5 +210,6 @@ export async function buildCraftsmanReport(
     totalPaid,
     remaining: totalEarned - totalPaid,
     payments: payments.map((p) => toApiPayment(p, n)),
+    costs: costs.map((c) => toApiCost(c, n)),
   };
 }
