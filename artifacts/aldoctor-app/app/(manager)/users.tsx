@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, Alert, Modal, TextInput } from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import { useListUsers, useDeleteUser, useCreateUser, useListProjects, User, UserRole } from '@workspace/api-client-react';
+import { useListUsers, useDeleteUser, useCreateUser, useUpdateUser, useListProjects, User, UserRole } from '@workspace/api-client-react';
 import { Feather } from '@expo/vector-icons';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { useQueryClient } from '@tanstack/react-query';
@@ -15,13 +15,23 @@ export default function UsersScreen() {
   const { data: projects } = useListProjects();
   const deleteUserMutation = useDeleteUser();
   const createUserMutation = useCreateUser();
+  const updateUserMutation = useUpdateUser();
 
+  // Create modal state
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [newUsername, setNewUsername] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newName, setNewName] = useState('');
   const [newRole, setNewRole] = useState<UserRole>('manager');
   const [error, setError] = useState<string | null>(null);
+
+  // Edit modal state
+  const [isEditModalVisible, setIsEditModalVisible] = useState(false);
+  const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editUsername, setEditUsername] = useState('');
+  const [editPassword, setEditPassword] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
 
   const getRoleName = (role: string) => {
     switch(role) {
@@ -55,6 +65,52 @@ export default function UsersScreen() {
           }
         }
       ]
+    );
+  };
+
+  const handleOpenEdit = (user: User) => {
+    setEditingUser(user);
+    setEditName(user.name);
+    setEditUsername(user.username);
+    setEditPassword('');
+    setEditError(null);
+    setIsEditModalVisible(true);
+  };
+
+  const handleEdit = () => {
+    if (!editingUser) return;
+    setEditError(null);
+
+    if (!editName.trim() || !editUsername.trim()) {
+      setEditError('الاسم واسم المستخدم مطلوبان');
+      return;
+    }
+
+    if (editPassword && editPassword.length < 6) {
+      setEditError('كلمة المرور يجب أن تكون 6 أحرف على الأقل');
+      return;
+    }
+
+    const data: { name: string; username: string; password?: string } = {
+      name: editName.trim(),
+      username: editUsername.trim(),
+    };
+    if (editPassword) {
+      data.password = editPassword;
+    }
+
+    updateUserMutation.mutate(
+      { id: editingUser.id, data },
+      {
+        onSuccess: () => {
+          setIsEditModalVisible(false);
+          setEditingUser(null);
+          queryClient.invalidateQueries({ queryKey: getListUsersQueryKey() });
+        },
+        onError: (err: any) => {
+          setEditError(err.message || 'حدث خطأ أثناء تعديل المستخدم');
+        }
+      }
     );
   };
 
@@ -130,12 +186,20 @@ export default function UsersScreen() {
                 </View>
               )}
               {item.active && (
-                <Pressable 
-                  style={[styles.iconButton, { backgroundColor: colors.destructive + '1A' }]}
-                  onPress={() => handleDelete(item)}
-                >
-                  <Feather name="trash-2" size={18} color={colors.destructive} />
-                </Pressable>
+                <>
+                  <Pressable
+                    style={[styles.iconButton, { backgroundColor: colors.primary + '1A' }]}
+                    onPress={() => handleOpenEdit(item)}
+                  >
+                    <Feather name="edit-2" size={18} color={colors.primary} />
+                  </Pressable>
+                  <Pressable 
+                    style={[styles.iconButton, { backgroundColor: colors.destructive + '1A' }]}
+                    onPress={() => handleDelete(item)}
+                  >
+                    <Feather name="trash-2" size={18} color={colors.destructive} />
+                  </Pressable>
+                </>
               )}
             </View>
           </View>
@@ -149,6 +213,7 @@ export default function UsersScreen() {
         <Feather name="plus" size={24} color={colors.primaryForeground} />
       </Pressable>
 
+      {/* Create Modal */}
       <Modal visible={isModalVisible} animationType="slide" presentationStyle="formSheet" onRequestClose={() => setIsModalVisible(false)}>
         <KeyboardAwareScrollViewCompat style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: 16 }}>
           <View style={styles.modalHeader}>
@@ -233,6 +298,70 @@ export default function UsersScreen() {
               <ActivityIndicator color={colors.primaryForeground} />
             ) : (
               <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>إضافة المستخدم</Text>
+            )}
+          </Pressable>
+        </KeyboardAwareScrollViewCompat>
+      </Modal>
+
+      {/* Edit Modal */}
+      <Modal visible={isEditModalVisible} animationType="slide" presentationStyle="formSheet" onRequestClose={() => setIsEditModalVisible(false)}>
+        <KeyboardAwareScrollViewCompat style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: 16 }}>
+          <View style={styles.modalHeader}>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>تعديل المستخدم</Text>
+            <Pressable onPress={() => setIsEditModalVisible(false)}>
+              <Feather name="x" size={24} color={colors.foreground} />
+            </Pressable>
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={[styles.label, { color: colors.foreground }]}>الاسم الكامل</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+              value={editName}
+              onChangeText={setEditName}
+              placeholder="الاسم الكامل"
+              placeholderTextColor={colors.mutedForeground}
+              textAlign="right"
+            />
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={[styles.label, { color: colors.foreground }]}>اسم المستخدم</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+              value={editUsername}
+              onChangeText={setEditUsername}
+              placeholder="اسم المستخدم"
+              placeholderTextColor={colors.mutedForeground}
+              autoCapitalize="none"
+              textAlign="right"
+            />
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={[styles.label, { color: colors.foreground }]}>كلمة المرور الجديدة</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+              value={editPassword}
+              onChangeText={setEditPassword}
+              placeholder="اتركها فارغة إذا لم تريد تغييرها"
+              placeholderTextColor={colors.mutedForeground}
+              secureTextEntry
+              textAlign="right"
+            />
+          </View>
+
+          {editError && <Text style={[styles.errorText, { color: colors.destructive }]}>{editError}</Text>}
+
+          <Pressable
+            style={[styles.button, { backgroundColor: updateUserMutation.isPending ? colors.muted : colors.primary, marginTop: 16 }]}
+            onPress={handleEdit}
+            disabled={updateUserMutation.isPending}
+          >
+            {updateUserMutation.isPending ? (
+              <ActivityIndicator color={colors.primaryForeground} />
+            ) : (
+              <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>حفظ التعديلات</Text>
             )}
           </Pressable>
         </KeyboardAwareScrollViewCompat>
