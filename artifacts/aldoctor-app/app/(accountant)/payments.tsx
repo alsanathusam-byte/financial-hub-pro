@@ -1,39 +1,63 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, Pressable, TextInput, ActivityIndicator, Alert, FlatList, Modal } from 'react-native';
+import React, { useState, useMemo } from 'react';
+import {
+  View, Text, StyleSheet, Pressable, TextInput,
+  ActivityIndicator, Alert, FlatList, Modal,
+} from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
-import { useCreatePayment, useUpdatePayment, useDeletePayment, useListCraftsmen, useListProjects, useGetAccountantReport, Payment } from '@workspace/api-client-react';
+import {
+  useCreatePayment, useUpdatePayment, useDeletePayment,
+  useListCraftsmen, useListUsers, useListProjects,
+  useGetAccountantReport, Payment,
+  getListPaymentsQueryKey, getGetAccountantReportQueryKey,
+} from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
-import { getListPaymentsQueryKey, getGetAccountantReportQueryKey } from '@workspace/api-client-react';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 
 const todayDateOnly = () => format(new Date(), 'yyyy-MM-dd');
 
+type PayeeKind = 'craftsman' | 'user';
+interface Payee {
+  kind: PayeeKind;
+  id: number;
+  label: string;
+  sublabel: string;
+}
+
+const SUPERVISOR_ROLES = ['formwork_supervisor', 'pour_supervisor'] as const;
+const SUPERVISOR_LABELS: Record<string, string> = {
+  formwork_supervisor: 'مسؤول الطوبار',
+  pour_supervisor: 'مسؤول الصب',
+};
+// Craftsmen categories managed by supervisors — exclude from the payee list
+const EXCLUDED_CRAFTSMAN_CATEGORIES = ['طوبار', 'صب'];
+
 export default function PaymentsScreen() {
   const colors = useColors();
-  const router = useRouter();
   const queryClient = useQueryClient();
 
   const createPaymentMutation = useCreatePayment();
   const updatePaymentMutation = useUpdatePayment();
   const deletePaymentMutation = useDeletePayment();
+
   const { data: craftsmen } = useListCraftsmen();
+  const { data: users } = useListUsers();
   const { data: projects } = useListProjects();
   const { data: report, isLoading: isLoadingReport, refetch, isRefetching } = useGetAccountantReport();
 
   const [isAddMode, setIsAddMode] = useState(false);
 
-  // Create form
+  // ── Create form state ──────────────────────────────────────
   const [amount, setAmount] = useState('');
-  const [craftsmanId, setCraftsmanId] = useState<number | null>(null);
+  const [selectedPayee, setSelectedPayee] = useState<Payee | null>(null);
   const [projectId, setProjectId] = useState<number | null>(null);
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [payeeModalVisible, setPayeeModalVisible] = useState(false);
 
-  // Edit modal
+  // ── Edit modal state ───────────────────────────────────────
   const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
   const [editAmount, setEditAmount] = useState('');
   const [editNotes, setEditNotes] = useState('');
@@ -43,27 +67,70 @@ export default function PaymentsScreen() {
     queryClient.invalidateQueries({ queryKey: getGetAccountantReportQueryKey() });
   };
 
-  const formatJOD = (amount: number) =>
-    `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
+  const formatJOD = (n: number) =>
+    `${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
 
   const resetCreateForm = () => {
     setAmount('');
-    setCraftsmanId(null);
+    setSelectedPayee(null);
     setProjectId(null);
     setNotes('');
     setError(null);
   };
 
+  // Build unified payee list: supervisors first, then other craftsmen
+  const payeeList = useMemo<Payee[]>(() => {
+    const list: Payee[] = [];
+
+    // 1. Supervisors (formwork + pour)
+    (users ?? [])
+      .filter(u => (SUPERVISOR_ROLES as readonly string[]).includes(u.role) && u.active)
+      .forEach(u => list.push({
+        kind: 'user',
+        id: u.id,
+        label: u.name,
+        sublabel: SUPERVISOR_LABELS[u.role] ?? u.role,
+      }));
+
+    // 2. Craftsmen – skip طوبار/صب workers (managed by supervisors)
+    (craftsmen ?? [])
+      .filter(c => !EXCLUDED_CRAFTSMAN_CATEGORIES.includes(c.category) && c.active)
+      .forEach(c => list.push({
+        kind: 'craftsman',
+        id: c.id,
+        label: c.name,
+        sublabel: c.category,
+      }));
+
+    return list;
+  }, [users, craftsmen]);
+
   const handleCreate = () => {
     setError(null);
-    if (!amount || isNaN(parseFloat(amount))) { setError('الرجاء إدخال مبلغ صحيح'); return; }
-    if (!craftsmanId) { setError('الرجاء اختيار الصنايعي'); return; }
+    if (!amount || isNaN(parseFloat(amount))) {
+      setError('الرجاء إدخال مبلغ صحيح');
+      return;
+    }
+    if (!selectedPayee) {
+      setError('الرجاء اختيار المستلِم');
+      return;
+    }
+
+    const body = {
+      amount: parseFloat(amount),
+      date: todayDateOnly(),
+      projectId: projectId ?? undefined,
+      notes: notes.trim() || undefined,
+      ...(selectedPayee.kind === 'craftsman'
+        ? { craftsmanId: selectedPayee.id }
+        : { payeeUserId: selectedPayee.id }),
+    };
 
     createPaymentMutation.mutate(
-      { data: { amount: parseFloat(amount), date: todayDateOnly(), craftsmanId, projectId: projectId || undefined, notes: notes.trim() || undefined } },
+      { data: body },
       {
         onSuccess: () => { invalidate(); resetCreateForm(); setIsAddMode(false); },
-        onError: (err) => setError(err.message || 'فشل تسجيل الدفعة')
+        onError: (err: any) => setError(err.message || 'فشل تسجيل الدفعة'),
       }
     );
   };
@@ -80,7 +147,7 @@ export default function PaymentsScreen() {
       { id: editingPayment.id, data: { amount: parseFloat(editAmount), notes: editNotes.trim() || undefined } },
       {
         onSuccess: () => { setEditingPayment(null); invalidate(); },
-        onError: () => Alert.alert('خطأ', 'فشل تعديل الدفعة')
+        onError: () => Alert.alert('خطأ', 'فشل تعديل الدفعة'),
       }
     );
   };
@@ -91,61 +158,168 @@ export default function PaymentsScreen() {
       { text: 'إلغاء', style: 'cancel' },
       {
         text: 'حذف', style: 'destructive',
-        onPress: () => deletePaymentMutation.mutate({ id: payment.id }, { onSuccess: invalidate, onError: () => Alert.alert('خطأ', 'فشل حذف الدفعة') })
-      }
+        onPress: () =>
+          deletePaymentMutation.mutate(
+            { id: payment.id },
+            { onSuccess: invalidate, onError: () => Alert.alert('خطأ', 'فشل حذف الدفعة') }
+          ),
+      },
     ]);
   };
 
-  const payments = report?.payments || [];
+  const payments = report?.payments ?? [];
 
+  // ── Add-mode form ──────────────────────────────────────────
   if (isAddMode) {
     return (
-      <KeyboardAwareScrollViewCompat style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: 16 }} bottomOffset={20}>
-        <View style={styles.addHeader}>
-          <Text style={[styles.addTitle, { color: colors.foreground }]}>تسجيل دفعة جديدة</Text>
-          <Pressable onPress={() => { resetCreateForm(); setIsAddMode(false); }}>
-            <Feather name="x" size={24} color={colors.foreground} />
-          </Pressable>
-        </View>
+      <>
+        <KeyboardAwareScrollViewCompat
+          style={{ flex: 1, backgroundColor: colors.background }}
+          contentContainerStyle={{ padding: 16 }}
+          bottomOffset={20}
+        >
+          <View style={styles.addHeader}>
+            <Text style={[styles.addTitle, { color: colors.foreground }]}>تسجيل دفعة جديدة</Text>
+            <Pressable onPress={() => { resetCreateForm(); setIsAddMode(false); }}>
+              <Feather name="x" size={24} color={colors.foreground} />
+            </Pressable>
+          </View>
 
-        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <View style={styles.inputGroup}>
-            <Text style={[styles.label, { color: colors.foreground }]}>المبلغ (د.أ) *</Text>
-            <TextInput style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.input }]} value={amount} onChangeText={setAmount} placeholder="مثال: 150" placeholderTextColor={colors.mutedForeground} keyboardType="decimal-pad" textAlign="right" />
-          </View>
-          <View style={styles.inputGroup}>
-            <Text style={[styles.label, { color: colors.foreground }]}>الصنايعي *</Text>
-            <View style={styles.chipContainer}>
-              {craftsmen?.map(craftsman => (
-                <Pressable key={craftsman.id} style={[styles.chip, { backgroundColor: craftsmanId === craftsman.id ? colors.primary : colors.background, borderColor: craftsmanId === craftsman.id ? colors.primary : colors.border }]} onPress={() => setCraftsmanId(craftsman.id)}>
-                  <Text style={[styles.chipText, { color: craftsmanId === craftsman.id ? colors.primaryForeground : colors.foreground }]}>{craftsman.name}</Text>
-                </Pressable>
-              ))}
+          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            {/* Amount */}
+            <View style={styles.inputGroup}>
+              <Text style={[styles.label, { color: colors.foreground }]}>المبلغ (د.أ) *</Text>
+              <TextInput
+                style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.input }]}
+                value={amount} onChangeText={setAmount}
+                placeholder="مثال: 150" placeholderTextColor={colors.mutedForeground}
+                keyboardType="decimal-pad" textAlign="right"
+              />
             </View>
-          </View>
-          <View style={styles.inputGroup}>
-            <Text style={[styles.label, { color: colors.foreground }]}>المشروع (اختياري)</Text>
-            <View style={styles.chipContainer}>
-              {projects?.map(project => (
-                <Pressable key={project.id} style={[styles.chip, { backgroundColor: projectId === project.id ? colors.primary : colors.background, borderColor: projectId === project.id ? colors.primary : colors.border }]} onPress={() => setProjectId(projectId === project.id ? null : project.id)}>
-                  <Text style={[styles.chipText, { color: projectId === project.id ? colors.primaryForeground : colors.foreground }]}>{project.name}</Text>
-                </Pressable>
-              ))}
+
+            {/* Payee dropdown */}
+            <View style={styles.inputGroup}>
+              <Text style={[styles.label, { color: colors.foreground }]}>المستلِم *</Text>
+              <Pressable
+                style={[styles.dropdown, { backgroundColor: colors.background, borderColor: selectedPayee ? colors.primary : colors.input }]}
+                onPress={() => setPayeeModalVisible(true)}
+              >
+                {selectedPayee ? (
+                  <View style={styles.dropdownSelected}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.dropdownSelectedName, { color: colors.foreground }]}>{selectedPayee.label}</Text>
+                      <Text style={[styles.dropdownSelectedSub, { color: colors.mutedForeground }]}>{selectedPayee.sublabel}</Text>
+                    </View>
+                    <Pressable onPress={() => setSelectedPayee(null)} hitSlop={8}>
+                      <Feather name="x-circle" size={18} color={colors.mutedForeground} />
+                    </Pressable>
+                  </View>
+                ) : (
+                  <View style={styles.dropdownPlaceholderRow}>
+                    <Text style={[styles.dropdownPlaceholder, { color: colors.mutedForeground }]}>اختر المستلِم...</Text>
+                    <Feather name="chevron-down" size={18} color={colors.mutedForeground} />
+                  </View>
+                )}
+              </Pressable>
             </View>
+
+            {/* Project (optional) */}
+            <View style={styles.inputGroup}>
+              <Text style={[styles.label, { color: colors.foreground }]}>المشروع (اختياري)</Text>
+              <View style={styles.chipContainer}>
+                {projects?.map(project => (
+                  <Pressable
+                    key={project.id}
+                    style={[styles.chip, { backgroundColor: projectId === project.id ? colors.primary : colors.background, borderColor: projectId === project.id ? colors.primary : colors.border }]}
+                    onPress={() => setProjectId(projectId === project.id ? null : project.id)}
+                  >
+                    <Text style={[styles.chipText, { color: projectId === project.id ? colors.primaryForeground : colors.foreground }]}>{project.name}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+
+            {/* Notes */}
+            <View style={styles.inputGroup}>
+              <Text style={[styles.label, { color: colors.foreground }]}>ملاحظات</Text>
+              <TextInput
+                style={[styles.textArea, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.input }]}
+                value={notes} onChangeText={setNotes}
+                placeholder="وصف إضافي أو رقم الإيصال..." placeholderTextColor={colors.mutedForeground}
+                multiline numberOfLines={3} textAlign="right"
+              />
+            </View>
+
+            {error && <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>}
+
+            <Pressable
+              style={[styles.button, { backgroundColor: createPaymentMutation.isPending ? colors.muted : colors.primary }]}
+              onPress={handleCreate} disabled={createPaymentMutation.isPending}
+            >
+              {createPaymentMutation.isPending
+                ? <ActivityIndicator color={colors.primaryForeground} />
+                : <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>تسجيل الدفعة</Text>}
+            </Pressable>
           </View>
-          <View style={styles.inputGroup}>
-            <Text style={[styles.label, { color: colors.foreground }]}>ملاحظات</Text>
-            <TextInput style={[styles.textArea, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.input }]} value={notes} onChangeText={setNotes} placeholder="وصف إضافي أو رقم الإيصال..." placeholderTextColor={colors.mutedForeground} multiline numberOfLines={3} textAlign="right" />
+        </KeyboardAwareScrollViewCompat>
+
+        {/* ── Payee picker modal ── */}
+        <Modal
+          visible={payeeModalVisible}
+          animationType="slide"
+          presentationStyle="formSheet"
+          onRequestClose={() => setPayeeModalVisible(false)}
+        >
+          <View style={[styles.payeeModal, { backgroundColor: colors.background }]}>
+            <View style={[styles.payeeModalHeader, { borderBottomColor: colors.border }]}>
+              <Text style={[styles.payeeModalTitle, { color: colors.foreground }]}>اختر المستلِم</Text>
+              <Pressable onPress={() => setPayeeModalVisible(false)}>
+                <Feather name="x" size={24} color={colors.foreground} />
+              </Pressable>
+            </View>
+
+            <FlatList
+              data={payeeList}
+              keyExtractor={item => `${item.kind}_${item.id}`}
+              contentContainerStyle={{ padding: 12 }}
+              ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: colors.border, marginHorizontal: 4 }} />}
+              ListEmptyComponent={
+                <View style={{ padding: 32, alignItems: 'center' }}>
+                  <ActivityIndicator color={colors.primary} />
+                </View>
+              }
+              renderItem={({ item }) => (
+                <Pressable
+                  style={[
+                    styles.payeeRow,
+                    selectedPayee?.kind === item.kind && selectedPayee?.id === item.id && { backgroundColor: colors.primary + '15' },
+                  ]}
+                  onPress={() => { setSelectedPayee(item); setPayeeModalVisible(false); }}
+                >
+                  <View style={[styles.payeeAvatar, { backgroundColor: item.kind === 'user' ? colors.primary + '22' : colors.accent + '22' }]}>
+                    <Feather
+                      name={item.kind === 'user' ? 'user-check' : 'tool'}
+                      size={18}
+                      color={item.kind === 'user' ? colors.primary : colors.accent}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.payeeName, { color: colors.foreground }]}>{item.label}</Text>
+                    <Text style={[styles.payeeSub, { color: colors.mutedForeground }]}>{item.sublabel}</Text>
+                  </View>
+                  {selectedPayee?.kind === item.kind && selectedPayee?.id === item.id && (
+                    <Feather name="check" size={18} color={colors.primary} />
+                  )}
+                </Pressable>
+              )}
+            />
           </View>
-          {error && <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>}
-          <Pressable style={[styles.button, { backgroundColor: createPaymentMutation.isPending ? colors.muted : colors.primary }]} onPress={handleCreate} disabled={createPaymentMutation.isPending}>
-            {createPaymentMutation.isPending ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>تسجيل الدفعة</Text>}
-          </Pressable>
-        </View>
-      </KeyboardAwareScrollViewCompat>
+        </Modal>
+      </>
     );
   }
 
+  // ── List view ──────────────────────────────────────────────
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <FlatList
@@ -155,7 +329,10 @@ export default function PaymentsScreen() {
         onRefresh={refetch}
         refreshing={isRefetching}
         ListHeaderComponent={
-          <Pressable style={[styles.addBtn, { backgroundColor: colors.primary + '1A', borderColor: colors.primary }]} onPress={() => setIsAddMode(true)}>
+          <Pressable
+            style={[styles.addBtn, { backgroundColor: colors.primary + '1A', borderColor: colors.primary }]}
+            onPress={() => setIsAddMode(true)}
+          >
             <Feather name="plus-circle" size={20} color={colors.primary} />
             <Text style={{ fontFamily: 'Cairo_700Bold', color: colors.primary }}>تسجيل دفعة جديدة</Text>
           </Pressable>
@@ -205,24 +382,39 @@ export default function PaymentsScreen() {
         }
       />
 
-      {/* Edit Modal */}
+      {/* ── Edit Modal ── */}
       <Modal visible={editingPayment !== null} animationType="fade" transparent onRequestClose={() => setEditingPayment(null)}>
         <View style={styles.modalOverlay}>
           <View style={[styles.editModal, { backgroundColor: colors.card }]}>
             <View style={styles.editHeader}>
               <Text style={[styles.editTitle, { color: colors.foreground }]}>تعديل الدفعة</Text>
-              <Pressable onPress={() => setEditingPayment(null)}><Feather name="x" size={22} color={colors.foreground} /></Pressable>
+              <Pressable onPress={() => setEditingPayment(null)}>
+                <Feather name="x" size={22} color={colors.foreground} />
+              </Pressable>
             </View>
             <View style={styles.inputGroup}>
               <Text style={[styles.label, { color: colors.foreground }]}>المبلغ (د.أ)</Text>
-              <TextInput style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]} value={editAmount} onChangeText={setEditAmount} keyboardType="decimal-pad" textAlign="right" />
+              <TextInput
+                style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                value={editAmount} onChangeText={setEditAmount}
+                keyboardType="decimal-pad" textAlign="right"
+              />
             </View>
             <View style={styles.inputGroup}>
               <Text style={[styles.label, { color: colors.foreground }]}>ملاحظات</Text>
-              <TextInput style={[styles.textArea, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]} value={editNotes} onChangeText={setEditNotes} multiline numberOfLines={3} textAlign="right" />
+              <TextInput
+                style={[styles.textArea, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                value={editNotes} onChangeText={setEditNotes}
+                multiline numberOfLines={3} textAlign="right"
+              />
             </View>
-            <Pressable style={[styles.button, { backgroundColor: updatePaymentMutation.isPending ? colors.muted : colors.primary }]} onPress={handleSaveEdit} disabled={updatePaymentMutation.isPending}>
-              {updatePaymentMutation.isPending ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>حفظ</Text>}
+            <Pressable
+              style={[styles.button, { backgroundColor: updatePaymentMutation.isPending ? colors.muted : colors.primary }]}
+              onPress={handleSaveEdit} disabled={updatePaymentMutation.isPending}
+            >
+              {updatePaymentMutation.isPending
+                ? <ActivityIndicator color={colors.primaryForeground} />
+                : <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>حفظ</Text>}
             </Pressable>
           </View>
         </View>
@@ -232,30 +424,47 @@ export default function PaymentsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  card: { borderWidth: 1, borderRadius: 16, padding: 16 },
-  addHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  addTitle: { fontFamily: 'Cairo_700Bold', fontSize: 20 },
-  addBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 14, borderRadius: 12, borderWidth: 1, marginBottom: 16 },
-  inputGroup: { marginBottom: 20 },
-  label: { fontFamily: 'Cairo_600SemiBold', fontSize: 15, marginBottom: 12, textAlign: 'left' },
-  input: { fontFamily: 'Cairo_400Regular', height: 52, borderWidth: 1, borderRadius: 8, paddingHorizontal: 16, fontSize: 16 },
-  textArea: { fontFamily: 'Cairo_400Regular', height: 100, borderWidth: 1, borderRadius: 8, padding: 16, fontSize: 16, textAlignVertical: 'top' },
-  chipContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderWidth: 1, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20 },
-  chipText: { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
-  button: { height: 52, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
-  buttonText: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
-  errorText: { fontFamily: 'Cairo_400Regular', fontSize: 14, marginBottom: 16, textAlign: 'center' },
-  paymentCard: { borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 10 },
-  paymentHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  paymentTo: { fontFamily: 'Cairo_700Bold', fontSize: 15, flex: 1 },
-  paymentAmount: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
-  paymentFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  paymentSub: { fontFamily: 'Cairo_400Regular', fontSize: 12 },
-  actionBtn: { width: 30, height: 30, borderRadius: 15, justifyContent: 'center', alignItems: 'center' },
-  modalOverlay: { flex: 1, backgroundColor: '#00000060', justifyContent: 'center', alignItems: 'center', padding: 20 },
-  editModal: { width: '100%', maxWidth: 480, borderRadius: 16, padding: 20 },
-  editHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  editTitle: { fontFamily: 'Cairo_700Bold', fontSize: 17 },
+  container:              { flex: 1 },
+  card:                   { borderWidth: 1, borderRadius: 16, padding: 16 },
+  addHeader:              { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
+  addTitle:               { fontFamily: 'Cairo_700Bold', fontSize: 20 },
+  addBtn:                 { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 14, borderRadius: 12, borderWidth: 1, marginBottom: 16 },
+  inputGroup:             { marginBottom: 20 },
+  label:                  { fontFamily: 'Cairo_600SemiBold', fontSize: 15, marginBottom: 12, textAlign: 'left' },
+  input:                  { fontFamily: 'Cairo_400Regular', height: 52, borderWidth: 1, borderRadius: 8, paddingHorizontal: 16, fontSize: 16 },
+  textArea:               { fontFamily: 'Cairo_400Regular', height: 100, borderWidth: 1, borderRadius: 8, padding: 16, fontSize: 16, textAlignVertical: 'top' },
+  chipContainer:          { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip:                   { borderWidth: 1, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20 },
+  chipText:               { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
+  button:                 { height: 52, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
+  buttonText:             { fontFamily: 'Cairo_700Bold', fontSize: 16 },
+  errorText:              { fontFamily: 'Cairo_400Regular', fontSize: 14, marginBottom: 16, textAlign: 'center' },
+  // Dropdown
+  dropdown:               { height: 52, borderWidth: 1, borderRadius: 8, paddingHorizontal: 14, justifyContent: 'center' },
+  dropdownPlaceholderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  dropdownPlaceholder:    { fontFamily: 'Cairo_400Regular', fontSize: 15 },
+  dropdownSelected:       { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  dropdownSelectedName:   { fontFamily: 'Cairo_700Bold', fontSize: 15 },
+  dropdownSelectedSub:    { fontFamily: 'Cairo_400Regular', fontSize: 12 },
+  // Payee modal
+  payeeModal:             { flex: 1 },
+  payeeModalHeader:       { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1 },
+  payeeModalTitle:        { fontFamily: 'Cairo_700Bold', fontSize: 18 },
+  payeeRow:               { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, paddingHorizontal: 12, borderRadius: 8, gap: 12 },
+  payeeAvatar:            { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
+  payeeName:              { fontFamily: 'Cairo_700Bold', fontSize: 15 },
+  payeeSub:               { fontFamily: 'Cairo_400Regular', fontSize: 12 },
+  // Payment list cards
+  paymentCard:            { borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 10 },
+  paymentHeader:          { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  paymentTo:              { fontFamily: 'Cairo_700Bold', fontSize: 15, flex: 1 },
+  paymentAmount:          { fontFamily: 'Cairo_700Bold', fontSize: 15 },
+  paymentFooter:          { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  paymentSub:             { fontFamily: 'Cairo_400Regular', fontSize: 12 },
+  actionBtn:              { width: 30, height: 30, borderRadius: 15, justifyContent: 'center', alignItems: 'center' },
+  // Edit modal
+  modalOverlay:           { flex: 1, backgroundColor: '#00000060', justifyContent: 'center', alignItems: 'center', padding: 20 },
+  editModal:              { width: '100%', maxWidth: 480, borderRadius: 16, padding: 20 },
+  editHeader:             { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  editTitle:              { fontFamily: 'Cairo_700Bold', fontSize: 17 },
 });

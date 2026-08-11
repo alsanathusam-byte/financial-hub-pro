@@ -7,9 +7,8 @@ import { addLog } from "../lib/audit";
 
 const router: IRouter = Router();
 
-router.use("/users", requireAuth, requireRole("manager"));
-
-router.get("/users", async (_req: AuthedRequest, res: Response): Promise<void> => {
+// GET /users: managers + accountants can read the user list
+router.get("/users", requireAuth, requireRole("manager", "accountant"), async (_req: AuthedRequest, res: Response): Promise<void> => {
   const users = await db.select().from(usersTable).orderBy(usersTable.id);
   res.json(await Promise.all(users.map(toApiUser)));
 });
