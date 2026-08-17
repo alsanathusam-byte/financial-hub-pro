@@ -1,12 +1,13 @@
 import React, { useState, useMemo } from 'react';
 import {
   View, Text, StyleSheet, Pressable, ScrollView,
-  ActivityIndicator, Modal, TextInput,
+  ActivityIndicator, Modal, TextInput, Alert,
 } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import {
   useGetSupervisorReport,
   useUpdateFormworkEntry,
+  useDeleteFormworkEntry,
   useListProjects,
   FormworkEntry,
 } from '@workspace/api-client-react';
@@ -111,8 +112,37 @@ function EditEntryModal({ entry, onClose }: { entry: FormworkEntry; onClose: () 
 export default function FormworkHome() {
   const colors  = useColors();
   const router  = useRouter();
+  const queryClient = useQueryClient();
   const { data: report, isLoading } = useGetSupervisorReport();
-  const [editingEntry, setEditingEntry] = useState<FormworkEntry | null>(null);
+  const [editingEntry, setEditingEntry]   = useState<FormworkEntry | null>(null);
+  const [expandedDays, setExpandedDays]   = useState<Set<string>>(new Set());
+  const deleteMutation = useDeleteFormworkEntry();
+
+  const toggleDay = (date: string) =>
+    setExpandedDays(prev => {
+      const next = new Set(prev);
+      next.has(date) ? next.delete(date) : next.add(date);
+      return next;
+    });
+
+  const handleDelete = (entry: FormworkEntry) => {
+    Alert.alert(
+      'حذف يومية',
+      `هل تريد حذف يومية "${entry.craftsmanName}"؟`,
+      [
+        { text: 'إلغاء', style: 'cancel' },
+        {
+          text: 'حذف',
+          style: 'destructive',
+          onPress: () =>
+            deleteMutation.mutate(
+              { id: entry.id },
+              { onSuccess: () => queryClient.invalidateQueries({ queryKey: getGetSupervisorReportQueryKey() }) }
+            ),
+        },
+      ]
+    );
+  };
 
   // Group last 7 distinct days, newest first
   const dayGroups = useMemo(() => {
@@ -200,63 +230,86 @@ export default function FormworkHome() {
               <Text style={{ fontFamily: 'Cairo_400Regular', color: colors.mutedForeground }}>لا يوجد يوميات مسجلة</Text>
             </View>
           ) : (
-            dayGroups.map(group => (
-              <View key={group.date} style={[styles.dayCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            dayGroups.map(group => {
+              const isExpanded = expandedDays.has(group.date);
+              return (
+                <View key={group.date} style={[styles.dayCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
 
-                {/* Day header */}
-                <View style={[styles.dayHeader, { borderBottomColor: colors.border }]}>
-                  <View style={[styles.dayIconBox, { backgroundColor: colors.primary + '18' }]}>
-                    <Feather name="calendar" size={18} color={colors.primary} />
-                  </View>
-                  <View style={styles.dayHeaderInfo}>
-                    <Text style={[styles.dayTitle, { color: colors.foreground }]}>
-                      {format(new Date(group.date), 'EEEE  dd MMM yyyy', { locale: ar })}
-                    </Text>
-                    <Text style={[styles.daySubtitle, { color: colors.mutedForeground }]}>
-                      {group.entries.length} {group.entries.length === 1 ? 'عامل' : 'عمال'}  •  {group.projects.join('، ')}
-                    </Text>
-                  </View>
-                  <Text style={[styles.dayTotal, { color: colors.primary }]}>{formatJOD(group.total)}</Text>
-                </View>
-
-                {/* Workers rows */}
-                {group.entries.map((entry, i) => {
-                  const entryTotal = entry.days * entry.dailyWage + entry.extraAmount;
-                  const isLast = i === group.entries.length - 1;
-                  return (
-                    <View
-                      key={entry.id}
-                      style={[
-                        styles.workerRow,
-                        !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-                      ]}
-                    >
-                      <View style={[styles.workerAvatar, { backgroundColor: colors.secondary }]}>
-                        <Feather name="user" size={15} color={colors.mutedForeground} />
-                      </View>
-                      <View style={styles.workerInfo}>
-                        <Text style={[styles.workerName, { color: colors.foreground }]}>{entry.craftsmanName}</Text>
-                        <Text style={[styles.workerMeta, { color: colors.mutedForeground }]}>
-                          {formatJOD(entry.dailyWage)}
-                          {entry.extraAmount > 0 ? `  +  ${formatJOD(entry.extraAmount)}` : ''}
-                          {entry.notes ? `  •  ${entry.notes}` : ''}
-                        </Text>
-                      </View>
-                      <View style={styles.workerRight}>
-                        <Text style={[styles.workerTotal, { color: colors.foreground }]}>{formatJOD(entryTotal)}</Text>
-                        <Pressable
-                          style={[styles.editBtn, { backgroundColor: colors.accent + '18', borderColor: colors.accent + '40' }]}
-                          onPress={() => setEditingEntry(entry)}
-                          hitSlop={6}
-                        >
-                          <Feather name="edit-2" size={13} color={colors.accent} />
-                        </Pressable>
-                      </View>
+                  {/* Day header — pressable to expand/collapse */}
+                  <Pressable
+                    style={[styles.dayHeader, isExpanded && { borderBottomWidth: 1, borderBottomColor: colors.border }]}
+                    onPress={() => toggleDay(group.date)}
+                  >
+                    <View style={[styles.dayIconBox, { backgroundColor: colors.primary + '18' }]}>
+                      <Feather name="calendar" size={18} color={colors.primary} />
                     </View>
-                  );
-                })}
-              </View>
-            ))
+                    <View style={styles.dayHeaderInfo}>
+                      <Text style={[styles.dayTitle, { color: colors.foreground }]}>
+                        {format(new Date(group.date), 'EEEE  dd MMM yyyy', { locale: ar })}
+                      </Text>
+                      <Text style={[styles.daySubtitle, { color: colors.mutedForeground }]}>
+                        {group.entries.length} {group.entries.length === 1 ? 'عامل' : 'عمال'}  •  {group.projects.join('، ')}
+                      </Text>
+                    </View>
+                    <View style={styles.dayHeaderRight}>
+                      <Text style={[styles.dayTotal, { color: colors.primary }]}>{formatJOD(group.total)}</Text>
+                      <Feather
+                        name={isExpanded ? 'chevron-up' : 'chevron-down'}
+                        size={18}
+                        color={colors.mutedForeground}
+                        style={{ marginTop: 4 }}
+                      />
+                    </View>
+                  </Pressable>
+
+                  {/* Workers rows — only when expanded */}
+                  {isExpanded && group.entries.map((entry, i) => {
+                    const entryTotal = entry.days * entry.dailyWage + entry.extraAmount;
+                    const isLast = i === group.entries.length - 1;
+                    return (
+                      <View
+                        key={entry.id}
+                        style={[
+                          styles.workerRow,
+                          !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+                        ]}
+                      >
+                        <View style={[styles.workerAvatar, { backgroundColor: colors.secondary }]}>
+                          <Feather name="user" size={15} color={colors.mutedForeground} />
+                        </View>
+                        <View style={styles.workerInfo}>
+                          <Text style={[styles.workerName, { color: colors.foreground }]}>{entry.craftsmanName}</Text>
+                          <Text style={[styles.workerMeta, { color: colors.mutedForeground }]}>
+                            {formatJOD(entry.dailyWage)}
+                            {entry.extraAmount > 0 ? `  +  ${formatJOD(entry.extraAmount)}` : ''}
+                            {entry.notes ? `  •  ${entry.notes}` : ''}
+                          </Text>
+                        </View>
+                        <View style={styles.workerRight}>
+                          <Text style={[styles.workerTotal, { color: colors.foreground }]}>{formatJOD(entryTotal)}</Text>
+                          <View style={styles.actionBtns}>
+                            <Pressable
+                              style={[styles.iconBtn, { backgroundColor: colors.accent + '18', borderColor: colors.accent + '40' }]}
+                              onPress={() => setEditingEntry(entry)}
+                              hitSlop={6}
+                            >
+                              <Feather name="edit-2" size={13} color={colors.accent} />
+                            </Pressable>
+                            <Pressable
+                              style={[styles.iconBtn, { backgroundColor: colors.destructive + '15', borderColor: colors.destructive + '40' }]}
+                              onPress={() => handleDelete(entry)}
+                              hitSlop={6}
+                            >
+                              <Feather name="trash-2" size={13} color={colors.destructive} />
+                            </Pressable>
+                          </View>
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              );
+            })
           )}
         </View>
       </ScrollView>
@@ -311,21 +364,23 @@ const styles = StyleSheet.create({
   emptyState:    { alignItems: 'center', paddingVertical: 40 },
 
   // Day group card
-  dayCard:       { borderWidth: 1, borderRadius: 14, marginBottom: 12, overflow: 'hidden' },
-  dayHeader:     { flexDirection: 'row', alignItems: 'center', padding: 14, gap: 10, borderBottomWidth: 1 },
-  dayIconBox:    { width: 38, height: 38, borderRadius: 19, justifyContent: 'center', alignItems: 'center' },
-  dayHeaderInfo: { flex: 1 },
-  dayTitle:      { fontFamily: 'Cairo_700Bold', fontSize: 14, marginBottom: 2 },
-  daySubtitle:   { fontFamily: 'Cairo_400Regular', fontSize: 12 },
-  dayTotal:      { fontFamily: 'Cairo_700Bold', fontSize: 16 },
+  dayCard:        { borderWidth: 1, borderRadius: 14, marginBottom: 12, overflow: 'hidden' },
+  dayHeader:      { flexDirection: 'row', alignItems: 'center', padding: 14, gap: 10 },
+  dayIconBox:     { width: 38, height: 38, borderRadius: 19, justifyContent: 'center', alignItems: 'center' },
+  dayHeaderInfo:  { flex: 1 },
+  dayHeaderRight: { alignItems: 'flex-end', gap: 2 },
+  dayTitle:       { fontFamily: 'Cairo_700Bold', fontSize: 14, marginBottom: 2 },
+  daySubtitle:    { fontFamily: 'Cairo_400Regular', fontSize: 12 },
+  dayTotal:       { fontFamily: 'Cairo_700Bold', fontSize: 16 },
 
   // Worker rows inside day card
-  workerRow:    { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
-  workerAvatar: { width: 32, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center' },
-  workerInfo:   { flex: 1 },
-  workerName:   { fontFamily: 'Cairo_600SemiBold', fontSize: 14, marginBottom: 2 },
-  workerMeta:   { fontFamily: 'Cairo_400Regular', fontSize: 12 },
-  workerRight:  { alignItems: 'flex-end', gap: 6 },
-  workerTotal:  { fontFamily: 'Cairo_700Bold', fontSize: 13 },
-  editBtn:      { width: 28, height: 28, borderRadius: 7, borderWidth: 1, justifyContent: 'center', alignItems: 'center' },
+  workerRow:   { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
+  workerAvatar:{ width: 32, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center' },
+  workerInfo:  { flex: 1 },
+  workerName:  { fontFamily: 'Cairo_600SemiBold', fontSize: 14, marginBottom: 2 },
+  workerMeta:  { fontFamily: 'Cairo_400Regular', fontSize: 12 },
+  workerRight: { alignItems: 'flex-end', gap: 6 },
+  workerTotal: { fontFamily: 'Cairo_700Bold', fontSize: 13 },
+  actionBtns:  { flexDirection: 'row', gap: 6 },
+  iconBtn:     { width: 28, height: 28, borderRadius: 7, borderWidth: 1, justifyContent: 'center', alignItems: 'center' },
 });
