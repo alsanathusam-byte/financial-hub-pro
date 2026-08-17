@@ -46,7 +46,7 @@ router.post("/users", async (req: AuthedRequest, res: Response): Promise<void> =
   res.status(201).json(await toApiUser(user!));
 });
 
-router.patch("/users/:id", async (req: AuthedRequest, res: Response): Promise<void> => {
+router.patch("/users/:id", requireAuth, requireRole("manager"), async (req: AuthedRequest, res: Response): Promise<void> => {
   const id = parseInt(String(req.params["id"]), 10);
   const parsed = UpdateUserBody.safeParse(req.body);
   if (!Number.isInteger(id) || !parsed.success) {

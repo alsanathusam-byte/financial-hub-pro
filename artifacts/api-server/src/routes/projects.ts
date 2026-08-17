@@ -49,9 +49,11 @@ export function toApiProject(
   };
 }
 
+const PROJECT_RESTRICTED_ROLES = ["owner", "formwork_supervisor", "pour_supervisor", "accountant"];
+
 router.get("/projects", requireAuth, async (req: AuthedRequest, res: Response): Promise<void> => {
   let projects = await db.select().from(projectsTable).orderBy(projectsTable.id);
-  if (req.user!.role === "owner") {
+  if (PROJECT_RESTRICTED_ROLES.includes(req.user!.role)) {
     const ids = await getUserProjectIds(req.user!.id);
     projects = ids.length ? await db.select().from(projectsTable).where(inArray(projectsTable.id, ids)) : [];
   }

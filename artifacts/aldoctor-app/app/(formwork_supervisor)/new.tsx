@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { DayPickerDropdown } from '@/components/DayPickerDropdown';
+import { ProjectPickerDropdown } from '@/components/ProjectPickerDropdown';
 import {
   createFormworkEntry,
   deleteFormworkEntry,
@@ -204,28 +205,12 @@ export default function NewFormworkEntry() {
         {/* Project picker */}
         <View style={styles.inputGroup}>
           <Text style={[styles.label, { color: colors.foreground }]}>المشروع *</Text>
-          <View style={styles.chipContainer}>
-            {projects?.filter(p => p.status === 'active').map(project => (
-              <Pressable
-                key={project.id}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor: projectId === project.id ? colors.primary : colors.background,
-                    borderColor: projectId === project.id ? colors.primary : colors.border,
-                  },
-                ]}
-                onPress={() => setProjectId(project.id)}
-              >
-                <Text style={[
-                  styles.chipText,
-                  { color: projectId === project.id ? colors.primaryForeground : colors.foreground },
-                ]}>
-                  {project.name}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+          <ProjectPickerDropdown
+            value={projectId}
+            onSelect={setProjectId}
+            projects={(projects ?? []).filter(p => p.status === 'active')}
+            placeholder="اختر المشروع"
+          />
         </View>
 
         {/* Date picker */}

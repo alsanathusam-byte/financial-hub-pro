@@ -3,10 +3,10 @@ import { View, Text, Modal, FlatList, Pressable, StyleSheet } from 'react-native
 import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
 
-function getLast30Days() {
+function getLastNDays(n: number) {
   const arabicDays = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
   const result: Array<{ label: string; value: string; dateStr: string }> = [];
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < n; i++) {
     const d = new Date();
     d.setDate(d.getDate() - i);
     const dayName = arabicDays[d.getDay()];
@@ -26,12 +26,14 @@ interface Props {
   onSelect: (iso: string) => void;
   placeholder?: string;
   onClear?: () => void;
+  /** Number of past days to show (default: 60 = ~2 months) */
+  daysBack?: number;
 }
 
-export function DayPickerDropdown({ value, onSelect, placeholder = 'اختر تاريخ', onClear }: Props) {
+export function DayPickerDropdown({ value, onSelect, placeholder = 'اختر تاريخ', onClear, daysBack = 60 }: Props) {
   const colors = useColors();
   const [open, setOpen] = useState(false);
-  const days = useMemo(() => getLast30Days(), []);
+  const days = useMemo(() => getLastNDays(daysBack), [daysBack]);
 
   const selected = days.find(d => d.value === value);
   const displayText = selected ? `${selected.label}  ${selected.dateStr}` : placeholder;
