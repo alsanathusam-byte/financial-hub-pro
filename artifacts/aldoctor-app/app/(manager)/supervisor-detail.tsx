@@ -12,6 +12,8 @@ import {
   useUpdatePourEntry, useDeletePourEntry,
   useListProjects,
   useCreatePayment,
+  useUpdatePayment,
+  useDeletePayment,
   ExportRequestReportType, ExportRequestFormat,
   getGetSupervisorReportQueryKey,
 } from '@workspace/api-client-react';
@@ -22,6 +24,8 @@ import { useLocalSearchParams } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { DayPickerDropdown } from '@/components/DayPickerDropdown';
 
+type TabId = 'workers' | 'entries' | 'payments';
+
 export default function SupervisorDetailScreen() {
   const { userId, type, name } = useLocalSearchParams<{ userId: string; type: string; name: string }>();
   const colors = useColors();
@@ -30,7 +34,7 @@ export default function SupervisorDetailScreen() {
   const [filterProjectId, setFilterProjectId] = useState<number | undefined>(undefined);
   const [filterFrom, setFilterFrom] = useState('');
   const [filterTo, setFilterTo] = useState('');
-  const [activeTab, setActiveTab] = useState<'workers' | 'entries'>('workers');
+  const [activeTab, setActiveTab] = useState<TabId>('workers');
 
   const params: Record<string, any> = { userId: Number(userId) };
   if (filterProjectId) params.projectId = filterProjectId;
@@ -39,56 +43,17 @@ export default function SupervisorDetailScreen() {
 
   const { data: report, isLoading, refetch, isRefetching } = useGetSupervisorReport(params);
   const { data: projects } = useListProjects();
-  const exportMutation = useExportReport();
+
+  const exportMutation         = useExportReport();
   const updateFormworkMutation = useUpdateFormworkEntry();
   const deleteFormworkMutation = useDeleteFormworkEntry();
-  const updatePourMutation = useUpdatePourEntry();
-  const deletePourMutation = useDeletePourEntry();
+  const updatePourMutation     = useUpdatePourEntry();
+  const deletePourMutation     = useDeletePourEntry();
+  const createPaymentMutation  = useCreatePayment();
+  const updatePaymentMutation  = useUpdatePayment();
+  const deletePaymentMutation  = useDeletePayment();
 
   const isFormwork = type === 'formwork';
-
-  // payment modal state
-  const [payModalVisible, setPayModalVisible] = useState(false);
-  const [payAmount, setPayAmount] = useState('');
-  const [payNotes, setPayNotes] = useState('');
-  const [payError, setPayError] = useState<string | null>(null);
-  const createPaymentMutation = useCreatePayment();
-
-  const handlePay = () => {
-    setPayError(null);
-    if (!payAmount || isNaN(parseFloat(payAmount)) || parseFloat(payAmount) <= 0) {
-      setPayError('الرجاء إدخال مبلغ صحيح');
-      return;
-    }
-    createPaymentMutation.mutate(
-      {
-        data: {
-          amount: parseFloat(payAmount),
-          date: formatDate(new Date(), 'yyyy-MM-dd'),
-          payeeUserId: Number(userId),
-          notes: payNotes.trim() || undefined,
-        },
-      },
-      {
-        onSuccess: () => {
-          setPayModalVisible(false);
-          setPayAmount('');
-          setPayNotes('');
-          invalidate();
-        },
-        onError: (e: any) => setPayError(e?.message || 'فشل تسجيل الدفعة'),
-      }
-    );
-  };
-
-  // edit modal state
-  const [editModalVisible, setEditModalVisible] = useState(false);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [editWage, setEditWage] = useState('');
-  const [editExtra, setEditExtra] = useState('');
-  const [editCost, setEditCost] = useState('');
-  const [editDesc, setEditDesc] = useState('');
-  const [editError, setEditError] = useState<string | null>(null);
 
   const formatJOD = (n: number) =>
     `${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
@@ -96,22 +61,38 @@ export default function SupervisorDetailScreen() {
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: getGetSupervisorReportQueryKey(params) });
 
-  const handleExport = (fmt: ExportRequestFormat) => {
-    exportMutation.mutate(
-      { data: { reportType: 'supervisor' as ExportRequestReportType, format: fmt, userId: Number(userId) } },
-      { onSuccess: (res) => Linking.openURL(res.url) }
+  // ── New payment ────────────────────────────────────────────
+  const [payModalVisible, setPayModalVisible] = useState(false);
+  const [payAmount, setPayAmount] = useState('');
+  const [payNotes,  setPayNotes]  = useState('');
+  const [payError,  setPayError]  = useState<string | null>(null);
+
+  const handlePay = () => {
+    setPayError(null);
+    const amt = parseFloat(payAmount);
+    if (!payAmount || isNaN(amt) || amt <= 0) { setPayError('الرجاء إدخال مبلغ صحيح'); return; }
+    createPaymentMutation.mutate(
+      { data: { amount: amt, date: formatDate(new Date(), 'yyyy-MM-dd'), payeeUserId: Number(userId), notes: payNotes.trim() || undefined } },
+      {
+        onSuccess: () => { setPayModalVisible(false); setPayAmount(''); setPayNotes(''); invalidate(); },
+        onError: (e: any) => setPayError(e?.message || 'فشل تسجيل الدفعة'),
+      }
     );
   };
 
+  // ── Edit entry (formwork / pour) ───────────────────────────
+  const [editModalVisible, setEditModalVisible] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editWage,  setEditWage]  = useState('');
+  const [editExtra, setEditExtra] = useState('');
+  const [editCost,  setEditCost]  = useState('');
+  const [editDesc,  setEditDesc]  = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+
   const openEdit = (item: any) => {
     setEditingId(item.id);
-    if (isFormwork) {
-      setEditWage(String(item.dailyWage));
-      setEditExtra(String(item.extraAmount ?? 0));
-    } else {
-      setEditCost(String(item.cost));
-      setEditDesc(item.description ?? '');
-    }
+    if (isFormwork) { setEditWage(String(item.dailyWage)); setEditExtra(String(item.extraAmount ?? 0)); }
+    else            { setEditCost(String(item.cost)); setEditDesc(item.description ?? ''); }
     setEditError(null);
     setEditModalVisible(true);
   };
@@ -134,7 +115,7 @@ export default function SupervisorDetailScreen() {
     }
   };
 
-  const handleDelete = (item: any) => {
+  const handleDeleteEntry = (item: any) => {
     Alert.alert('حذف', 'هل أنت متأكد من حذف هذه اليومية؟', [
       { text: 'إلغاء', style: 'cancel' },
       {
@@ -144,22 +125,74 @@ export default function SupervisorDetailScreen() {
           isFormwork
             ? deleteFormworkMutation.mutate({ id: item.id }, opts)
             : deletePourMutation.mutate({ id: item.id }, opts);
-        }
-      }
+        },
+      },
     ]);
+  };
+
+  // ── Edit payment ───────────────────────────────────────────
+  const [editPayId,     setEditPayId]     = useState<number | null>(null);
+  const [editPayAmount, setEditPayAmount] = useState('');
+  const [editPayNotes,  setEditPayNotes]  = useState('');
+  const [editPayError,  setEditPayError]  = useState<string | null>(null);
+
+  const openEditPay = (p: { id: number; amount: number; notes?: string | null }) => {
+    setEditPayId(p.id);
+    setEditPayAmount(p.amount.toString());
+    setEditPayNotes(p.notes ?? '');
+    setEditPayError(null);
+  };
+
+  const handleSaveEditPay = () => {
+    if (editPayId === null) return;
+    setEditPayError(null);
+    const amt = parseFloat(editPayAmount);
+    if (isNaN(amt) || amt <= 0) { setEditPayError('الرجاء إدخال مبلغ صحيح'); return; }
+    updatePaymentMutation.mutate(
+      { id: editPayId, data: { amount: amt, notes: editPayNotes.trim() || undefined } },
+      {
+        onSuccess: () => { setEditPayId(null); invalidate(); },
+        onError: (e: any) => setEditPayError(e?.message || 'فشل التعديل'),
+      }
+    );
+  };
+
+  const handleDeletePay = (p: { id: number; amount: number }) => {
+    Alert.alert('حذف الدفعة', `هل تريد حذف دفعة ${formatJOD(p.amount)}؟`, [
+      { text: 'إلغاء', style: 'cancel' },
+      {
+        text: 'حذف', style: 'destructive',
+        onPress: () => deletePaymentMutation.mutate(
+          { id: p.id },
+          { onSuccess: invalidate, onError: () => Alert.alert('خطأ', 'تعذر حذف الدفعة') }
+        ),
+      },
+    ]);
+  };
+
+  const handleExport = (fmt: ExportRequestFormat) => {
+    exportMutation.mutate(
+      { data: { reportType: 'supervisor' as ExportRequestReportType, format: fmt, userId: Number(userId) } },
+      { onSuccess: (res) => Linking.openURL(res.url) }
+    );
   };
 
   if (isLoading) {
     return <View style={[s.center, { backgroundColor: colors.background }]}><ActivityIndicator size="large" color={colors.primary} /></View>;
   }
 
-  const entries = isFormwork
-    ? (report?.formworkEntries ?? []) as any[]
-    : (report?.pourEntries ?? []) as any[];
+  const entries  = isFormwork ? (report?.formworkEntries ?? []) as any[] : (report?.pourEntries ?? []) as any[];
+  const payments = (report?.payments ?? []) as any[];
+
+  // Tab definitions — formwork has 3, pour has 2
+  const TABS: { id: TabId; label: string }[] = isFormwork
+    ? [{ id: 'workers', label: 'الصنايعية' }, { id: 'entries', label: 'اليوميات' }, { id: 'payments', label: 'الدفعات' }]
+    : [{ id: 'entries', label: 'اليوميات' }, { id: 'payments', label: 'الدفعات' }];
 
   return (
     <View style={[s.container, { backgroundColor: colors.background }]}>
-      {/* Summary */}
+
+      {/* ── Summary ── */}
       <View style={[s.summaryCard, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
         <Text style={[s.supervisorName, { color: colors.foreground }]}>{name}</Text>
         <View style={s.statsRow}>
@@ -198,7 +231,7 @@ export default function SupervisorDetailScreen() {
         </View>
       </View>
 
-      {/* Filters */}
+      {/* ── Filters ── */}
       <View style={[s.filterBar, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
         <FlatList
           horizontal showsHorizontalScrollIndicator={false}
@@ -225,24 +258,22 @@ export default function SupervisorDetailScreen() {
         </View>
       </View>
 
-      {/* Tabs (formwork only: workers vs entries) */}
-      {isFormwork && (
-        <View style={s.tabsRow}>
-          {[{ id: 'workers', label: 'الصنايعية' }, { id: 'entries', label: 'اليوميات' }].map(tab => (
-            <Pressable key={tab.id}
-              style={[s.tab, { backgroundColor: activeTab === tab.id ? colors.primary : colors.card, borderColor: colors.border }]}
-              onPress={() => setActiveTab(tab.id as any)}>
-              <Text style={[s.tabText, { color: activeTab === tab.id ? colors.primaryForeground : colors.foreground }]}>{tab.label}</Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
+      {/* ── Tabs ── */}
+      <View style={s.tabsRow}>
+        {TABS.map(tab => (
+          <Pressable key={tab.id}
+            style={[s.tab, { backgroundColor: activeTab === tab.id ? colors.primary : colors.card, borderColor: colors.border }]}
+            onPress={() => setActiveTab(tab.id)}>
+            <Text style={[s.tabText, { color: activeTab === tab.id ? colors.primaryForeground : colors.foreground }]}>{tab.label}</Text>
+          </Pressable>
+        ))}
+      </View>
 
-      {/* List */}
-      {isFormwork && activeTab === 'workers' ? (() => {
-        const workerTotals = report?.workerTotals ?? [];
-        const grandTotalDays   = workerTotals.reduce((s, w) => s + w.totalDays,   0);
-        const grandTotalAmount = workerTotals.reduce((s, w) => s + w.totalAmount, 0);
+      {/* ── Tab: الصنايعية (formwork only) ── */}
+      {activeTab === 'workers' && (() => {
+        const workerTotals    = report?.workerTotals ?? [];
+        const grandTotalDays  = workerTotals.reduce((acc, w) => acc + w.totalDays,   0);
+        const grandTotalAmt   = workerTotals.reduce((acc, w) => acc + w.totalAmount, 0);
         return (
           <FlatList
             data={workerTotals}
@@ -258,7 +289,7 @@ export default function SupervisorDetailScreen() {
                 <View style={[s.wagesDivider, { backgroundColor: colors.border }]} />
                 <View style={s.wagesStat}>
                   <Text style={[s.wagesStatLabel, { color: colors.mutedForeground }]}>مجموع الأجور</Text>
-                  <Text style={[s.wagesStatValue, { color: colors.primary }]}>{formatJOD(grandTotalAmount)}</Text>
+                  <Text style={[s.wagesStatValue, { color: colors.primary }]}>{formatJOD(grandTotalAmt)}</Text>
                 </View>
               </View>
             ) : null}
@@ -286,8 +317,10 @@ export default function SupervisorDetailScreen() {
             ListEmptyComponent={<Text style={[s.empty, { color: colors.mutedForeground }]}>لا يوجد بيانات</Text>}
           />
         );
-      })()
-      ) : (
+      })()}
+
+      {/* ── Tab: اليوميات ── */}
+      {activeTab === 'entries' && (
         <FlatList
           data={entries}
           keyExtractor={(e) => `e_${e.id}`}
@@ -318,7 +351,7 @@ export default function SupervisorDetailScreen() {
                   <Feather name="edit-2" size={12} color={colors.primary} />
                   <Text style={[s.actionText, { color: colors.primary }]}>تعديل</Text>
                 </Pressable>
-                <Pressable style={[s.actionBtn, { backgroundColor: colors.destructive + '15', borderColor: colors.destructive + '40' }]} onPress={() => handleDelete(item)}>
+                <Pressable style={[s.actionBtn, { backgroundColor: colors.destructive + '15', borderColor: colors.destructive + '40' }]} onPress={() => handleDeleteEntry(item)}>
                   <Feather name="trash-2" size={12} color={colors.destructive} />
                   <Text style={[s.actionText, { color: colors.destructive }]}>حذف</Text>
                 </Pressable>
@@ -329,29 +362,85 @@ export default function SupervisorDetailScreen() {
         />
       )}
 
-      {/* Payment modal */}
+      {/* ── Tab: الدفعات ── */}
+      {activeTab === 'payments' && (
+        <FlatList
+          data={payments}
+          keyExtractor={(p) => `p_${p.id}`}
+          contentContainerStyle={s.listContent}
+          onRefresh={refetch} refreshing={isRefetching}
+          ListHeaderComponent={payments.length > 0 ? (
+            <View style={[s.wagesSummary, { backgroundColor: '#10B98112', borderColor: '#10B98133' }]}>
+              <View style={s.wagesStat}>
+                <Text style={[s.wagesStatLabel, { color: colors.mutedForeground }]}>عدد الدفعات</Text>
+                <Text style={[s.wagesStatValue, { color: colors.foreground }]}>{payments.length}</Text>
+              </View>
+              <View style={[s.wagesDivider, { backgroundColor: colors.border }]} />
+              <View style={s.wagesStat}>
+                <Text style={[s.wagesStatLabel, { color: colors.mutedForeground }]}>إجمالي المدفوع</Text>
+                <Text style={[s.wagesStatValue, { color: '#10B981' }]}>
+                  {formatJOD(payments.reduce((acc: number, p: any) => acc + p.amount, 0))}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+          renderItem={({ item }) => (
+            <View style={[s.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
+                <View style={[s.payIconBox, { backgroundColor: '#10B9811A' }]}>
+                  <Feather name="dollar-sign" size={16} color="#10B981" />
+                </View>
+                <View style={{ flex: 1, marginRight: 10 }}>
+                  <Text style={[s.cardAmount, { color: '#10B981', fontSize: 16 }]}>{formatJOD(item.amount)}</Text>
+                  <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground, marginTop: 2 }}>
+                    {format(new Date(item.date), 'dd MMM yyyy', { locale: ar })}
+                  </Text>
+                  {item.notes && (
+                    <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground, marginTop: 4 }}>
+                      {item.notes}
+                    </Text>
+                  )}
+                </View>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+                <Pressable
+                  style={[s.actionBtn, { backgroundColor: colors.accent + '15', borderColor: colors.accent + '40' }]}
+                  onPress={() => openEditPay(item)}>
+                  <Feather name="edit-2" size={12} color={colors.accent} />
+                  <Text style={[s.actionText, { color: colors.accent }]}>تعديل</Text>
+                </Pressable>
+                <Pressable
+                  style={[s.actionBtn, { backgroundColor: colors.destructive + '15', borderColor: colors.destructive + '40' }]}
+                  onPress={() => handleDeletePay(item)}>
+                  <Feather name="trash-2" size={12} color={colors.destructive} />
+                  <Text style={[s.actionText, { color: colors.destructive }]}>حذف</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+          ListEmptyComponent={<Text style={[s.empty, { color: colors.mutedForeground }]}>لا يوجد دفعات مسجلة</Text>}
+        />
+      )}
+
+      {/* ── New Payment Modal ── */}
       <Modal visible={payModalVisible} animationType="fade" transparent onRequestClose={() => setPayModalVisible(false)}>
         <View style={s.modalOverlay}>
           <View style={[s.modal, { backgroundColor: colors.card }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 }}>
-              <Text style={[{ fontFamily: 'Cairo_700Bold', fontSize: 17, color: colors.foreground }]}>تسجيل دفعة</Text>
+              <Text style={{ fontFamily: 'Cairo_700Bold', fontSize: 17, color: colors.foreground }}>تسجيل دفعة</Text>
               <Pressable onPress={() => setPayModalVisible(false)}><Feather name="x" size={22} color={colors.foreground} /></Pressable>
             </View>
             <Text style={[s.label, { color: colors.foreground }]}>المبلغ (د.أ)</Text>
-            <TextInput
-              style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+            <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
               value={payAmount} onChangeText={setPayAmount}
               keyboardType="decimal-pad" textAlign="right" placeholder="0.00"
               placeholderTextColor={colors.mutedForeground} />
             <Text style={[s.label, { color: colors.foreground, marginTop: 12 }]}>ملاحظات (اختياري)</Text>
-            <TextInput
-              style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+            <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
               value={payNotes} onChangeText={setPayNotes}
-              textAlign="right" placeholder="ملاحظات..."
-              placeholderTextColor={colors.mutedForeground} />
+              textAlign="right" placeholder="ملاحظات..." placeholderTextColor={colors.mutedForeground} />
             {payError && <Text style={{ fontFamily: 'Cairo_400Regular', color: colors.destructive, marginTop: 8 }}>{payError}</Text>}
-            <Pressable
-              style={[s.saveBtn, { backgroundColor: createPaymentMutation.isPending ? colors.muted : colors.primary, marginTop: 16 }]}
+            <Pressable style={[s.saveBtn, { backgroundColor: createPaymentMutation.isPending ? colors.muted : colors.primary, marginTop: 16 }]}
               onPress={handlePay} disabled={createPaymentMutation.isPending}>
               {createPaymentMutation.isPending
                 ? <ActivityIndicator color={colors.primaryForeground} />
@@ -361,12 +450,12 @@ export default function SupervisorDetailScreen() {
         </View>
       </Modal>
 
-      {/* Edit modal */}
+      {/* ── Edit Entry Modal ── */}
       <Modal visible={editModalVisible} animationType="fade" transparent onRequestClose={() => setEditModalVisible(false)}>
         <View style={s.modalOverlay}>
           <View style={[s.modal, { backgroundColor: colors.card }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 }}>
-              <Text style={[{ fontFamily: 'Cairo_700Bold', fontSize: 17, color: colors.foreground }]}>تعديل</Text>
+              <Text style={{ fontFamily: 'Cairo_700Bold', fontSize: 17, color: colors.foreground }}>تعديل اليومية</Text>
               <Pressable onPress={() => setEditModalVisible(false)}><Feather name="x" size={22} color={colors.foreground} /></Pressable>
             </View>
             {isFormwork ? (
@@ -396,45 +485,73 @@ export default function SupervisorDetailScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* ── Edit Payment Modal ── */}
+      <Modal visible={editPayId !== null} animationType="fade" transparent onRequestClose={() => setEditPayId(null)}>
+        <View style={s.modalOverlay}>
+          <View style={[s.modal, { backgroundColor: colors.card }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 }}>
+              <Text style={{ fontFamily: 'Cairo_700Bold', fontSize: 17, color: colors.foreground }}>تعديل الدفعة</Text>
+              <Pressable onPress={() => setEditPayId(null)}><Feather name="x" size={22} color={colors.foreground} /></Pressable>
+            </View>
+            <Text style={[s.label, { color: colors.foreground }]}>المبلغ (د.أ)</Text>
+            <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+              value={editPayAmount} onChangeText={setEditPayAmount} keyboardType="decimal-pad" textAlign="right" />
+            <Text style={[s.label, { color: colors.foreground, marginTop: 12 }]}>ملاحظات (اختياري)</Text>
+            <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border, height: 72 }]}
+              value={editPayNotes} onChangeText={setEditPayNotes} multiline textAlign="right"
+              placeholder="اختياري" placeholderTextColor={colors.mutedForeground} />
+            {editPayError && <Text style={{ fontFamily: 'Cairo_400Regular', color: colors.destructive, marginTop: 8 }}>{editPayError}</Text>}
+            <Pressable style={[s.saveBtn, { backgroundColor: updatePaymentMutation.isPending ? colors.muted : colors.primary, marginTop: 16 }]}
+              onPress={handleSaveEditPay} disabled={updatePaymentMutation.isPending}>
+              {updatePaymentMutation.isPending
+                ? <ActivityIndicator color={colors.primaryForeground} />
+                : <Text style={{ fontFamily: 'Cairo_700Bold', color: colors.primaryForeground }}>حفظ التعديل</Text>}
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  container: { flex: 1 },
-  summaryCard: { padding: 16, borderBottomWidth: 1 },
-  supervisorName: { fontFamily: 'Cairo_700Bold', fontSize: 18, marginBottom: 12 },
-  statsRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 },
-  stat: { alignItems: 'center' },
-  statLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginBottom: 4 },
-  statValue: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
-  exportRow: { flexDirection: 'row', gap: 10 },
-  exportBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8, borderWidth: 1, borderRadius: 8 },
-  exportText: { fontFamily: 'Cairo_700Bold', fontSize: 13 },
-  filterBar: { padding: 12, borderBottomWidth: 1 },
-  dateRow: { flexDirection: 'row', gap: 10, marginTop: 10 },
-  filterLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginBottom: 4, textAlign: 'right' },
-  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1 },
-  chipText: { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
-  tabsRow: { flexDirection: 'row', gap: 10, padding: 12 },
-  tab: { flex: 1, paddingVertical: 9, alignItems: 'center', borderRadius: 18, borderWidth: 1 },
-  tabText: { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
-  listContent: { padding: 16, paddingBottom: 40 },
-  card: { borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 10 },
-  cardTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15, flex: 1 },
-  cardAmount: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
-  actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1 },
-  actionText: { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
-  empty: { fontFamily: 'Cairo_400Regular', fontSize: 14, textAlign: 'center', paddingVertical: 40 },
-  modalOverlay: { flex: 1, backgroundColor: '#00000060', justifyContent: 'center', alignItems: 'center', padding: 20 },
-  modal: { width: '100%', maxWidth: 400, borderRadius: 16, padding: 20 },
-  label: { fontFamily: 'Cairo_600SemiBold', fontSize: 14, marginBottom: 6 },
-  input: { fontFamily: 'Cairo_400Regular', height: 48, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontSize: 15 },
-  saveBtn: { height: 46, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
-  payBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10, borderRadius: 10 },
-  payBtnText: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
-  // Workers tab wages summary
+  center:          { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  container:       { flex: 1 },
+  summaryCard:     { padding: 16, borderBottomWidth: 1 },
+  supervisorName:  { fontFamily: 'Cairo_700Bold', fontSize: 18, marginBottom: 12 },
+  statsRow:        { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 },
+  stat:            { alignItems: 'center' },
+  statLabel:       { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginBottom: 4 },
+  statValue:       { fontFamily: 'Cairo_700Bold', fontSize: 15 },
+  exportRow:       { flexDirection: 'row', gap: 10 },
+  exportBtn:       { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8, borderWidth: 1, borderRadius: 8 },
+  exportText:      { fontFamily: 'Cairo_700Bold', fontSize: 13 },
+  filterBar:       { padding: 12, borderBottomWidth: 1 },
+  dateRow:         { flexDirection: 'row', gap: 10, marginTop: 10 },
+  filterLabel:     { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginBottom: 4, textAlign: 'right' },
+  chip:            { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1 },
+  chipText:        { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
+  tabsRow:         { flexDirection: 'row', gap: 8, padding: 12 },
+  tab:             { flex: 1, paddingVertical: 9, alignItems: 'center', borderRadius: 18, borderWidth: 1 },
+  tabText:         { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
+  listContent:     { padding: 16, paddingBottom: 40 },
+  card:            { borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 10 },
+  cardTitle:       { fontFamily: 'Cairo_700Bold', fontSize: 15, flex: 1 },
+  cardAmount:      { fontFamily: 'Cairo_700Bold', fontSize: 14 },
+  actionBtn:       { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1 },
+  actionText:      { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
+  payIconBox:      { width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center', marginLeft: 0 },
+  empty:           { fontFamily: 'Cairo_400Regular', fontSize: 14, textAlign: 'center', paddingVertical: 40 },
+  modalOverlay:    { flex: 1, backgroundColor: '#00000060', justifyContent: 'center', alignItems: 'center', padding: 20 },
+  modal:           { width: '100%', maxWidth: 400, borderRadius: 16, padding: 20 },
+  label:           { fontFamily: 'Cairo_600SemiBold', fontSize: 14, marginBottom: 6 },
+  input:           { fontFamily: 'Cairo_400Regular', height: 48, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontSize: 15 },
+  saveBtn:         { height: 46, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
+  payBtn:          { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10, borderRadius: 10 },
+  payBtnText:      { fontFamily: 'Cairo_700Bold', fontSize: 14 },
+  // Workers/wages summary
   wagesSummary:    { flexDirection: 'row', borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 12, alignItems: 'center' },
   wagesStat:       { flex: 1, alignItems: 'center' },
   wagesStatLabel:  { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginBottom: 4 },
