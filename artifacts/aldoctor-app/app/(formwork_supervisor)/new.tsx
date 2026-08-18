@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View, Text, StyleSheet, Pressable, TextInput,
-  ActivityIndicator, Alert, ScrollView,
+  ActivityIndicator, Alert,
 } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { useRouter } from 'expo-router';
@@ -20,7 +20,6 @@ import {
 } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 
-/** Return today as YYYY-MM-DD without timezone shift */
 function todayDateOnly(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -29,30 +28,27 @@ function todayDateOnly(): string {
 interface SelectedWorker {
   craftsmanId: number;
   dailyWage: string;
-  extraAmount: string;
   notes: string;
 }
 
 export default function NewFormworkEntry() {
   const colors = useColors();
-  const router = useRouter();
+  const router  = useRouter();
   const queryClient = useQueryClient();
 
   const { data: allCraftsmen } = useListCraftsmen();
   const { data: projects }     = useListProjects();
 
-  const [projectId, setProjectId] = useState<number | null>(null);
-  const [date, setDate]           = useState(todayDateOnly());
-  const [error, setError]         = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  // selected workers: craftsmanId → SelectedWorker
-  const [selected, setSelected] = useState<Record<number, SelectedWorker>>({});
+  const [projectId, setProjectId]     = useState<number | null>(null);
+  const [date, setDate]               = useState(todayDateOnly());
+  const [error, setError]             = useState<string | null>(null);
+  const [submitting, setSubmitting]   = useState(false);
+  const [selected, setSelected]       = useState<Record<number, SelectedWorker>>({});
 
   // Supervisor expenses
-  const [expenses, setExpenses]           = useState<{ amount: string; description: string }[]>([]);
-  const [expenseAmount, setExpenseAmount] = useState('');
-  const [expenseDesc, setExpenseDesc]     = useState('');
+  const [expenses, setExpenses]               = useState<{ amount: string; description: string }[]>([]);
+  const [expenseAmount, setExpenseAmount]     = useState('');
+  const [expenseDesc, setExpenseDesc]         = useState('');
   const [showExpenseInput, setShowExpenseInput] = useState(false);
 
   const craftsmen = useMemo(
@@ -61,36 +57,28 @@ export default function NewFormworkEntry() {
   );
 
   const selectedIds = Object.keys(selected).map(Number);
-  const totalAmount = Object.values(selected).reduce(
-    (s, w) => s + parseFloat(w.dailyWage || '0') + parseFloat(w.extraAmount || '0'),
-    0,
+  const totalWorkers = Object.values(selected).reduce(
+    (s, w) => s + parseFloat(w.dailyWage || '0'), 0,
   );
+  const totalExpenses = expenses.reduce((s, e) => s + parseFloat(e.amount || '0'), 0);
 
-  // Toggle a worker's selection
   const toggleWorker = (id: number) => {
     setSelected(prev => {
-      if (prev[id]) {
-        const next = { ...prev };
-        delete next[id];
-        return next;
-      }
-      // auto-fill default wage
+      if (prev[id]) { const n = { ...prev }; delete n[id]; return n; }
       const craftsman = allCraftsmen?.find(c => c.id === id);
       return {
         ...prev,
         [id]: {
           craftsmanId: id,
           dailyWage: craftsman?.defaultDailyWage != null ? craftsman.defaultDailyWage.toString() : '',
-          extraAmount: '',
           notes: '',
         },
       };
     });
   };
 
-  const updateWorkerField = (id: number, field: keyof SelectedWorker, value: string) => {
+  const updateWorkerField = (id: number, field: keyof SelectedWorker, value: string) =>
     setSelected(prev => ({ ...prev, [id]: { ...prev[id]!, [field]: value } }));
-  };
 
   const addExpense = () => {
     const amt = parseFloat(expenseAmount);
@@ -105,13 +93,11 @@ export default function NewFormworkEntry() {
     setError(null);
     if (!projectId)           { setError('الرجاء اختيار المشروع'); return; }
     if (selectedIds.length === 0) { setError('الرجاء اختيار عامل واحد على الأقل'); return; }
-
-    // Validate wages
     for (const w of Object.values(selected)) {
-      const wage = parseFloat(w.dailyWage);
-      if (isNaN(wage) || wage <= 0) { setError(`يومية غير صحيحة لأحد العمال`); return; }
+      if (isNaN(parseFloat(w.dailyWage)) || parseFloat(w.dailyWage) <= 0) {
+        setError('يومية غير صحيحة لأحد العمال'); return;
+      }
     }
-
     setSubmitting(true);
     const createdIds: number[] = [];
     try {
@@ -122,7 +108,7 @@ export default function NewFormworkEntry() {
           craftsmanId: w.craftsmanId,
           days: 1,
           dailyWage: parseFloat(w.dailyWage),
-          extraAmount: parseFloat(w.extraAmount || '0'),
+          extraAmount: 0,
           notes: w.notes.trim() || undefined,
           status: 'submitted',
         });
@@ -142,7 +128,7 @@ export default function NewFormworkEntry() {
       Alert.alert('نجاح', 'تم حفظ اليومية بنجاح', [{ text: 'حسناً', onPress: () => router.back() }]);
     } catch (err: any) {
       if (createdIds.length > 0) await Promise.allSettled(createdIds.map(id => deleteFormworkEntry(id)));
-      setError(err?.message || 'فشل حفظ اليومية — لم يُحفظ أي إدخال');
+      setError(err?.message || 'فشل حفظ اليومية');
     } finally {
       setSubmitting(false);
     }
@@ -160,8 +146,7 @@ export default function NewFormworkEntry() {
         <View style={styles.group}>
           <Text style={[styles.label, { color: colors.foreground }]}>المشروع *</Text>
           <ProjectPickerDropdown
-            value={projectId}
-            onSelect={setProjectId}
+            value={projectId} onSelect={setProjectId}
             projects={(projects ?? []).filter(p => p.status === 'active')}
             placeholder="اختر المشروع"
           />
@@ -173,7 +158,7 @@ export default function NewFormworkEntry() {
           <DayPickerDropdown value={date} onSelect={setDate} daysBack={60} placeholder="اختر تاريخ العمل" />
         </View>
 
-        {/* Workers — inline selection */}
+        {/* Workers */}
         <View style={styles.group}>
           <Text style={[styles.label, { color: colors.foreground }]}>
             العمال * {selectedIds.length > 0 ? `(${selectedIds.length} محدد)` : ''}
@@ -185,25 +170,15 @@ export default function NewFormworkEntry() {
             craftsmen.map(craftsman => {
               const isSelected = !!selected[craftsman.id];
               return (
-                <View
-                  key={craftsman.id}
-                  style={[
-                    styles.workerCard,
-                    {
-                      backgroundColor: isSelected ? colors.primary + '0C' : colors.background,
-                      borderColor: isSelected ? colors.primary : colors.border,
-                    },
-                  ]}
-                >
-                  {/* Row: name + checkbox */}
+                <View key={craftsman.id} style={[
+                  styles.workerCard,
+                  { backgroundColor: isSelected ? colors.primary + '0C' : colors.background, borderColor: isSelected ? colors.primary : colors.border },
+                ]}>
                   <Pressable style={styles.workerCardHeader} onPress={() => toggleWorker(craftsman.id)}>
-                    <View style={[
-                      styles.checkbox,
-                      {
-                        backgroundColor: isSelected ? colors.primary : 'transparent',
-                        borderColor: isSelected ? colors.primary : colors.border,
-                      },
-                    ]}>
+                    <View style={[styles.checkbox, {
+                      backgroundColor: isSelected ? colors.primary : 'transparent',
+                      borderColor: isSelected ? colors.primary : colors.border,
+                    }]}>
                       {isSelected && <Feather name="check" size={13} color={colors.primaryForeground} />}
                     </View>
                     <View style={styles.workerMeta}>
@@ -211,43 +186,25 @@ export default function NewFormworkEntry() {
                       <Text style={[styles.workerCategory, { color: colors.mutedForeground }]}>{craftsman.category}</Text>
                     </View>
                     {craftsman.defaultDailyWage != null && !isSelected && (
-                      <Text style={[styles.defaultWage, { color: colors.mutedForeground }]}>
-                        {craftsman.defaultDailyWage} د.أ
-                      </Text>
+                      <Text style={[styles.defaultWage, { color: colors.mutedForeground }]}>{craftsman.defaultDailyWage} د.أ</Text>
                     )}
                   </Pressable>
 
-                  {/* Expanded fields when selected */}
                   {isSelected && (
                     <View style={[styles.workerFields, { borderTopColor: colors.border }]}>
-                      <View style={styles.fieldRow}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>اليومية (د.أ) *</Text>
-                          <TextInput
-                            style={[styles.fieldInput, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                            value={selected[craftsman.id]!.dailyWage}
-                            onChangeText={v => updateWorkerField(craftsman.id, 'dailyWage', v)}
-                            keyboardType="decimal-pad"
-                            textAlign="right"
-                            placeholder="0"
-                            placeholderTextColor={colors.mutedForeground}
-                          />
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>مبلغ إضافي</Text>
-                          <TextInput
-                            style={[styles.fieldInput, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                            value={selected[craftsman.id]!.extraAmount}
-                            onChangeText={v => updateWorkerField(craftsman.id, 'extraAmount', v)}
-                            keyboardType="decimal-pad"
-                            textAlign="right"
-                            placeholder="0"
-                            placeholderTextColor={colors.mutedForeground}
-                          />
-                        </View>
+                      {/* Only wage + notes (no extra amount) */}
+                      <View style={{ marginBottom: 8 }}>
+                        <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>اليومية (د.أ) *</Text>
+                        <TextInput
+                          style={[styles.fieldInput, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                          value={selected[craftsman.id]!.dailyWage}
+                          onChangeText={v => updateWorkerField(craftsman.id, 'dailyWage', v)}
+                          keyboardType="decimal-pad" textAlign="right"
+                          placeholder="0" placeholderTextColor={colors.mutedForeground}
+                        />
                       </View>
                       <TextInput
-                        style={[styles.fieldInput, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border, marginTop: 8 }]}
+                        style={[styles.fieldInput, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
                         value={selected[craftsman.id]!.notes}
                         onChangeText={v => updateWorkerField(craftsman.id, 'notes', v)}
                         placeholder="ملاحظات (اختياري)"
@@ -263,16 +220,24 @@ export default function NewFormworkEntry() {
         </View>
 
         {/* Summary */}
-        {selectedIds.length > 0 && (
+        {(selectedIds.length > 0 || expenses.length > 0) && (
           <View style={[styles.summary, { backgroundColor: colors.muted, borderColor: colors.border }]}>
-            <View style={styles.summaryRow}>
-              <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>عدد العمال</Text>
-              <Text style={[styles.summaryValue, { color: colors.foreground }]}>{selectedIds.length}</Text>
-            </View>
-            <View style={styles.summaryRow}>
-              <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>الإجمالي</Text>
+            {selectedIds.length > 0 && (
+              <View style={styles.summaryRow}>
+                <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>إجمالي الأجور</Text>
+                <Text style={[styles.summaryValue, { color: colors.foreground }]}>{totalWorkers.toFixed(2)} د.أ</Text>
+              </View>
+            )}
+            {expenses.length > 0 && (
+              <View style={styles.summaryRow}>
+                <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>مبالغ المشرف</Text>
+                <Text style={[styles.summaryValue, { color: colors.foreground }]}>{totalExpenses.toFixed(2)} د.أ</Text>
+              </View>
+            )}
+            <View style={[styles.summaryRow, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, marginTop: 6, paddingTop: 8 }]}>
+              <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>الإجمالي الكلي</Text>
               <Text style={[styles.summaryValue, { color: colors.primary, fontSize: 18 }]}>
-                {totalAmount.toFixed(2)} د.أ
+                {(totalWorkers + totalExpenses).toFixed(2)} د.أ
               </Text>
             </View>
           </View>
@@ -310,7 +275,8 @@ export default function NewFormworkEntry() {
               <TextInput
                 style={[styles.fieldInput, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
                 value={expenseDesc} onChangeText={setExpenseDesc}
-                placeholder="وصف المبلغ (مثال: وقود، أدوات...)" placeholderTextColor={colors.mutedForeground} textAlign="right"
+                placeholder="وصف المبلغ (مثال: وقود، أدوات...)"
+                placeholderTextColor={colors.mutedForeground} textAlign="right"
               />
               <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                 <TextInput
@@ -331,8 +297,7 @@ export default function NewFormworkEntry() {
 
         <Pressable
           style={[styles.btn, { backgroundColor: submitting ? colors.muted : colors.primary, marginTop: 8 }]}
-          onPress={handleCreate}
-          disabled={submitting}
+          onPress={handleCreate} disabled={submitting}
         >
           {submitting
             ? <ActivityIndicator color={colors.primaryForeground} />
@@ -347,10 +312,7 @@ const styles = StyleSheet.create({
   card:  { borderWidth: 1, borderRadius: 16, padding: 16 },
   group: { marginBottom: 20 },
   label: { fontFamily: 'Cairo_600SemiBold', fontSize: 15, marginBottom: 10, textAlign: 'left' },
-
   emptyWorkers: { fontFamily: 'Cairo_400Regular', textAlign: 'center', paddingVertical: 16, fontSize: 14 },
-
-  // Worker cards
   workerCard:       { borderWidth: 1.5, borderRadius: 12, marginBottom: 8, overflow: 'hidden' },
   workerCardHeader: { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 10 },
   checkbox:         { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, justifyContent: 'center', alignItems: 'center' },
@@ -358,24 +320,17 @@ const styles = StyleSheet.create({
   workerName:       { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
   workerCategory:   { fontFamily: 'Cairo_400Regular', fontSize: 12, marginTop: 1 },
   defaultWage:      { fontFamily: 'Cairo_400Regular', fontSize: 13 },
-
-  workerFields: { borderTopWidth: 1, padding: 12, gap: 0 },
-  fieldRow:     { flexDirection: 'row', gap: 8 },
-  fieldLabel:   { fontFamily: 'Cairo_400Regular', fontSize: 12, marginBottom: 5, textAlign: 'left' },
-  fieldInput:   { fontFamily: 'Cairo_400Regular', height: 44, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontSize: 15 },
-
-  // Summary
+  workerFields:     { borderTopWidth: 1, padding: 12 },
+  fieldLabel:       { fontFamily: 'Cairo_400Regular', fontSize: 12, marginBottom: 5, textAlign: 'left' },
+  fieldInput:       { fontFamily: 'Cairo_400Regular', height: 44, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontSize: 15 },
   summary:      { borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 8 },
   summaryRow:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
   summaryLabel: { fontFamily: 'Cairo_400Regular', fontSize: 14 },
   summaryValue: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
-
-  // Expenses
   addExpBtn:  { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6 },
   addExpText: { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
   expRow:     { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 10, padding: 10, marginBottom: 8 },
   removeBtn:  { width: 28, height: 28, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
-
   btn:       { height: 52, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   btnText:   { fontFamily: 'Cairo_700Bold', fontSize: 16 },
   errorText: { fontFamily: 'Cairo_400Regular', fontSize: 14, marginBottom: 12, textAlign: 'center' },

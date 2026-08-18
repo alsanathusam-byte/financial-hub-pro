@@ -397,6 +397,8 @@ export interface SupervisorReport {
   payments: Payment[];
   formworkEntries: FormworkEntry[];
   pourEntries: PourEntry[];
+  /** Supervisor-submitted expenses (costs created by this supervisor) */
+  costs: CostEntry[];
   workerTotals: SupervisorReportWorkerTotalsItem[];
 }
 

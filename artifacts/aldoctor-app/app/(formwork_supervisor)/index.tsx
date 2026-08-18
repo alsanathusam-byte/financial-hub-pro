@@ -14,7 +14,7 @@ const formatJOD = (n: number) =>
   `${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
 
 export default function FormworkHome() {
-  const colors  = useColors();
+  const colors = useColors();
   const router  = useRouter();
   const { data: report, isLoading } = useGetSupervisorReport();
 
@@ -27,26 +27,44 @@ export default function FormworkHome() {
       return next;
     });
 
-  // Group last 30 distinct days, newest first
+  // Group last 30 distinct days by date, newest first
   const dayGroups = useMemo(() => {
-    const map = new Map<string, NonNullable<typeof report>['formworkEntries']>();
+    const fwMap  = new Map<string, NonNullable<typeof report>['formworkEntries']>();
+    const costMap = new Map<string, NonNullable<typeof report>['costs']>();
+
     for (const e of report?.formworkEntries ?? []) {
-      const arr = map.get(e.date) ?? [];
+      const arr = fwMap.get(e.date) ?? [];
       arr.push(e);
-      map.set(e.date, arr);
+      fwMap.set(e.date, arr);
     }
-    return Array.from(map.entries())
-      .sort((a, b) => b[0].localeCompare(a[0]))
+    for (const c of report?.costs ?? []) {
+      const arr = costMap.get(c.date) ?? [];
+      arr.push(c);
+      costMap.set(c.date, arr);
+    }
+
+    // Union of all dates
+    const allDates = new Set([...fwMap.keys(), ...costMap.keys()]);
+
+    return Array.from(allDates)
+      .sort((a, b) => b.localeCompare(a))
       .slice(0, 30)
-      .map(([date, entries]) => ({
-        date,
-        entries: [...entries].sort((a, b) =>
+      .map(date => {
+        const entries = (fwMap.get(date) ?? []).sort((a, b) =>
           a.craftsmanName.localeCompare(b.craftsmanName, 'ar')
-        ),
-        total:    entries.reduce((s, e) => s + e.days * e.dailyWage + e.extraAmount, 0),
-        projects: [...new Set(entries.map(e => e.projectName))],
-      }));
-  }, [report?.formworkEntries]);
+        );
+        const costs   = costMap.get(date) ?? [];
+        const workersTotal = entries.reduce((s, e) => s + e.days * e.dailyWage + e.extraAmount, 0);
+        const costsTotal   = costs.reduce((s, c) => s + c.amount, 0);
+        return {
+          date,
+          entries,
+          costs,
+          total: workersTotal + costsTotal,
+          projects: [...new Set(entries.map(e => e.projectName))],
+        };
+      });
+  }, [report?.formworkEntries, report?.costs]);
 
   if (isLoading) {
     return (
@@ -121,7 +139,7 @@ export default function FormworkHome() {
             return (
               <View key={group.date} style={[styles.dayCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
 
-                {/* ── Day header — press to expand/collapse ── */}
+                {/* ── Day header ── */}
                 <Pressable
                   style={[styles.dayHeader, isExpanded && { borderBottomWidth: 1, borderBottomColor: colors.border }]}
                   onPress={() => toggleDay(group.date)}
@@ -134,7 +152,10 @@ export default function FormworkHome() {
                       {format(new Date(group.date), 'EEEE  dd MMM yyyy', { locale: ar })}
                     </Text>
                     <Text style={[styles.daySubtitle, { color: colors.mutedForeground }]}>
-                      {group.entries.length} {group.entries.length === 1 ? 'عامل' : 'عمال'}  •  {group.projects.join('، ')}
+                      {group.entries.length > 0
+                        ? `${group.entries.length} ${group.entries.length === 1 ? 'عامل' : 'عمال'}  •  ${group.projects.join('، ')}`
+                        : 'مبالغ مشرف فقط'
+                      }
                     </Text>
                   </View>
                   <View style={styles.dayHeaderRight}>
@@ -148,20 +169,18 @@ export default function FormworkHome() {
                   </View>
                 </Pressable>
 
-                {/* ── Expanded: workers list + edit button ── */}
+                {/* ── Expanded content ── */}
                 {isExpanded && (
                   <>
+                    {/* Workers */}
                     {group.entries.map((entry, i) => {
                       const entryTotal = entry.days * entry.dailyWage + entry.extraAmount;
-                      const isLast     = i === group.entries.length - 1;
+                      const isLast = i === group.entries.length - 1 && group.costs.length === 0;
                       return (
-                        <View
-                          key={entry.id}
-                          style={[
-                            styles.workerRow,
-                            !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-                          ]}
-                        >
+                        <View key={entry.id} style={[
+                          styles.workerRow,
+                          !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+                        ]}>
                           <View style={[styles.workerAvatar, { backgroundColor: colors.secondary }]}>
                             <Feather name="user" size={14} color={colors.mutedForeground} />
                           </View>
@@ -169,7 +188,6 @@ export default function FormworkHome() {
                             <Text style={[styles.workerName, { color: colors.foreground }]}>{entry.craftsmanName}</Text>
                             <Text style={[styles.workerMeta, { color: colors.mutedForeground }]}>
                               {formatJOD(entry.dailyWage)}
-                              {entry.extraAmount > 0 ? `  +  ${formatJOD(entry.extraAmount)}` : ''}
                               {entry.notes ? `  •  ${entry.notes}` : ''}
                             </Text>
                           </View>
@@ -180,7 +198,29 @@ export default function FormworkHome() {
                       );
                     })}
 
-                    {/* Edit button */}
+                    {/* Supervisor expenses */}
+                    {group.costs.map((cost, i) => {
+                      const isLast = i === group.costs.length - 1;
+                      return (
+                        <View key={cost.id} style={[
+                          styles.workerRow,
+                          !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+                        ]}>
+                          <View style={[styles.workerAvatar, { backgroundColor: colors.accent + '20' }]}>
+                            <Feather name="dollar-sign" size={14} color={colors.accent} />
+                          </View>
+                          <View style={styles.workerInfo}>
+                            <Text style={[styles.workerName, { color: colors.foreground }]}>{cost.description}</Text>
+                            <Text style={[styles.workerMeta, { color: colors.mutedForeground }]}>مبلغ مشرف</Text>
+                          </View>
+                          <Text style={[styles.workerTotal, { color: colors.accent }]}>
+                            {formatJOD(cost.amount)}
+                          </Text>
+                        </View>
+                      );
+                    })}
+
+                    {/* Edit day button */}
                     <View style={[styles.editBtnRow, { borderTopColor: colors.border }]}>
                       <Pressable
                         style={[styles.editDayBtn, { backgroundColor: colors.primary + '12', borderColor: colors.primary + '40' }]}
@@ -228,7 +268,6 @@ const styles = StyleSheet.create({
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
   emptyState:    { alignItems: 'center', paddingVertical: 40 },
 
-  // Day card
   dayCard:        { borderWidth: 1, borderRadius: 14, marginBottom: 12, overflow: 'hidden' },
   dayHeader:      { flexDirection: 'row', alignItems: 'center', padding: 14, gap: 10 },
   dayIconBox:     { width: 38, height: 38, borderRadius: 19, justifyContent: 'center', alignItems: 'center' },
@@ -238,7 +277,6 @@ const styles = StyleSheet.create({
   daySubtitle:    { fontFamily: 'Cairo_400Regular', fontSize: 12 },
   dayTotal:       { fontFamily: 'Cairo_700Bold', fontSize: 16 },
 
-  // Workers rows (expanded)
   workerRow:    { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 11, gap: 10 },
   workerAvatar: { width: 30, height: 30, borderRadius: 15, justifyContent: 'center', alignItems: 'center' },
   workerInfo:   { flex: 1 },
@@ -246,7 +284,6 @@ const styles = StyleSheet.create({
   workerMeta:   { fontFamily: 'Cairo_400Regular', fontSize: 12 },
   workerTotal:  { fontFamily: 'Cairo_700Bold', fontSize: 13 },
 
-  // Edit day button
   editBtnRow:     { borderTopWidth: 1, padding: 12 },
   editDayBtn:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderRadius: 10, paddingVertical: 10 },
   editDayBtnText: { fontFamily: 'Cairo_700Bold', fontSize: 14 },

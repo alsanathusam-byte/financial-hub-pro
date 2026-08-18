@@ -76,6 +76,20 @@ export async function buildSupervisorReport(
   const totalWork = totalFormwork + totalPours;
   const totalPaid = payRows.reduce((s, p) => s + Number(p.amount), 0);
 
+  // Costs created by this supervisor (supervisor expenses)
+  const costConds: SQL[] = [];
+  if (filters.from) costConds.push(gte(costsTable.date, filters.from));
+  if (filters.to) costConds.push(lte(costsTable.date, filters.to));
+  if (filters.projectId) costConds.push(eq(costsTable.projectId, filters.projectId));
+  if (filters.userId) costConds.push(eq(costsTable.createdBy, filters.userId));
+  const costRows = filters.userId
+    ? await db
+        .select()
+        .from(costsTable)
+        .where(costConds.length ? and(...costConds) : undefined)
+        .orderBy(desc(costsTable.date))
+    : [];
+
   const workerMap = new Map<number, { totalDays: number; totalAmount: number }>();
   for (const e of fwRows) {
     const w = workerMap.get(e.craftsmanId) ?? { totalDays: 0, totalAmount: 0 };
@@ -97,6 +111,7 @@ export async function buildSupervisorReport(
     payments: payRows.map((p) => toApiPayment(p, n)),
     formworkEntries: fwRows.map((e) => toApiFormwork(e, n)),
     pourEntries: pourRows.map((e) => toApiPour(e, n)),
+    costs: costRows.map((c) => toApiCost(c, n)),
     workerTotals,
   };
 }

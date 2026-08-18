@@ -1,12 +1,15 @@
 /**
- * شاشة تعديل يوم كامل — تُفتح عند الضغط على بطاقة يوم من آخر اليوميات
- * تعرض جميع عمال ذلك اليوم بحقول قابلة للتعديل،
- * وتسمح بتغيير التاريخ / حذف عامل / إضافة عمال جدد.
+ * شاشة تعديل يوم كامل — تُفتح عند الضغط على "تعديل هذا اليوم"
+ * - تعديل التاريخ (لجميع مدخلات اليوم)
+ * - تعديل / حذف إدخالات العمال
+ * - إضافة عمال جدد
+ * - تعديل / حذف مبالغ المشرف
+ * - إضافة مبالغ مشرف جديدة
  */
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   View, Text, StyleSheet, Pressable, TextInput,
-  ActivityIndicator, Alert, ScrollView,
+  ActivityIndicator, Alert,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useColors } from '@/hooks/useColors';
@@ -21,8 +24,12 @@ import {
   updateFormworkEntry,
   deleteFormworkEntry,
   createFormworkEntry,
+  updateCost,
+  deleteCost,
+  createCost,
   getGetSupervisorReportQueryKey,
   FormworkEntry,
+  CostEntry,
 } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
@@ -31,179 +38,196 @@ import { ar } from 'date-fns/locale';
 const formatJOD = (n: number) =>
   `${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
 
-interface EntryEdit {
-  wage: string;
-  extra: string;
-  notes: string;
-  projectId: number;
-}
-
-interface NewWorker {
-  craftsmanId: number;
-  dailyWage: string;
-  extraAmount: string;
-  notes: string;
-}
+interface EntryEdit { wage: string; notes: string; projectId: number }
+interface NewWorker  { craftsmanId: number; dailyWage: string; notes: string }
+interface CostEdit   { amount: string; description: string }
 
 export default function EditDayScreen() {
   const { date: initialDate } = useLocalSearchParams<{ date: string }>();
   const colors = useColors();
-  const router = useRouter();
+  const router  = useRouter();
   const queryClient = useQueryClient();
 
   const { data: report, isLoading } = useGetSupervisorReport();
   const { data: allCraftsmen } = useListCraftsmen();
-  const { data: projects } = useListProjects();
+  const { data: projects }     = useListProjects();
 
-  // ── Date (shared for all entries + new ones) ──────────────
+  /* ── Shared date ─────────────────────────────────────────── */
   const [date, setDate] = useState(initialDate ?? '');
 
-  // ── Existing entries state ─────────────────────────────────
-  const [entryEdits, setEntryEdits] = useState<Record<number, EntryEdit>>({});
-  const [deletedIds, setDeletedIds] = useState<Set<number>>(new Set());
+  /* ── Existing worker entries ─────────────────────────────── */
+  const [entryEdits, setEntryEdits]   = useState<Record<number, EntryEdit>>({});
+  const [deletedEntryIds, setDeletedEntryIds] = useState<Set<number>>(new Set());
 
-  // ── New workers section ────────────────────────────────────
+  /* ── Existing costs (supervisor expenses) ────────────────── */
+  const [costEdits, setCostEdits]     = useState<Record<number, CostEdit>>({});
+  const [deletedCostIds, setDeletedCostIds]   = useState<Set<number>>(new Set());
+
+  /* ── New workers ─────────────────────────────────────────── */
   const [newProjectId, setNewProjectId] = useState<number | null>(null);
-  const [newSelected, setNewSelected] = useState<Record<number, NewWorker>>({});
+  const [newSelected, setNewSelected]   = useState<Record<number, NewWorker>>({});
 
-  // ── Saving / error ─────────────────────────────────────────
+  /* ── New cost ─────────────────────────────────────────────── */
+  const [newCostAmount, setNewCostAmount] = useState('');
+  const [newCostDesc, setNewCostDesc]     = useState('');
+  const [newCostProject, setNewCostProject] = useState<number | null>(null);
+  const [showNewCost, setShowNewCost]     = useState(false);
+  const [pendingCosts, setPendingCosts]   = useState<{ amount: string; description: string; projectId: number | null }[]>([]);
+
+  /* ── Saving ───────────────────────────────────────────────── */
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError]   = useState<string | null>(null);
 
-  // Filter entries for this day
+  /* ── Data for this day ────────────────────────────────────── */
   const dayEntries: FormworkEntry[] = useMemo(
     () => (report?.formworkEntries ?? []).filter(e => e.date === initialDate),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [report?.formworkEntries, initialDate],
   );
+  const dayCosts: CostEntry[] = useMemo(
+    () => (report?.costs ?? []).filter(c => c.date === initialDate),
+    [report?.costs, initialDate],
+  );
 
-  // Init edits once entries load
+  /* Initialise entry edits once */
   const initKey = dayEntries.map(e => e.id).join(',');
   useEffect(() => {
-    if (dayEntries.length === 0) return;
+    if (!dayEntries.length) return;
     setEntryEdits(prev => {
       const next: Record<number, EntryEdit> = {};
-      for (const e of dayEntries) {
-        // keep any already-edited values
-        next[e.id] = prev[e.id] ?? {
-          wage:      e.dailyWage.toString(),
-          extra:     (e.extraAmount ?? 0).toString(),
-          notes:     e.notes ?? '',
-          projectId: e.projectId,
-        };
-      }
+      for (const e of dayEntries)
+        next[e.id] = prev[e.id] ?? { wage: e.dailyWage.toString(), notes: e.notes ?? '', projectId: e.projectId };
       return next;
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initKey]);
 
-  const updateEdit = (id: number, field: keyof EntryEdit, value: string | number) =>
-    setEntryEdits(prev => ({ ...prev, [id]: { ...prev[id]!, [field]: value } }));
+  /* Initialise cost edits once */
+  const costKey = dayCosts.map(c => c.id).join(',');
+  useEffect(() => {
+    if (!dayCosts.length) return;
+    setCostEdits(prev => {
+      const next: Record<number, CostEdit> = {};
+      for (const c of dayCosts)
+        next[c.id] = prev[c.id] ?? { amount: c.amount.toString(), description: c.description };
+      return next;
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [costKey]);
 
-  const markDeleted = (entry: FormworkEntry) => {
-    Alert.alert('حذف عامل', `هل تريد حذف يومية "${entry.craftsmanName}"؟`, [
+  /* ── Workers helpers ─────────────────────────────────────── */
+  const updateEntry = (id: number, f: keyof EntryEdit, v: string | number) =>
+    setEntryEdits(p => ({ ...p, [id]: { ...p[id]!, [f]: v } }));
+
+  const markEntryDeleted = (e: FormworkEntry) =>
+    Alert.alert('حذف عامل', `هل تريد حذف يومية "${e.craftsmanName}"؟`, [
       { text: 'إلغاء', style: 'cancel' },
-      { text: 'حذف', style: 'destructive', onPress: () => setDeletedIds(prev => new Set(prev).add(entry.id)) },
+      { text: 'حذف', style: 'destructive', onPress: () => setDeletedEntryIds(p => new Set(p).add(e.id)) },
     ]);
-  };
 
-  const undelete = (id: number) =>
-    setDeletedIds(prev => { const s = new Set(prev); s.delete(id); return s; });
+  /* ── Costs helpers ───────────────────────────────────────── */
+  const updateCostEdit = (id: number, f: keyof CostEdit, v: string) =>
+    setCostEdits(p => ({ ...p, [id]: { ...p[id]!, [f]: v } }));
 
-  // Craftsmen available for adding (exclude existing unless deleted)
+  const markCostDeleted = (c: CostEntry) =>
+    Alert.alert('حذف المبلغ', `هل تريد حذف "${c.description}"؟`, [
+      { text: 'إلغاء', style: 'cancel' },
+      { text: 'حذف', style: 'destructive', onPress: () => setDeletedCostIds(p => new Set(p).add(c.id)) },
+    ]);
+
+  /* ── New workers helpers ──────────────────────────────────── */
   const existingIds = useMemo(
-    () => new Set(dayEntries.filter(e => !deletedIds.has(e.id)).map(e => e.craftsmanId)),
-    [dayEntries, deletedIds],
+    () => new Set(dayEntries.filter(e => !deletedEntryIds.has(e.id)).map(e => e.craftsmanId)),
+    [dayEntries, deletedEntryIds],
   );
-
   const availableCraftsmen = useMemo(
     () => (allCraftsmen ?? []).filter(
-      c => (c.category === 'طوبار' || c.category === 'عامل') &&
-        c.active !== false &&
-        !existingIds.has(c.id),
+      c => (c.category === 'طوبار' || c.category === 'عامل') && c.active !== false && !existingIds.has(c.id),
     ),
     [allCraftsmen, existingIds],
   );
-
-  const toggleNew = (id: number) => {
+  const toggleNew = (id: number) =>
     setNewSelected(prev => {
       if (prev[id]) { const n = { ...prev }; delete n[id]; return n; }
-      const craftsman = allCraftsmen?.find(c => c.id === id);
-      return {
-        ...prev,
-        [id]: {
-          craftsmanId: id,
-          dailyWage:   craftsman?.defaultDailyWage != null ? craftsman.defaultDailyWage.toString() : '',
-          extraAmount: '',
-          notes:       '',
-        },
-      };
+      const craft = allCraftsmen?.find(c => c.id === id);
+      return { ...prev, [id]: { craftsmanId: id, dailyWage: craft?.defaultDailyWage?.toString() ?? '', notes: '' } };
     });
+
+  /* ── Pending new costs helpers ───────────────────────────── */
+  const addPendingCost = () => {
+    const amt = parseFloat(newCostAmount);
+    if (!newCostAmount || isNaN(amt) || amt <= 0 || !newCostDesc.trim()) return;
+    setPendingCosts(p => [...p, { amount: newCostAmount, description: newCostDesc.trim(), projectId: newCostProject }]);
+    setNewCostAmount(''); setNewCostDesc(''); setShowNewCost(false);
   };
 
-  const updateNew = (id: number, field: keyof NewWorker, value: string) =>
-    setNewSelected(prev => ({ ...prev, [id]: { ...prev[id]!, [field]: value } }));
-
-  // ── Grand total ────────────────────────────────────────────
-  const existingTotal = dayEntries
-    .filter(e => !deletedIds.has(e.id))
-    .reduce((s, e) => {
-      const ed = entryEdits[e.id];
-      return s + (ed ? parseFloat(ed.wage || '0') + parseFloat(ed.extra || '0') : e.dailyWage + e.extraAmount);
-    }, 0);
-
-  const newTotal = Object.values(newSelected).reduce(
-    (s, w) => s + parseFloat(w.dailyWage || '0') + parseFloat(w.extraAmount || '0'), 0,
-  );
-
-  // ── Save ──────────────────────────────────────────────────
+  /* ── Save ────────────────────────────────────────────────── */
   const handleSave = async () => {
     setError(null);
-
-    // Validate new workers
     if (Object.keys(newSelected).length > 0 && !newProjectId) {
       setError('الرجاء اختيار مشروع للعمال الجدد'); return;
     }
     for (const w of Object.values(newSelected)) {
-      const wage = parseFloat(w.dailyWage);
-      if (isNaN(wage) || wage <= 0) { setError('يومية غير صحيحة لأحد العمال الجدد'); return; }
+      if (isNaN(parseFloat(w.dailyWage)) || parseFloat(w.dailyWage) <= 0) {
+        setError('يومية غير صحيحة لأحد العمال الجدد'); return;
+      }
     }
-
     setSaving(true);
     try {
-      // 1. Update existing (non-deleted) entries
-      const keepEntries = dayEntries.filter(e => !deletedIds.has(e.id));
-      await Promise.all(keepEntries.map(e => {
-        const ed = entryEdits[e.id];
-        if (!ed) return Promise.resolve();
-        const wage  = parseFloat(ed.wage);
-        const extra = parseFloat(ed.extra || '0');
-        if (isNaN(wage) || wage <= 0) throw new Error(`يومية غير صحيحة للعامل ${e.craftsmanName}`);
-        return updateFormworkEntry(e.id, {
-          date,
-          projectId:   ed.projectId,
-          dailyWage:   wage,
-          extraAmount: extra,
-          notes:       ed.notes.trim() || undefined,
-        });
-      }));
+      /* 1. Update existing entries */
+      await Promise.all(
+        dayEntries
+          .filter(e => !deletedEntryIds.has(e.id))
+          .map(e => {
+            const ed = entryEdits[e.id];
+            if (!ed) return Promise.resolve();
+            const wage = parseFloat(ed.wage);
+            if (isNaN(wage) || wage <= 0) throw new Error(`يومية غير صحيحة: ${e.craftsmanName}`);
+            return updateFormworkEntry(e.id, { date, projectId: ed.projectId, dailyWage: wage, extraAmount: 0, notes: ed.notes.trim() || undefined });
+          })
+      );
 
-      // 2. Delete marked entries
-      await Promise.all(Array.from(deletedIds).map(id => deleteFormworkEntry(id)));
+      /* 2. Delete entries */
+      await Promise.all(Array.from(deletedEntryIds).map(id => deleteFormworkEntry(id)));
 
-      // 3. Create new entries
-      await Promise.all(Object.values(newSelected).map(w =>
-        createFormworkEntry({
-          date,
-          projectId:   newProjectId!,
-          craftsmanId: w.craftsmanId,
-          days:        1,
-          dailyWage:   parseFloat(w.dailyWage),
-          extraAmount: parseFloat(w.extraAmount || '0'),
-          notes:       w.notes.trim() || undefined,
-          status:      'submitted',
-        }),
-      ));
+      /* 3. Update existing costs */
+      await Promise.all(
+        dayCosts
+          .filter(c => !deletedCostIds.has(c.id))
+          .map(c => {
+            const ed = costEdits[c.id];
+            if (!ed) return Promise.resolve();
+            const amt = parseFloat(ed.amount);
+            if (isNaN(amt) || amt <= 0) throw new Error(`مبلغ غير صحيح: ${c.description}`);
+            return updateCost(c.id, { date, amount: amt, description: ed.description.trim() });
+          })
+      );
+
+      /* 4. Delete costs */
+      await Promise.all(Array.from(deletedCostIds).map(id => deleteCost(id)));
+
+      /* 5. Create new entries */
+      await Promise.all(
+        Object.values(newSelected).map(w =>
+          createFormworkEntry({
+            date, projectId: newProjectId!, craftsmanId: w.craftsmanId,
+            days: 1, dailyWage: parseFloat(w.dailyWage), extraAmount: 0,
+            notes: w.notes.trim() || undefined, status: 'submitted',
+          })
+        )
+      );
+
+      /* 6. Create new costs */
+      await Promise.all(
+        pendingCosts.map(c =>
+          createCost({
+            date,
+            projectId: c.projectId ?? (dayEntries[0]?.projectId ?? newProjectId!),
+            amount: parseFloat(c.amount),
+            description: c.description,
+            category: 'materials',
+          })
+        )
+      );
 
       queryClient.invalidateQueries({ queryKey: getGetSupervisorReportQueryKey() });
       router.back();
@@ -222,8 +246,8 @@ export default function EditDayScreen() {
     );
   }
 
-  const keepEntries = dayEntries.filter(e => !deletedIds.has(e.id));
-  const hasNew      = Object.keys(newSelected).length > 0;
+  const keepEntries = dayEntries.filter(e => !deletedEntryIds.has(e.id));
+  const keepCosts   = dayCosts.filter(c => !deletedCostIds.has(c.id));
 
   return (
     <KeyboardAwareScrollViewCompat
@@ -231,23 +255,22 @@ export default function EditDayScreen() {
       contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
       bottomOffset={20}
     >
-      {/* ── Title / date ── */}
+
+      {/* ── Date ── */}
       <View style={[s.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <View style={[s.sectionHeader, { marginBottom: 14 }]}>
-          <Feather name="calendar" size={18} color={colors.primary} />
-          <Text style={[s.sectionTitle, { color: colors.foreground }]}>
+        <View style={s.cardHeader}>
+          <Feather name="calendar" size={17} color={colors.primary} />
+          <Text style={[s.cardTitle, { color: colors.foreground }]}>
             {initialDate ? format(new Date(initialDate), 'EEEE  dd MMM yyyy', { locale: ar }) : 'تعديل اليوم'}
           </Text>
         </View>
-
-        {/* Date picker — changes date for ALL entries */}
-        <Text style={[s.label, { color: colors.foreground }]}>تعديل تاريخ اليوم</Text>
+        <Text style={[s.label, { color: colors.foreground }]}>تعديل التاريخ (يُطبَّق على الجميع)</Text>
         <DayPickerDropdown value={date} onSelect={setDate} daysBack={90} />
       </View>
 
-      {/* ── Existing entries ── */}
+      {/* ── Existing workers ── */}
       <View style={[s.card, { backgroundColor: colors.card, borderColor: colors.border, marginTop: 14 }]}>
-        <Text style={[s.sectionTitle, { color: colors.foreground, marginBottom: 14 }]}>
+        <Text style={[s.cardTitle, { color: colors.foreground, marginBottom: 14 }]}>
           العمال الحاليون ({keepEntries.length})
         </Text>
 
@@ -256,90 +279,57 @@ export default function EditDayScreen() {
         )}
 
         {dayEntries.map(entry => {
-          const isDeleted = deletedIds.has(entry.id);
+          const isDeleted = deletedEntryIds.has(entry.id);
           const ed = entryEdits[entry.id];
-
           return (
             <View key={entry.id} style={[
-              s.entryBlock,
-              {
-                borderColor: isDeleted ? colors.destructive + '50' : colors.border,
-                backgroundColor: isDeleted ? colors.destructive + '08' : colors.background,
-              },
+              s.block,
+              { borderColor: isDeleted ? colors.destructive + '50' : colors.border,
+                backgroundColor: isDeleted ? colors.destructive + '08' : colors.background },
             ]}>
-              {/* Header row */}
-              <View style={s.entryHeaderRow}>
-                <View style={[s.workerAvatar, { backgroundColor: isDeleted ? colors.destructive + '20' : colors.secondary }]}>
-                  <Feather name="user" size={15} color={isDeleted ? colors.destructive : colors.mutedForeground} />
+              <View style={s.blockHeader}>
+                <View style={[s.avatar, { backgroundColor: isDeleted ? colors.destructive + '20' : colors.secondary }]}>
+                  <Feather name="user" size={14} color={isDeleted ? colors.destructive : colors.mutedForeground} />
                 </View>
                 <Text style={[s.workerName, { color: isDeleted ? colors.destructive : colors.foreground, flex: 1 }]}>
-                  {entry.craftsmanName}
-                  {isDeleted && '  (سيُحذف)'}
+                  {entry.craftsmanName}{isDeleted ? '  (سيُحذف)' : ''}
                 </Text>
-                {isDeleted ? (
-                  <Pressable style={[s.tagBtn, { backgroundColor: colors.primary + '15', borderColor: colors.primary + '40' }]}
-                    onPress={() => undelete(entry.id)}>
-                    <Feather name="rotate-ccw" size={12} color={colors.primary} />
-                    <Text style={[s.tagText, { color: colors.primary }]}>تراجع</Text>
-                  </Pressable>
-                ) : (
-                  <Pressable style={[s.tagBtn, { backgroundColor: colors.destructive + '12', borderColor: colors.destructive + '40' }]}
-                    onPress={() => markDeleted(entry)}>
-                    <Feather name="trash-2" size={12} color={colors.destructive} />
-                    <Text style={[s.tagText, { color: colors.destructive }]}>حذف</Text>
-                  </Pressable>
-                )}
+                {isDeleted
+                  ? <Pressable style={[s.tagBtn, { backgroundColor: colors.primary + '15', borderColor: colors.primary + '40' }]}
+                      onPress={() => setDeletedEntryIds(p => { const s = new Set(p); s.delete(entry.id); return s; })}>
+                      <Feather name="rotate-ccw" size={12} color={colors.primary} />
+                      <Text style={[s.tagText, { color: colors.primary }]}>تراجع</Text>
+                    </Pressable>
+                  : <Pressable style={[s.tagBtn, { backgroundColor: colors.destructive + '12', borderColor: colors.destructive + '40' }]}
+                      onPress={() => markEntryDeleted(entry)}>
+                      <Feather name="trash-2" size={12} color={colors.destructive} />
+                      <Text style={[s.tagText, { color: colors.destructive }]}>حذف</Text>
+                    </Pressable>
+                }
               </View>
 
-              {/* Editable fields (only if not deleted) */}
               {!isDeleted && ed && (
                 <>
-                  {/* Project */}
                   <View style={s.fieldGroup}>
                     <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>المشروع</Text>
                     <ProjectPickerDropdown
                       value={ed.projectId}
-                      onSelect={v => updateEdit(entry.id, 'projectId', v as number)}
+                      onSelect={v => updateEntry(entry.id, 'projectId', v as number)}
                       projects={(projects ?? []).filter(p => p.status === 'active')}
                     />
                   </View>
-
-                  {/* Wage + Extra */}
-                  <View style={s.twoCol}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>اليومية (د.أ)</Text>
-                      <TextInput
-                        style={[s.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                        value={ed.wage}
-                        onChangeText={v => updateEdit(entry.id, 'wage', v)}
-                        keyboardType="decimal-pad"
-                        textAlign="right"
-                        placeholder="0"
-                        placeholderTextColor={colors.mutedForeground}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>مبلغ إضافي</Text>
-                      <TextInput
-                        style={[s.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                        value={ed.extra}
-                        onChangeText={v => updateEdit(entry.id, 'extra', v)}
-                        keyboardType="decimal-pad"
-                        textAlign="right"
-                        placeholder="0"
-                        placeholderTextColor={colors.mutedForeground}
-                      />
-                    </View>
+                  <View style={s.fieldGroup}>
+                    <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>اليومية (د.أ)</Text>
+                    <TextInput
+                      style={[s.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                      value={ed.wage} onChangeText={v => updateEntry(entry.id, 'wage', v)}
+                      keyboardType="decimal-pad" textAlign="right"
+                    />
                   </View>
-
-                  {/* Notes */}
                   <TextInput
                     style={[s.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                    value={ed.notes}
-                    onChangeText={v => updateEdit(entry.id, 'notes', v)}
-                    placeholder="ملاحظات (اختياري)"
-                    placeholderTextColor={colors.mutedForeground}
-                    textAlign="right"
+                    value={ed.notes} onChangeText={v => updateEntry(entry.id, 'notes', v)}
+                    placeholder="ملاحظات (اختياري)" placeholderTextColor={colors.mutedForeground} textAlign="right"
                   />
                 </>
               )}
@@ -348,124 +338,187 @@ export default function EditDayScreen() {
         })}
       </View>
 
-      {/* ── Add new workers ── */}
+      {/* ── Existing supervisor expenses ── */}
       <View style={[s.card, { backgroundColor: colors.card, borderColor: colors.border, marginTop: 14 }]}>
-        <Text style={[s.sectionTitle, { color: colors.foreground, marginBottom: 14 }]}>
-          إضافة عمال جدد {hasNew ? `(${Object.keys(newSelected).length})` : ''}
+        <Text style={[s.cardTitle, { color: colors.foreground, marginBottom: 14 }]}>
+          مبالغ المشرف ({keepCosts.length})
         </Text>
 
-        {/* Project for new workers */}
+        {dayCosts.length === 0 && pendingCosts.length === 0 && (
+          <Text style={[s.empty, { color: colors.mutedForeground }]}>لا يوجد مبالغ مشرف لهذا اليوم</Text>
+        )}
+
+        {dayCosts.map(cost => {
+          const isDeleted = deletedCostIds.has(cost.id);
+          const ed = costEdits[cost.id];
+          return (
+            <View key={cost.id} style={[
+              s.block,
+              { borderColor: isDeleted ? colors.destructive + '50' : colors.border,
+                backgroundColor: isDeleted ? colors.destructive + '08' : colors.background },
+            ]}>
+              <View style={s.blockHeader}>
+                <View style={[s.avatar, { backgroundColor: isDeleted ? colors.destructive + '20' : colors.accent + '20' }]}>
+                  <Feather name="dollar-sign" size={14} color={isDeleted ? colors.destructive : colors.accent} />
+                </View>
+                <Text style={[s.workerName, { color: isDeleted ? colors.destructive : colors.foreground, flex: 1 }]}>
+                  {cost.description}{isDeleted ? '  (سيُحذف)' : ''}
+                </Text>
+                {isDeleted
+                  ? <Pressable style={[s.tagBtn, { backgroundColor: colors.primary + '15', borderColor: colors.primary + '40' }]}
+                      onPress={() => setDeletedCostIds(p => { const n = new Set(p); n.delete(cost.id); return n; })}>
+                      <Feather name="rotate-ccw" size={12} color={colors.primary} />
+                      <Text style={[s.tagText, { color: colors.primary }]}>تراجع</Text>
+                    </Pressable>
+                  : <Pressable style={[s.tagBtn, { backgroundColor: colors.destructive + '12', borderColor: colors.destructive + '40' }]}
+                      onPress={() => markCostDeleted(cost)}>
+                      <Feather name="trash-2" size={12} color={colors.destructive} />
+                      <Text style={[s.tagText, { color: colors.destructive }]}>حذف</Text>
+                    </Pressable>
+                }
+              </View>
+
+              {!isDeleted && ed && (
+                <View style={s.twoCol}>
+                  <View style={{ flex: 2 }}>
+                    <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>الوصف</Text>
+                    <TextInput
+                      style={[s.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                      value={ed.description} onChangeText={v => updateCostEdit(cost.id, 'description', v)} textAlign="right"
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>المبلغ (د.أ)</Text>
+                    <TextInput
+                      style={[s.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                      value={ed.amount} onChangeText={v => updateCostEdit(cost.id, 'amount', v)}
+                      keyboardType="decimal-pad" textAlign="right"
+                    />
+                  </View>
+                </View>
+              )}
+            </View>
+          );
+        })}
+
+        {/* Pending new costs (not yet saved) */}
+        {pendingCosts.map((c, i) => (
+          <View key={`pending_${i}`} style={[s.block, { borderColor: colors.accent + '50', backgroundColor: colors.accent + '08' }]}>
+            <View style={s.blockHeader}>
+              <View style={[s.avatar, { backgroundColor: colors.accent + '20' }]}>
+                <Feather name="plus" size={14} color={colors.accent} />
+              </View>
+              <Text style={[s.workerName, { color: colors.foreground, flex: 1 }]}>{c.description}</Text>
+              <Text style={[s.workerName, { color: colors.accent }]}>{formatJOD(parseFloat(c.amount))}</Text>
+              <Pressable onPress={() => setPendingCosts(p => p.filter((_, j) => j !== i))} style={{ marginRight: 6 }}>
+                <Feather name="x" size={16} color={colors.destructive} />
+              </Pressable>
+            </View>
+          </View>
+        ))}
+
+        {/* Add new cost */}
+        {!showNewCost ? (
+          <Pressable
+            style={[s.addBtn, { borderColor: colors.accent + '60' }]}
+            onPress={() => setShowNewCost(true)}
+          >
+            <Feather name="plus" size={14} color={colors.accent} />
+            <Text style={[s.addBtnText, { color: colors.accent }]}>إضافة مبلغ جديد</Text>
+          </Pressable>
+        ) : (
+          <View style={[s.block, { borderColor: colors.accent + '60', backgroundColor: colors.background }]}>
+            <TextInput
+              style={[s.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border, marginBottom: 8 }]}
+              value={newCostDesc} onChangeText={setNewCostDesc}
+              placeholder="وصف المبلغ (مثال: وقود، أدوات...)"
+              placeholderTextColor={colors.mutedForeground} textAlign="right"
+            />
+            <View style={s.twoCol}>
+              <TextInput
+                style={[s.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border, flex: 1 }]}
+                value={newCostAmount} onChangeText={setNewCostAmount}
+                placeholder="المبلغ (د.أ)" placeholderTextColor={colors.mutedForeground}
+                keyboardType="decimal-pad" textAlign="right"
+              />
+              <Pressable onPress={addPendingCost} style={[s.miniBtn, { backgroundColor: colors.accent }]}>
+                <Text style={{ fontFamily: 'Cairo_700Bold', color: '#fff', fontSize: 13 }}>إضافة</Text>
+              </Pressable>
+              <Pressable onPress={() => setShowNewCost(false)} style={[s.miniBtn, { backgroundColor: colors.muted }]}>
+                <Text style={{ fontFamily: 'Cairo_700Bold', color: colors.foreground, fontSize: 13 }}>إلغاء</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+      </View>
+
+      {/* ── Add new workers ── */}
+      <View style={[s.card, { backgroundColor: colors.card, borderColor: colors.border, marginTop: 14 }]}>
+        <Text style={[s.cardTitle, { color: colors.foreground, marginBottom: 14 }]}>
+          إضافة عمال جدد {Object.keys(newSelected).length > 0 ? `(${Object.keys(newSelected).length})` : ''}
+        </Text>
+
         <View style={s.fieldGroup}>
           <Text style={[s.label, { color: colors.foreground }]}>مشروع العمال الجدد</Text>
           <ProjectPickerDropdown
-            value={newProjectId}
-            onSelect={setNewProjectId}
+            value={newProjectId} onSelect={setNewProjectId}
             projects={(projects ?? []).filter(p => p.status === 'active')}
             placeholder="اختر المشروع"
           />
         </View>
 
-        {availableCraftsmen.length === 0 ? (
-          <Text style={[s.empty, { color: colors.mutedForeground }]}>جميع العمال مسجلون لهذا اليوم</Text>
-        ) : (
-          availableCraftsmen.map(craftsman => {
-            const isSelected = !!newSelected[craftsman.id];
-            return (
-              <View key={craftsman.id} style={[
-                s.workerCard,
-                {
-                  backgroundColor: isSelected ? colors.primary + '0C' : colors.background,
-                  borderColor: isSelected ? colors.primary : colors.border,
-                },
-              ]}>
-                <Pressable style={s.workerCardHeader} onPress={() => toggleNew(craftsman.id)}>
-                  <View style={[s.checkbox, {
-                    backgroundColor: isSelected ? colors.primary : 'transparent',
-                    borderColor: isSelected ? colors.primary : colors.border,
-                  }]}>
-                    {isSelected && <Feather name="check" size={13} color={colors.primaryForeground} />}
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[s.workerName, { color: colors.foreground }]}>{craftsman.name}</Text>
-                    <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground }}>
-                      {craftsman.category}
-                    </Text>
-                  </View>
-                  {craftsman.defaultDailyWage != null && !isSelected && (
-                    <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 13, color: colors.mutedForeground }}>
-                      {craftsman.defaultDailyWage} د.أ
-                    </Text>
-                  )}
-                </Pressable>
-
-                {isSelected && (
-                  <View style={[s.workerFields, { borderTopColor: colors.border }]}>
-                    <View style={s.twoCol}>
-                      <View style={{ flex: 1 }}>
+        {availableCraftsmen.length === 0
+          ? <Text style={[s.empty, { color: colors.mutedForeground }]}>جميع العمال مسجلون لهذا اليوم</Text>
+          : availableCraftsmen.map(craftsman => {
+              const isSel = !!newSelected[craftsman.id];
+              return (
+                <View key={craftsman.id} style={[
+                  s.workerCard,
+                  { backgroundColor: isSel ? colors.primary + '0C' : colors.background, borderColor: isSel ? colors.primary : colors.border },
+                ]}>
+                  <Pressable style={s.workerCardHeader} onPress={() => toggleNew(craftsman.id)}>
+                    <View style={[s.checkbox, { backgroundColor: isSel ? colors.primary : 'transparent', borderColor: isSel ? colors.primary : colors.border }]}>
+                      {isSel && <Feather name="check" size={13} color={colors.primaryForeground} />}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[s.workerName, { color: colors.foreground }]}>{craftsman.name}</Text>
+                      <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground }}>{craftsman.category}</Text>
+                    </View>
+                    {craftsman.defaultDailyWage != null && !isSel && (
+                      <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 13, color: colors.mutedForeground }}>{craftsman.defaultDailyWage} د.أ</Text>
+                    )}
+                  </Pressable>
+                  {isSel && (
+                    <View style={[s.workerFields, { borderTopColor: colors.border }]}>
+                      <View style={s.fieldGroup}>
                         <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>اليومية (د.أ) *</Text>
                         <TextInput
                           style={[s.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
                           value={newSelected[craftsman.id]!.dailyWage}
-                          onChangeText={v => updateNew(craftsman.id, 'dailyWage', v)}
+                          onChangeText={v => setNewSelected(p => ({ ...p, [craftsman.id]: { ...p[craftsman.id]!, dailyWage: v } }))}
                           keyboardType="decimal-pad" textAlign="right"
                           placeholder="0" placeholderTextColor={colors.mutedForeground}
                         />
                       </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>مبلغ إضافي</Text>
-                        <TextInput
-                          style={[s.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                          value={newSelected[craftsman.id]!.extraAmount}
-                          onChangeText={v => updateNew(craftsman.id, 'extraAmount', v)}
-                          keyboardType="decimal-pad" textAlign="right"
-                          placeholder="0" placeholderTextColor={colors.mutedForeground}
-                        />
-                      </View>
+                      <TextInput
+                        style={[s.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                        value={newSelected[craftsman.id]!.notes}
+                        onChangeText={v => setNewSelected(p => ({ ...p, [craftsman.id]: { ...p[craftsman.id]!, notes: v } }))}
+                        placeholder="ملاحظات (اختياري)" placeholderTextColor={colors.mutedForeground} textAlign="right"
+                      />
                     </View>
-                    <TextInput
-                      style={[s.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border, marginTop: 8 }]}
-                      value={newSelected[craftsman.id]!.notes}
-                      onChangeText={v => updateNew(craftsman.id, 'notes', v)}
-                      placeholder="ملاحظات (اختياري)"
-                      placeholderTextColor={colors.mutedForeground}
-                      textAlign="right"
-                    />
-                  </View>
-                )}
-              </View>
-            );
-          })
-        )}
+                  )}
+                </View>
+              );
+            })
+        }
       </View>
-
-      {/* ── Summary + Save ── */}
-      {(keepEntries.length > 0 || hasNew) && (
-        <View style={[s.summary, { backgroundColor: colors.muted, borderColor: colors.border, marginTop: 14 }]}>
-          <View style={s.summaryRow}>
-            <Text style={[s.summaryLabel, { color: colors.mutedForeground }]}>عمال حاليون</Text>
-            <Text style={[s.summaryValue, { color: colors.foreground }]}>{keepEntries.length}</Text>
-          </View>
-          {hasNew && (
-            <View style={s.summaryRow}>
-              <Text style={[s.summaryLabel, { color: colors.mutedForeground }]}>عمال جدد</Text>
-              <Text style={[s.summaryValue, { color: colors.foreground }]}>{Object.keys(newSelected).length}</Text>
-            </View>
-          )}
-          <View style={s.summaryRow}>
-            <Text style={[s.summaryLabel, { color: colors.mutedForeground }]}>الإجمالي</Text>
-            <Text style={[s.summaryValue, { color: colors.primary, fontSize: 18 }]}>
-              {formatJOD(existingTotal + newTotal)}
-            </Text>
-          </View>
-        </View>
-      )}
 
       {error && <Text style={[s.errorText, { color: colors.destructive }]}>{error}</Text>}
 
       <Pressable
         style={[s.saveBtn, { backgroundColor: saving ? colors.muted : colors.primary, marginTop: 14 }]}
-        onPress={handleSave}
-        disabled={saving}
+        onPress={handleSave} disabled={saving}
       >
         {saving
           ? <ActivityIndicator color={colors.primaryForeground} />
@@ -476,39 +529,35 @@ export default function EditDayScreen() {
 }
 
 const s = StyleSheet.create({
-  center:     { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  card:       { borderWidth: 1, borderRadius: 16, padding: 16 },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  sectionTitle:  { fontFamily: 'Cairo_700Bold', fontSize: 16 },
-  label:      { fontFamily: 'Cairo_600SemiBold', fontSize: 14, marginBottom: 8 },
-  empty:      { fontFamily: 'Cairo_400Regular', fontSize: 14, textAlign: 'center', paddingVertical: 16 },
+  center:    { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  card:      { borderWidth: 1, borderRadius: 16, padding: 16 },
+  cardHeader:{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 },
+  cardTitle: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
+  label:     { fontFamily: 'Cairo_600SemiBold', fontSize: 14, marginBottom: 8 },
+  empty:     { fontFamily: 'Cairo_400Regular', fontSize: 14, textAlign: 'center', paddingVertical: 16 },
+  errorText: { fontFamily: 'Cairo_400Regular', fontSize: 14, marginTop: 10, textAlign: 'center' },
 
-  // Existing entry block
-  entryBlock:     { borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 10 },
-  entryHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
-  workerAvatar:   { width: 32, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center' },
-  workerName:     { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
-  tagBtn:         { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1 },
-  tagText:        { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
+  block:       { borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 10 },
+  blockHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
+  avatar:      { width: 30, height: 30, borderRadius: 15, justifyContent: 'center', alignItems: 'center' },
+  workerName:  { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
+  tagBtn:      { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1 },
+  tagText:     { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
 
   fieldGroup: { marginBottom: 10 },
   fieldLabel: { fontFamily: 'Cairo_400Regular', fontSize: 12, marginBottom: 5 },
-  twoCol:     { flexDirection: 'row', gap: 8, marginBottom: 8 },
+  twoCol:     { flexDirection: 'row', gap: 8 },
   input:      { fontFamily: 'Cairo_400Regular', height: 44, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontSize: 15 },
 
-  // New worker cards
+  addBtn:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1, borderStyle: 'dashed', borderRadius: 10, paddingVertical: 10, marginTop: 4 },
+  addBtnText: { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
+  miniBtn:    { height: 44, paddingHorizontal: 14, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
+
   workerCard:       { borderWidth: 1.5, borderRadius: 12, marginBottom: 8, overflow: 'hidden' },
   workerCardHeader: { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 10 },
   checkbox:         { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, justifyContent: 'center', alignItems: 'center' },
   workerFields:     { borderTopWidth: 1, padding: 12 },
 
-  // Summary
-  summary:      { borderWidth: 1, borderRadius: 12, padding: 14 },
-  summaryRow:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  summaryLabel: { fontFamily: 'Cairo_400Regular', fontSize: 14 },
-  summaryValue: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
-
   saveBtn:     { height: 52, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   saveBtnText: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
-  errorText:   { fontFamily: 'Cairo_400Regular', fontSize: 14, marginTop: 10, textAlign: 'center' },
 });
