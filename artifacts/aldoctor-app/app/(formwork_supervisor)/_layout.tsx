@@ -20,6 +20,7 @@ export default function FormworkSupervisorLayout() {
       <Stack.Screen name="new" options={{ title: 'إضافة يومية طوبار' }} />
       <Stack.Screen name="workers" options={{ title: 'العمال' }} />
       <Stack.Screen name="reports" options={{ title: 'التقارير والكشوفات' }} />
+      <Stack.Screen name="edit-day" options={{ title: 'تعديل اليوم' }} />
     </Stack>
   );
 }
