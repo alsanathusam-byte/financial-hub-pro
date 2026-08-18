@@ -1,12 +1,10 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, Pressable, ScrollView,
   ActivityIndicator,
 } from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import {
-  useGetSupervisorReport,
-} from '@workspace/api-client-react';
+import { useGetSupervisorReport } from '@workspace/api-client-react';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
@@ -16,13 +14,22 @@ const formatJOD = (n: number) =>
   `${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
 
 export default function FormworkHome() {
-  const colors = useColors();
-  const router = useRouter();
+  const colors  = useColors();
+  const router  = useRouter();
   const { data: report, isLoading } = useGetSupervisorReport();
+
+  const [expandedDays, setExpandedDays] = useState<Set<string>>(new Set());
+
+  const toggleDay = (date: string) =>
+    setExpandedDays(prev => {
+      const next = new Set(prev);
+      next.has(date) ? next.delete(date) : next.add(date);
+      return next;
+    });
 
   // Group last 30 distinct days, newest first
   const dayGroups = useMemo(() => {
-    const map = new Map<string, typeof report.formworkEntries>();
+    const map = new Map<string, NonNullable<typeof report>['formworkEntries']>();
     for (const e of report?.formworkEntries ?? []) {
       const arr = map.get(e.date) ?? [];
       arr.push(e);
@@ -33,8 +40,10 @@ export default function FormworkHome() {
       .slice(0, 30)
       .map(([date, entries]) => ({
         date,
-        entries: [...entries].sort((a, b) => a.craftsmanName.localeCompare(b.craftsmanName, 'ar')),
-        total: entries.reduce((s, e) => s + e.days * e.dailyWage + e.extraAmount, 0),
+        entries: [...entries].sort((a, b) =>
+          a.craftsmanName.localeCompare(b.craftsmanName, 'ar')
+        ),
+        total:    entries.reduce((s, e) => s + e.days * e.dailyWage + e.extraAmount, 0),
         projects: [...new Set(entries.map(e => e.projectName))],
       }));
   }, [report?.formworkEntries]);
@@ -75,11 +84,11 @@ export default function FormworkHome() {
       <View style={styles.actionsSection}>
         <Text style={[styles.sectionTitle, { color: colors.foreground }]}>إجراءات سريعة</Text>
         <View style={styles.grid}>
-          {[
+          {([
             { label: 'يومية جديدة', icon: 'file-plus',  color: colors.primary, bg: colors.primary + '1A', route: '/(formwork_supervisor)/new' },
             { label: 'العمال',       icon: 'users',       color: '#10B981',       bg: '#10B9811A',            route: '/(formwork_supervisor)/workers' },
-            { label: 'التقارير',     icon: 'bar-chart-2', color: colors.accent,  bg: colors.accent + '1A',  route: '/(formwork_supervisor)/reports' },
-          ].map(a => (
+            { label: 'التقارير',     icon: 'bar-chart-2', color: colors.accent,   bg: colors.accent + '1A',  route: '/(formwork_supervisor)/reports' },
+          ] as const).map(a => (
             <Pressable key={a.label}
               style={[styles.actionCard, { backgroundColor: colors.card, borderColor: colors.border }]}
               onPress={() => router.push(a.route as any)}>
@@ -107,64 +116,88 @@ export default function FormworkHome() {
             <Text style={{ fontFamily: 'Cairo_400Regular', color: colors.mutedForeground }}>لا يوجد يوميات مسجلة</Text>
           </View>
         ) : (
-          dayGroups.map(group => (
-            <Pressable
-              key={group.date}
-              style={[styles.dayCard, { backgroundColor: colors.card, borderColor: colors.border }]}
-              onPress={() => router.push({ pathname: '/(formwork_supervisor)/edit-day', params: { date: group.date } })}
-            >
-              {/* Day header */}
-              <View style={styles.dayHeader}>
-                <View style={[styles.dayIconBox, { backgroundColor: colors.primary + '18' }]}>
-                  <Feather name="calendar" size={18} color={colors.primary} />
-                </View>
-                <View style={styles.dayHeaderInfo}>
-                  <Text style={[styles.dayTitle, { color: colors.foreground }]}>
-                    {format(new Date(group.date), 'EEEE  dd MMM yyyy', { locale: ar })}
-                  </Text>
-                  <Text style={[styles.daySubtitle, { color: colors.mutedForeground }]}>
-                    {group.entries.length} {group.entries.length === 1 ? 'عامل' : 'عمال'}  •  {group.projects.join('، ')}
-                  </Text>
-                </View>
-                <View style={styles.dayHeaderRight}>
-                  <Text style={[styles.dayTotal, { color: colors.primary }]}>{formatJOD(group.total)}</Text>
-                  <Feather name="chevron-left" size={18} color={colors.mutedForeground} style={{ marginTop: 4 }} />
-                </View>
-              </View>
+          dayGroups.map(group => {
+            const isExpanded = expandedDays.has(group.date);
+            return (
+              <View key={group.date} style={[styles.dayCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
 
-              {/* Workers preview (up to 3) */}
-              <View style={[styles.previewSection, { borderTopColor: colors.border }]}>
-                {group.entries.slice(0, 3).map((entry, i) => {
-                  const entryTotal = entry.days * entry.dailyWage + entry.extraAmount;
-                  const isLast = i === Math.min(group.entries.length, 3) - 1;
-                  return (
-                    <View
-                      key={entry.id}
-                      style={[
-                        styles.previewRow,
-                        !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-                      ]}
-                    >
-                      <View style={[styles.workerAvatar, { backgroundColor: colors.secondary }]}>
-                        <Feather name="user" size={13} color={colors.mutedForeground} />
-                      </View>
-                      <Text style={[styles.previewName, { color: colors.foreground, flex: 1 }]}>
-                        {entry.craftsmanName}
-                      </Text>
-                      <Text style={[styles.previewAmount, { color: colors.foreground }]}>
-                        {formatJOD(entryTotal)}
-                      </Text>
+                {/* ── Day header — press to expand/collapse ── */}
+                <Pressable
+                  style={[styles.dayHeader, isExpanded && { borderBottomWidth: 1, borderBottomColor: colors.border }]}
+                  onPress={() => toggleDay(group.date)}
+                >
+                  <View style={[styles.dayIconBox, { backgroundColor: colors.primary + '18' }]}>
+                    <Feather name="calendar" size={18} color={colors.primary} />
+                  </View>
+                  <View style={styles.dayHeaderInfo}>
+                    <Text style={[styles.dayTitle, { color: colors.foreground }]}>
+                      {format(new Date(group.date), 'EEEE  dd MMM yyyy', { locale: ar })}
+                    </Text>
+                    <Text style={[styles.daySubtitle, { color: colors.mutedForeground }]}>
+                      {group.entries.length} {group.entries.length === 1 ? 'عامل' : 'عمال'}  •  {group.projects.join('، ')}
+                    </Text>
+                  </View>
+                  <View style={styles.dayHeaderRight}>
+                    <Text style={[styles.dayTotal, { color: colors.primary }]}>{formatJOD(group.total)}</Text>
+                    <Feather
+                      name={isExpanded ? 'chevron-up' : 'chevron-down'}
+                      size={18}
+                      color={colors.mutedForeground}
+                      style={{ marginTop: 4 }}
+                    />
+                  </View>
+                </Pressable>
+
+                {/* ── Expanded: workers list + edit button ── */}
+                {isExpanded && (
+                  <>
+                    {group.entries.map((entry, i) => {
+                      const entryTotal = entry.days * entry.dailyWage + entry.extraAmount;
+                      const isLast     = i === group.entries.length - 1;
+                      return (
+                        <View
+                          key={entry.id}
+                          style={[
+                            styles.workerRow,
+                            !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+                          ]}
+                        >
+                          <View style={[styles.workerAvatar, { backgroundColor: colors.secondary }]}>
+                            <Feather name="user" size={14} color={colors.mutedForeground} />
+                          </View>
+                          <View style={styles.workerInfo}>
+                            <Text style={[styles.workerName, { color: colors.foreground }]}>{entry.craftsmanName}</Text>
+                            <Text style={[styles.workerMeta, { color: colors.mutedForeground }]}>
+                              {formatJOD(entry.dailyWage)}
+                              {entry.extraAmount > 0 ? `  +  ${formatJOD(entry.extraAmount)}` : ''}
+                              {entry.notes ? `  •  ${entry.notes}` : ''}
+                            </Text>
+                          </View>
+                          <Text style={[styles.workerTotal, { color: colors.foreground }]}>
+                            {formatJOD(entryTotal)}
+                          </Text>
+                        </View>
+                      );
+                    })}
+
+                    {/* Edit button */}
+                    <View style={[styles.editBtnRow, { borderTopColor: colors.border }]}>
+                      <Pressable
+                        style={[styles.editDayBtn, { backgroundColor: colors.primary + '12', borderColor: colors.primary + '40' }]}
+                        onPress={() => router.push({
+                          pathname: '/(formwork_supervisor)/edit-day',
+                          params: { date: group.date },
+                        })}
+                      >
+                        <Feather name="edit-2" size={14} color={colors.primary} />
+                        <Text style={[styles.editDayBtnText, { color: colors.primary }]}>تعديل هذا اليوم</Text>
+                      </Pressable>
                     </View>
-                  );
-                })}
-                {group.entries.length > 3 && (
-                  <Text style={[styles.moreLabel, { color: colors.mutedForeground }]}>
-                    +{group.entries.length - 3} عمال آخرون — اضغط للتعديل
-                  </Text>
+                  </>
                 )}
               </View>
-            </Pressable>
-          ))
+            );
+          })
         )}
       </View>
     </ScrollView>
@@ -172,7 +205,7 @@ export default function FormworkHome() {
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  center:    { flex: 1, justifyContent: 'center', alignItems: 'center' },
   container: { flex: 1 },
 
   header:      { padding: 24, alignItems: 'center', borderBottomWidth: 1 },
@@ -195,7 +228,7 @@ const styles = StyleSheet.create({
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
   emptyState:    { alignItems: 'center', paddingVertical: 40 },
 
-  // Day group card (fully pressable)
+  // Day card
   dayCard:        { borderWidth: 1, borderRadius: 14, marginBottom: 12, overflow: 'hidden' },
   dayHeader:      { flexDirection: 'row', alignItems: 'center', padding: 14, gap: 10 },
   dayIconBox:     { width: 38, height: 38, borderRadius: 19, justifyContent: 'center', alignItems: 'center' },
@@ -205,11 +238,16 @@ const styles = StyleSheet.create({
   daySubtitle:    { fontFamily: 'Cairo_400Regular', fontSize: 12 },
   dayTotal:       { fontFamily: 'Cairo_700Bold', fontSize: 16 },
 
-  // Workers preview
-  previewSection: { borderTopWidth: 1 },
-  previewRow:     { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 9, gap: 10 },
-  workerAvatar:   { width: 26, height: 26, borderRadius: 13, justifyContent: 'center', alignItems: 'center' },
-  previewName:    { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
-  previewAmount:  { fontFamily: 'Cairo_700Bold', fontSize: 13 },
-  moreLabel:      { fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'center', paddingVertical: 8 },
+  // Workers rows (expanded)
+  workerRow:    { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 11, gap: 10 },
+  workerAvatar: { width: 30, height: 30, borderRadius: 15, justifyContent: 'center', alignItems: 'center' },
+  workerInfo:   { flex: 1 },
+  workerName:   { fontFamily: 'Cairo_600SemiBold', fontSize: 14, marginBottom: 1 },
+  workerMeta:   { fontFamily: 'Cairo_400Regular', fontSize: 12 },
+  workerTotal:  { fontFamily: 'Cairo_700Bold', fontSize: 13 },
+
+  // Edit day button
+  editBtnRow:     { borderTopWidth: 1, padding: 12 },
+  editDayBtn:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderRadius: 10, paddingVertical: 10 },
+  editDayBtnText: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
 });
