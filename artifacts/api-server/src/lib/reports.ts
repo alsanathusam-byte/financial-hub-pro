@@ -73,7 +73,7 @@ export async function buildSupervisorReport(
   const totalPours = pourRows
     .filter((e) => e.status === "submitted")
     .reduce((s, e) => s + Number(e.cost), 0);
-  const totalWork = totalFormwork + totalPours;
+  const totalEntries = totalFormwork + totalPours;
   const totalPaid = payRows.reduce((s, p) => s + Number(p.amount), 0);
 
   // Costs created by this supervisor (supervisor expenses)
@@ -89,6 +89,10 @@ export async function buildSupervisorReport(
         .where(costConds.length ? and(...costConds) : undefined)
         .orderBy(desc(costsTable.date))
     : [];
+
+  // Supervisor expenses are part of their total work
+  const totalCosts = costRows.reduce((s, c) => s + Number(c.amount), 0);
+  const totalWork = totalEntries + totalCosts;
 
   const workerMap = new Map<number, { totalDays: number; totalAmount: number }>();
   for (const e of fwRows) {
@@ -106,6 +110,8 @@ export async function buildSupervisorReport(
 
   return {
     totalWork,
+    totalEntries,
+    totalCosts,
     totalPaid,
     remaining: totalWork - totalPaid,
     payments: payRows.map((p) => toApiPayment(p, n)),

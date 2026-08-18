@@ -149,6 +149,7 @@ export default function FormworkReportsScreen() {
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Summary + Export */}
       <View style={[styles.summaryCard, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        {/* Main totals row */}
         <View style={styles.summaryRow}>
           <View style={styles.summaryCol}>
             <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>إجمالي المنجز</Text>
@@ -163,6 +164,19 @@ export default function FormworkReportsScreen() {
             <Text style={[styles.summaryValue, { color: report && report.remaining > 0 ? colors.accent : colors.mutedForeground }]}>
               {formatJOD(report?.remaining || 0)}
             </Text>
+          </View>
+        </View>
+
+        {/* Breakdown row: entries vs supervisor costs */}
+        <View style={[styles.breakdownRow, { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth }]}>
+          <View style={styles.breakdownCol}>
+            <Text style={[styles.breakdownLabel, { color: colors.mutedForeground }]}>اليوميات</Text>
+            <Text style={[styles.breakdownValue, { color: colors.foreground }]}>{formatJOD((report as any)?.totalEntries || 0)}</Text>
+          </View>
+          <View style={[styles.breakdownDivider, { backgroundColor: colors.border }]} />
+          <View style={styles.breakdownCol}>
+            <Text style={[styles.breakdownLabel, { color: colors.mutedForeground }]}>مصاريف المشرف</Text>
+            <Text style={[styles.breakdownValue, { color: colors.accent }]}>{formatJOD((report as any)?.totalCosts || 0)}</Text>
           </View>
         </View>
 
@@ -444,10 +458,15 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   container: { flex: 1 },
   summaryCard: { padding: 20, borderBottomWidth: 1 },
-  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 },
+  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 },
   summaryCol: { alignItems: 'center' },
   summaryLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 13, marginBottom: 4 },
   summaryValue: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
+  breakdownRow: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', paddingTop: 12, marginBottom: 16 },
+  breakdownCol: { alignItems: 'center' },
+  breakdownLabel: { fontFamily: 'Cairo_400Regular', fontSize: 12, marginBottom: 2 },
+  breakdownValue: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
+  breakdownDivider: { width: 1, height: 32 },
   exportRow: { flexDirection: 'row', gap: 12 },
   exportBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10, borderWidth: 1, borderRadius: 8 },
   exportText: { fontFamily: 'Cairo_700Bold', fontSize: 14 },

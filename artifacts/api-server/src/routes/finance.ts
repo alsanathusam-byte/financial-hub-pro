@@ -78,14 +78,9 @@ function rangeFilters(
   return conditions;
 }
 
-// GET + POST open to formwork_supervisor; PATCH/DELETE restricted to manager/accountant
-router.use("/costs", requireAuth, (req, res, next) => {
-  if (req.method === "GET" || req.method === "POST") {
-    requireRole("manager", "accountant", "formwork_supervisor")(req as AuthedRequest, res, next);
-  } else {
-    requireRole("manager", "accountant")(req as AuthedRequest, res, next);
-  }
-});
+// All methods open to manager, accountant, formwork_supervisor.
+// For PATCH/DELETE, formwork_supervisor may only modify their own records (checked per-handler).
+router.use("/costs", requireAuth, requireRole("manager", "accountant", "formwork_supervisor"));
 router.use("/budgets", requireAuth, requireRole("manager", "accountant"));
 router.use("/payments", requireAuth, requireRole("manager", "accountant"));
 
@@ -144,6 +139,16 @@ router.patch("/costs/:id", async (req: AuthedRequest, res: Response): Promise<vo
     res.status(400).json({ message: "بيانات غير صالحة" });
     return;
   }
+  // Fetch the record first to verify ownership for formwork_supervisor
+  const [existing] = await db.select().from(costsTable).where(eq(costsTable.id, id));
+  if (!existing) {
+    res.status(404).json({ message: "غير موجود" });
+    return;
+  }
+  if (req.user!.role === "formwork_supervisor" && existing.createdBy !== req.user!.id) {
+    res.status(403).json({ message: "غير مصرح — يمكنك فقط تعديل مدخلاتك" });
+    return;
+  }
   const d = parsed.data;
   const update: Record<string, unknown> = {};
   if (d.date !== undefined) update["date"] = d.date;
@@ -169,12 +174,18 @@ router.delete("/costs/:id", async (req: AuthedRequest, res: Response): Promise<v
     res.status(400).json({ message: "معرف غير صالح" });
     return;
   }
-  const [row] = await db.delete(costsTable).where(eq(costsTable.id, id)).returning();
-  if (!row) {
+  // Fetch first to verify ownership for formwork_supervisor
+  const [existing] = await db.select().from(costsTable).where(eq(costsTable.id, id));
+  if (!existing) {
     res.status(404).json({ message: "غير موجود" });
     return;
   }
-  await addLog(req.user!.id, "delete", "cost", id, `حذف تكلفة: ${row.description}`);
+  if (req.user!.role === "formwork_supervisor" && existing.createdBy !== req.user!.id) {
+    res.status(403).json({ message: "غير مصرح — يمكنك فقط حذف مدخلاتك" });
+    return;
+  }
+  await db.delete(costsTable).where(eq(costsTable.id, id));
+  await addLog(req.user!.id, "delete", "cost", id, `حذف تكلفة: ${existing.description}`);
   res.json({ ok: true });
 });
 

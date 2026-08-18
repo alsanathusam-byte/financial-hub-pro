@@ -9,6 +9,7 @@ import {
   customFetch,
   getGetSupervisorReportQueryKey,
 } from '@workspace/api-client-react';
+import { DayPickerDropdown } from '@/components/DayPickerDropdown';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
@@ -22,10 +23,24 @@ export default function FormworkHome() {
   const colors = useColors();
   const router  = useRouter();
   const queryClient = useQueryClient();
-  const { data: report, isLoading } = useGetSupervisorReport();
+
+  // Date-range filter for home summary
+  const [filterFrom, setFilterFrom] = useState('');
+  const [filterTo,   setFilterTo]   = useState('');
+  const [showFilter, setShowFilter] = useState(false);
+
+  const reportParams = useMemo(() => {
+    const p: Record<string, string> = {};
+    if (filterFrom) p.from = filterFrom;
+    if (filterTo)   p.to   = filterTo;
+    return Object.keys(p).length ? p : undefined;
+  }, [filterFrom, filterTo]);
+
+  const { data: report, isLoading } = useGetSupervisorReport(reportParams);
 
   const [expandedDays, setExpandedDays] = useState<Set<string>>(new Set());
   const [deletingDay, setDeletingDay]   = useState<string | null>(null);
+  const isFiltered = !!(filterFrom || filterTo);
 
   const handleDeleteDay = (group: { date: string; entries: { id: number }[]; costs: { id: number }[] }) => {
     const label = format(new Date(group.date), 'EEEE dd MMM', { locale: ar });
@@ -79,10 +94,10 @@ export default function FormworkHome() {
     // Union of all dates
     const allDates = new Set([...fwMap.keys(), ...costMap.keys()]);
 
-    return Array.from(allDates)
-      .sort((a, b) => b.localeCompare(a))
-      .slice(0, 30)
-      .map(date => {
+    const sorted = Array.from(allDates).sort((a, b) => b.localeCompare(a));
+    // Limit to 30 days only when no date filter is active
+    const dates = isFiltered ? sorted : sorted.slice(0, 30);
+    return dates.map(date => {
         const entries = (fwMap.get(date) ?? []).sort((a, b) =>
           a.craftsmanName.localeCompare(b.craftsmanName, 'ar')
         );
@@ -114,8 +129,63 @@ export default function FormworkHome() {
     >
       {/* ── Summary header ── */}
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
-        <Text style={[styles.headerLabel, { color: colors.mutedForeground }]}>إجمالي المنجز</Text>
+        {/* Label row + filter toggle */}
+        <View style={styles.headerTop}>
+          <Text style={[styles.headerLabel, { color: colors.mutedForeground }]}>إجمالي المنجز</Text>
+          <Pressable
+            style={[styles.filterToggleBtn, {
+              backgroundColor: isFiltered ? colors.primary + '18' : colors.secondary,
+              borderColor: isFiltered ? colors.primary : colors.border,
+            }]}
+            onPress={() => setShowFilter(v => !v)}
+          >
+            <Feather name="calendar" size={13} color={isFiltered ? colors.primary : colors.mutedForeground} />
+            <Text style={[styles.filterToggleText, { color: isFiltered ? colors.primary : colors.mutedForeground }]}>
+              {isFiltered ? 'فلتر مفعّل' : 'فلتر التاريخ'}
+            </Text>
+            {isFiltered && (
+              <Pressable onPress={() => { setFilterFrom(''); setFilterTo(''); }}>
+                <Feather name="x" size={12} color={colors.destructive} />
+              </Pressable>
+            )}
+          </Pressable>
+        </View>
+
+        {/* Date filter panel */}
+        {showFilter && (
+          <View style={[styles.filterPanel, { borderColor: colors.border }]}>
+            <View style={styles.filterRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.filterLabel, { color: colors.mutedForeground }]}>من تاريخ</Text>
+                <DayPickerDropdown value={filterFrom} onSelect={setFilterFrom} placeholder="البداية" onClear={() => setFilterFrom('')} daysBack={365} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.filterLabel, { color: colors.mutedForeground }]}>إلى تاريخ</Text>
+                <DayPickerDropdown value={filterTo} onSelect={setFilterTo} placeholder="النهاية" onClear={() => setFilterTo('')} daysBack={365} />
+              </View>
+            </View>
+          </View>
+        )}
+
         <Text style={[styles.balance, { color: colors.primary }]}>{formatJOD(report?.totalWork ?? 0)}</Text>
+
+        {/* Breakdown: entries vs costs */}
+        {(report?.totalEntries != null || report?.totalCosts != null) && (
+          <View style={styles.breakdownRow}>
+            <View style={styles.breakdownItem}>
+              <Feather name="users" size={12} color={colors.mutedForeground} />
+              <Text style={[styles.breakdownLabel, { color: colors.mutedForeground }]}>يوميات الصنايعية</Text>
+              <Text style={[styles.breakdownValue, { color: colors.foreground }]}>{formatJOD((report?.totalEntries as number) ?? 0)}</Text>
+            </View>
+            <View style={[styles.vDivider, { backgroundColor: colors.border }]} />
+            <View style={styles.breakdownItem}>
+              <Feather name="dollar-sign" size={12} color={colors.accent} />
+              <Text style={[styles.breakdownLabel, { color: colors.mutedForeground }]}>مصاريف المشرف</Text>
+              <Text style={[styles.breakdownValue, { color: colors.accent }]}>{formatJOD((report?.totalCosts as number) ?? 0)}</Text>
+            </View>
+          </View>
+        )}
+
         <View style={styles.statsRow}>
           <View style={styles.statCol}>
             <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>المقبوضات</Text>
@@ -291,9 +361,20 @@ const styles = StyleSheet.create({
   center:    { flex: 1, justifyContent: 'center', alignItems: 'center' },
   container: { flex: 1 },
 
-  header:      { padding: 24, alignItems: 'center', borderBottomWidth: 1 },
-  headerLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 15, marginBottom: 6 },
-  balance:     { fontFamily: 'Cairo_700Bold', fontSize: 36, marginBottom: 24 },
+  header:      { padding: 20, alignItems: 'center', borderBottomWidth: 1 },
+  headerTop:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', marginBottom: 6 },
+  headerLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 15 },
+  filterToggleBtn:  { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, borderWidth: 1 },
+  filterToggleText: { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
+  filterPanel: { width: '100%', borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 12 },
+  filterRow:   { flexDirection: 'row', gap: 8 },
+  filterLabel: { fontFamily: 'Cairo_400Regular', fontSize: 12, marginBottom: 4, color: '#888' },
+  balance:     { fontFamily: 'Cairo_700Bold', fontSize: 36, marginTop: 4, marginBottom: 8 },
+  breakdownRow: { flexDirection: 'row', width: '100%', justifyContent: 'space-around', alignItems: 'center', marginBottom: 16, paddingVertical: 8 },
+  breakdownItem: { alignItems: 'center', gap: 3 },
+  breakdownLabel: { fontFamily: 'Cairo_400Regular', fontSize: 11 },
+  breakdownValue: { fontFamily: 'Cairo_700Bold', fontSize: 13 },
+  vDivider:    { width: 1, height: 36 },
   statsRow:    { flexDirection: 'row', width: '100%', justifyContent: 'space-around', alignItems: 'center' },
   statCol:     { alignItems: 'center' },
   statLabel:   { fontFamily: 'Cairo_400Regular', fontSize: 13, marginBottom: 4 },
