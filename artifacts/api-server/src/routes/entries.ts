@@ -7,6 +7,7 @@ import {
   craftsmenTable,
   projectsTable,
   usersTable,
+  costsTable,
 } from "@workspace/db";
 import {
   CreateFormworkEntryBody,
@@ -161,6 +162,29 @@ router.patch("/formwork-entries/:id", async (req: AuthedRequest, res: Response):
   await addLog(req.user!.id, "update", "formwork_entry", id, `تعديل يوميات طوبار بتاريخ ${row.date}`);
   const names = await lookupNames();
   res.json(toApiFormwork(row, names));
+});
+
+/** حذف جميع إدخالات يوم كامل (عمال + مبالغ مشرف) في معاملة واحدة */
+router.delete("/formwork-entries/by-date/:date", async (req: AuthedRequest, res: Response): Promise<void> => {
+  const date = String(req.params["date"]);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    res.status(400).json({ message: "تاريخ غير صالح" });
+    return;
+  }
+  const userId = req.user!.id;
+  const result = await db.transaction(async (tx) => {
+    const deletedEntries = await tx
+      .delete(formworkEntriesTable)
+      .where(and(eq(formworkEntriesTable.date, date), eq(formworkEntriesTable.createdBy, userId)))
+      .returning({ id: formworkEntriesTable.id });
+    const deletedCosts = await tx
+      .delete(costsTable)
+      .where(and(eq(costsTable.date, date), eq(costsTable.createdBy, userId)))
+      .returning({ id: costsTable.id });
+    return { deletedEntries: deletedEntries.length, deletedCosts: deletedCosts.length };
+  });
+  await addLog(userId, "delete", "formwork_entry", 0, `حذف يومية طوبار كاملة بتاريخ ${date} (${result.deletedEntries} إدخال، ${result.deletedCosts} مبلغ)`);
+  res.json({ ok: true, ...result });
 });
 
 router.delete("/formwork-entries/:id", async (req: AuthedRequest, res: Response): Promise<void> => {

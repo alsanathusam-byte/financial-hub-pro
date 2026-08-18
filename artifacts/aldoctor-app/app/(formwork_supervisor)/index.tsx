@@ -1,10 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, Pressable, ScrollView,
-  ActivityIndicator,
+  ActivityIndicator, Alert,
 } from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import { useGetSupervisorReport } from '@workspace/api-client-react';
+import {
+  useGetSupervisorReport,
+  customFetch,
+  getGetSupervisorReportQueryKey,
+} from '@workspace/api-client-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
@@ -16,9 +21,37 @@ const formatJOD = (n: number) =>
 export default function FormworkHome() {
   const colors = useColors();
   const router  = useRouter();
+  const queryClient = useQueryClient();
   const { data: report, isLoading } = useGetSupervisorReport();
 
   const [expandedDays, setExpandedDays] = useState<Set<string>>(new Set());
+  const [deletingDay, setDeletingDay]   = useState<string | null>(null);
+
+  const handleDeleteDay = (group: { date: string; entries: { id: number }[]; costs: { id: number }[] }) => {
+    const label = format(new Date(group.date), 'EEEE dd MMM', { locale: ar });
+    Alert.alert(
+      'حذف اليومية كاملة',
+      `هل تريد حذف جميع إدخالات يوم "${label}"؟\nلا يمكن التراجع عن هذا الإجراء.`,
+      [
+        { text: 'إلغاء', style: 'cancel' },
+        {
+          text: 'حذف',
+          style: 'destructive',
+          onPress: async () => {
+            setDeletingDay(group.date);
+            try {
+              await customFetch(`/api/formwork-entries/by-date/${group.date}`, { method: 'DELETE' });
+              queryClient.invalidateQueries({ queryKey: getGetSupervisorReportQueryKey() });
+            } catch (e: any) {
+              Alert.alert('خطأ', e?.message ?? 'فشل حذف اليومية، حاول مجدداً');
+            } finally {
+              setDeletingDay(null);
+            }
+          },
+        },
+      ],
+    );
+  };
 
   const toggleDay = (date: string) =>
     setExpandedDays(prev => {
@@ -140,34 +173,44 @@ export default function FormworkHome() {
               <View key={group.date} style={[styles.dayCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
 
                 {/* ── Day header ── */}
-                <Pressable
-                  style={[styles.dayHeader, isExpanded && { borderBottomWidth: 1, borderBottomColor: colors.border }]}
-                  onPress={() => toggleDay(group.date)}
-                >
-                  <View style={[styles.dayIconBox, { backgroundColor: colors.primary + '18' }]}>
-                    <Feather name="calendar" size={18} color={colors.primary} />
-                  </View>
-                  <View style={styles.dayHeaderInfo}>
-                    <Text style={[styles.dayTitle, { color: colors.foreground }]}>
-                      {format(new Date(group.date), 'EEEE  dd MMM yyyy', { locale: ar })}
-                    </Text>
-                    <Text style={[styles.daySubtitle, { color: colors.mutedForeground }]}>
-                      {group.entries.length > 0
-                        ? `${group.entries.length} ${group.entries.length === 1 ? 'عامل' : 'عمال'}  •  ${group.projects.join('، ')}`
-                        : 'مبالغ مشرف فقط'
-                      }
-                    </Text>
-                  </View>
-                  <View style={styles.dayHeaderRight}>
-                    <Text style={[styles.dayTotal, { color: colors.primary }]}>{formatJOD(group.total)}</Text>
-                    <Feather
-                      name={isExpanded ? 'chevron-up' : 'chevron-down'}
-                      size={18}
-                      color={colors.mutedForeground}
-                      style={{ marginTop: 4 }}
-                    />
-                  </View>
-                </Pressable>
+                <View style={[styles.dayHeader, isExpanded && { borderBottomWidth: 1, borderBottomColor: colors.border }]}>
+                  <Pressable style={styles.dayHeaderMain} onPress={() => toggleDay(group.date)}>
+                    <View style={[styles.dayIconBox, { backgroundColor: colors.primary + '18' }]}>
+                      <Feather name="calendar" size={18} color={colors.primary} />
+                    </View>
+                    <View style={styles.dayHeaderInfo}>
+                      <Text style={[styles.dayTitle, { color: colors.foreground }]}>
+                        {format(new Date(group.date), 'EEEE  dd MMM yyyy', { locale: ar })}
+                      </Text>
+                      <Text style={[styles.daySubtitle, { color: colors.mutedForeground }]}>
+                        {group.entries.length > 0
+                          ? `${group.entries.length} ${group.entries.length === 1 ? 'عامل' : 'عمال'}  •  ${group.projects.join('، ')}`
+                          : 'مبالغ مشرف فقط'
+                        }
+                      </Text>
+                    </View>
+                    <View style={styles.dayHeaderRight}>
+                      <Text style={[styles.dayTotal, { color: colors.primary }]}>{formatJOD(group.total)}</Text>
+                      <Feather
+                        name={isExpanded ? 'chevron-up' : 'chevron-down'}
+                        size={18}
+                        color={colors.mutedForeground}
+                        style={{ marginTop: 4 }}
+                      />
+                    </View>
+                  </Pressable>
+                  {/* Delete entire day */}
+                  <Pressable
+                    style={[styles.deleteDayBtn, { backgroundColor: colors.destructive + '12' }]}
+                    onPress={() => handleDeleteDay(group)}
+                    disabled={deletingDay === group.date}
+                  >
+                    {deletingDay === group.date
+                      ? <ActivityIndicator size={14} color={colors.destructive} />
+                      : <Feather name="trash-2" size={16} color={colors.destructive} />
+                    }
+                  </Pressable>
+                </View>
 
                 {/* ── Expanded content ── */}
                 {isExpanded && (
@@ -269,10 +312,12 @@ const styles = StyleSheet.create({
   emptyState:    { alignItems: 'center', paddingVertical: 40 },
 
   dayCard:        { borderWidth: 1, borderRadius: 14, marginBottom: 12, overflow: 'hidden' },
-  dayHeader:      { flexDirection: 'row', alignItems: 'center', padding: 14, gap: 10 },
+  dayHeader:      { flexDirection: 'row', alignItems: 'center', paddingRight: 10 },
+  dayHeaderMain:  { flex: 1, flexDirection: 'row', alignItems: 'center', padding: 14, gap: 10 },
   dayIconBox:     { width: 38, height: 38, borderRadius: 19, justifyContent: 'center', alignItems: 'center' },
   dayHeaderInfo:  { flex: 1 },
   dayHeaderRight: { alignItems: 'flex-end', gap: 2 },
+  deleteDayBtn:   { width: 34, height: 34, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
   dayTitle:       { fontFamily: 'Cairo_700Bold', fontSize: 14, marginBottom: 2 },
   daySubtitle:    { fontFamily: 'Cairo_400Regular', fontSize: 12 },
   dayTotal:       { fontFamily: 'Cairo_700Bold', fontSize: 16 },
