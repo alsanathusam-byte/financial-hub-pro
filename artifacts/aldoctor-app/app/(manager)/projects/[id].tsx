@@ -58,6 +58,10 @@ export default function ManagerProjectDetails() {
   const [costCategory, setCostCategory] = useState<'materials' | 'craftsman'>('materials');
   const [selectedCraftsmanId, setSelectedCraftsmanId] = useState<number | null>(null);
   const [invoiceImage, setInvoiceImage] = useState<{ uri: string; base64: string; type: string } | null>(null);
+  // qty × unit price for cost form
+  const [costHasQty, setCostHasQty]       = useState(false);
+  const [costQty, setCostQty]             = useState('');
+  const [costUnitPrice, setCostUnitPrice] = useState('');
 
   // ── Add labor form ──────────────────────────────────────────
   const [laborDesc, setLaborDesc]         = useState('');
@@ -114,6 +118,14 @@ export default function ManagerProjectDetails() {
     if (!isNaN(q) && !isNaN(u)) return q * u;
     return null;
   }, [laborQty, laborUnitPrice]);
+
+  // Computed cost total when quantity mode is on
+  const computedCostTotal = useMemo(() => {
+    const q = parseFloat(costQty);
+    const u = parseFloat(costUnitPrice);
+    if (!isNaN(q) && q > 0 && !isNaN(u) && u > 0) return q * u;
+    return null;
+  }, [costQty, costUnitPrice]);
 
   // ── Open visibility modal ───────────────────────────────────
   const openVisModal = () => {
@@ -172,7 +184,18 @@ export default function ManagerProjectDetails() {
 
   // ── Add cost (materials / craftsman) ───────────────────────
   const handleAddCost = async () => {
-    if (!costAmount || !costDesc.trim()) return;
+    if (!costDesc.trim()) return;
+    // Determine final amount
+    let finalCostAmount: number;
+    if (costHasQty) {
+      if (computedCostTotal === null) return; // qty/price not filled
+      finalCostAmount = computedCostTotal;
+    } else {
+      if (!costAmount) return;
+      finalCostAmount = parseFloat(costAmount);
+      if (isNaN(finalCostAmount) || finalCostAmount <= 0) return;
+    }
+
     let photoUrl: string | undefined;
     if (invoiceImage) {
       try {
@@ -180,13 +203,25 @@ export default function ManagerProjectDetails() {
         photoUrl = res.url;
       } catch { return; }
     }
-    const desc = costCategory === 'craftsman' && selectedCraftsmanId
-      ? `${otherCraftsmen.find(c => c.id === selectedCraftsmanId)?.name ?? ''} — ${costDesc.trim()}`
+    // Build description — embed qty info when applicable
+    let baseDesc = costHasQty && computedCostTotal !== null
+      ? `${costDesc.trim()} (${costQty} × ${costUnitPrice} د.أ)`
       : costDesc.trim();
+    const desc = costCategory === 'craftsman' && selectedCraftsmanId
+      ? `${otherCraftsmen.find(c => c.id === selectedCraftsmanId)?.name ?? ''} — ${baseDesc}`
+      : baseDesc;
 
     createCostMutation.mutate(
-      { data: { projectId, amount: parseFloat(costAmount), description: desc, category: costCategory === 'craftsman' ? 'other_craftsman' : 'materials', date: todayDateOnly(), invoicePhotoUrl: photoUrl } },
-      { onSuccess: () => { setIsAddCostMode(false); setCostAmount(''); setCostDesc(''); setInvoiceImage(null); setSelectedCraftsmanId(null); invalidate(); } }
+      { data: { projectId, amount: finalCostAmount, description: desc, category: costCategory === 'craftsman' ? 'other_craftsman' : 'materials', date: todayDateOnly(), invoicePhotoUrl: photoUrl } },
+      {
+        onSuccess: () => {
+          setIsAddCostMode(false);
+          setCostAmount(''); setCostDesc(''); setCostHasQty(false);
+          setCostQty(''); setCostUnitPrice('');
+          setInvoiceImage(null); setSelectedCraftsmanId(null);
+          invalidate();
+        }
+      }
     );
   };
 
@@ -387,11 +422,48 @@ export default function ManagerProjectDetails() {
             </View>
           )}
 
-          <View style={s.inputGroup}>
-            <Text style={[s.label, { color: colors.foreground }]}>المبلغ (د.أ)</Text>
-            <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
-              value={costAmount} onChangeText={setCostAmount} keyboardType="decimal-pad" textAlign="right" />
+          {/* Quantity toggle */}
+          <View style={[s.inputGroup, s.row]}>
+            <Text style={[s.label, { color: colors.foreground, marginBottom: 0, flex: 1 }]}>يتضمن كمية وسعر إفرادي؟</Text>
+            <Switch
+              value={costHasQty}
+              onValueChange={v => { setCostHasQty(v); setCostQty(''); setCostUnitPrice(''); setCostAmount(''); }}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor={colors.primaryForeground}
+            />
           </View>
+
+          {costHasQty ? (
+            <>
+              <View style={s.inputGroup}>
+                <Text style={[s.label, { color: colors.foreground }]}>الكمية</Text>
+                <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                  value={costQty} onChangeText={setCostQty}
+                  placeholder="مثال: 50" placeholderTextColor={colors.mutedForeground}
+                  keyboardType="decimal-pad" textAlign="right" />
+              </View>
+              <View style={s.inputGroup}>
+                <Text style={[s.label, { color: colors.foreground }]}>السعر الإفرادي (د.أ)</Text>
+                <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                  value={costUnitPrice} onChangeText={setCostUnitPrice}
+                  placeholder="مثال: 12.5" placeholderTextColor={colors.mutedForeground}
+                  keyboardType="decimal-pad" textAlign="right" />
+              </View>
+              <View style={[s.totalBox, { backgroundColor: colors.primary + '15', borderColor: colors.primary + '40' }]}>
+                <Text style={[s.totalLabel, { color: colors.mutedForeground }]}>السعر الإجمالي</Text>
+                <Text style={[s.totalValue, { color: colors.primary }]}>
+                  {computedCostTotal !== null ? formatJOD(computedCostTotal) : '—'}
+                </Text>
+              </View>
+            </>
+          ) : (
+            <View style={s.inputGroup}>
+              <Text style={[s.label, { color: colors.foreground }]}>المبلغ (د.أ)</Text>
+              <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                value={costAmount} onChangeText={setCostAmount} keyboardType="decimal-pad" textAlign="right" />
+            </View>
+          )}
+
           <View style={s.inputGroup}>
             <Text style={[s.label, { color: colors.foreground }]}>الوصف / الملاحظة</Text>
             <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}

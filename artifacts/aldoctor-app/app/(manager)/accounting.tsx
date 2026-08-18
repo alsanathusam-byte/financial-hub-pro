@@ -139,7 +139,8 @@ export default function AccountingScreen() {
     );
   }
 
-  // Build transaction list
+  // Build transaction list — payments (manager's) are intentionally excluded;
+  // this portal shows only budgets received and costs entered by the accountant.
   const allTransactions = [
     ...(report?.budgets.map(b => ({
       ...b,
@@ -148,14 +149,6 @@ export default function AccountingScreen() {
       amountStr: `+${formatJOD(b.amount)}`,
       icon: 'arrow-down-left',
       sortDate: new Date(b.date).getTime(),
-    })) || []),
-    ...(report?.payments.map(p => ({
-      ...p,
-      type: 'out' as const,
-      title: `دفعة لـ ${p.craftsmanName || p.payeeUserName || 'مجهول'}`,
-      amountStr: `-${formatJOD(p.amount)}`,
-      icon: 'user-check',
-      sortDate: new Date(p.date).getTime(),
     })) || []),
     ...(report?.costs.map(c => ({
       ...c,

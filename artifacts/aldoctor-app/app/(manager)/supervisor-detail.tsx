@@ -239,25 +239,54 @@ export default function SupervisorDetailScreen() {
       )}
 
       {/* List */}
-      {isFormwork && activeTab === 'workers' ? (
-        <FlatList
-          data={report?.workerTotals ?? []}
-          keyExtractor={w => `w_${w.craftsmanId}`}
-          contentContainerStyle={s.listContent}
-          onRefresh={refetch} refreshing={isRefetching}
-          renderItem={({ item }) => (
-            <View style={[s.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
-                <Text style={[s.cardTitle, { color: colors.foreground }]}>{item.craftsmanName}</Text>
-                <Text style={[s.cardAmount, { color: colors.foreground }]}>{formatJOD(item.totalAmount)}</Text>
+      {isFormwork && activeTab === 'workers' ? (() => {
+        const workerTotals = report?.workerTotals ?? [];
+        const grandTotalDays   = workerTotals.reduce((s, w) => s + w.totalDays,   0);
+        const grandTotalAmount = workerTotals.reduce((s, w) => s + w.totalAmount, 0);
+        return (
+          <FlatList
+            data={workerTotals}
+            keyExtractor={w => `w_${w.craftsmanId}`}
+            contentContainerStyle={s.listContent}
+            onRefresh={refetch} refreshing={isRefetching}
+            ListHeaderComponent={workerTotals.length > 0 ? (
+              <View style={[s.wagesSummary, { backgroundColor: colors.primary + '12', borderColor: colors.primary + '40' }]}>
+                <View style={s.wagesStat}>
+                  <Text style={[s.wagesStatLabel, { color: colors.mutedForeground }]}>إجمالي الأيام</Text>
+                  <Text style={[s.wagesStatValue, { color: colors.foreground }]}>{grandTotalDays} يوم</Text>
+                </View>
+                <View style={[s.wagesDivider, { backgroundColor: colors.border }]} />
+                <View style={s.wagesStat}>
+                  <Text style={[s.wagesStatLabel, { color: colors.mutedForeground }]}>مجموع الأجور</Text>
+                  <Text style={[s.wagesStatValue, { color: colors.primary }]}>{formatJOD(grandTotalAmount)}</Text>
+                </View>
               </View>
-              <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground }}>
-                إجمالي الأيام: {item.totalDays}
-              </Text>
-            </View>
-          )}
-          ListEmptyComponent={<Text style={[s.empty, { color: colors.mutedForeground }]}>لا يوجد بيانات</Text>}
-        />
+            ) : null}
+            renderItem={({ item }) => {
+              const avgWage = item.totalDays > 0 ? item.totalAmount / item.totalDays : 0;
+              return (
+                <View style={[s.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
+                    <Text style={[s.cardTitle, { color: colors.foreground }]}>{item.craftsmanName}</Text>
+                    <Text style={[s.cardAmount, { color: colors.primary }]}>{formatJOD(item.totalAmount)}</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 16 }}>
+                    <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground }}>
+                      {item.totalDays} {item.totalDays === 1 ? 'يوم' : 'أيام'}
+                    </Text>
+                    {item.totalDays > 0 && (
+                      <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground }}>
+                        متوسط اليومية: {formatJOD(avgWage)}
+                      </Text>
+                    )}
+                  </View>
+                </View>
+              );
+            }}
+            ListEmptyComponent={<Text style={[s.empty, { color: colors.mutedForeground }]}>لا يوجد بيانات</Text>}
+          />
+        );
+      })()
       ) : (
         <FlatList
           data={entries}
@@ -405,4 +434,10 @@ const s = StyleSheet.create({
   saveBtn: { height: 46, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
   payBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10, borderRadius: 10 },
   payBtnText: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
+  // Workers tab wages summary
+  wagesSummary:    { flexDirection: 'row', borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 12, alignItems: 'center' },
+  wagesStat:       { flex: 1, alignItems: 'center' },
+  wagesStatLabel:  { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginBottom: 4 },
+  wagesStatValue:  { fontFamily: 'Cairo_700Bold', fontSize: 17 },
+  wagesDivider:    { width: 1, height: 36 },
 });

@@ -10,6 +10,8 @@ import {
   useUpdateCraftsman,
   useDeleteCraftsman,
   useCreatePayment,
+  useUpdatePayment,
+  useDeletePayment,
   getGetCraftsmanReportQueryKey,
   Craftsman,
   User,
@@ -90,40 +92,67 @@ function OtherCraftsmanCard({ craftsman, colors, onEdit, onDelete }: { craftsman
   const [payAmount, setPayAmount] = useState('');
   const [payNotes, setPayNotes] = useState('');
   const [payError, setPayError] = useState<string | null>(null);
+
+  // Edit payment state
+  const [editPayId, setEditPayId]           = useState<number | null>(null);
+  const [editPayAmount, setEditPayAmount]   = useState('');
+  const [editPayNotes, setEditPayNotes]     = useState('');
+  const [editPayError, setEditPayError]     = useState<string | null>(null);
+
   const queryClient = useQueryClient();
   const createPaymentMutation = useCreatePayment();
+  const updatePaymentMutation = useUpdatePayment();
+  const deletePaymentMutation = useDeletePayment();
 
   const queryKey = getGetCraftsmanReportQueryKey(craftsman.id);
   const { data: report, isLoading } = useGetCraftsmanReport(craftsman.id, undefined, {
     query: { enabled: open, queryKey },
   });
 
+  const refresh = () => queryClient.invalidateQueries({ queryKey });
+
   const handlePay = () => {
     setPayError(null);
     const amt = parseFloat(payAmount);
-    if (!payAmount || isNaN(amt) || amt <= 0) {
-      setPayError('الرجاء إدخال مبلغ صحيح');
-      return;
-    }
+    if (!payAmount || isNaN(amt) || amt <= 0) { setPayError('الرجاء إدخال مبلغ صحيح'); return; }
     createPaymentMutation.mutate(
+      { data: { amount: amt, date: format(new Date(), 'yyyy-MM-dd'), craftsmanId: craftsman.id, notes: payNotes.trim() || undefined } },
       {
-        data: {
-          amount: amt,
-          date: format(new Date(), 'yyyy-MM-dd'),
-          craftsmanId: craftsman.id,
-          notes: payNotes.trim() || undefined,
-        },
-      },
-      {
-        onSuccess: () => {
-          setPayModalVisible(false);
-          setPayAmount('');
-          setPayNotes('');
-          queryClient.invalidateQueries({ queryKey });
-        },
+        onSuccess: () => { setPayModalVisible(false); setPayAmount(''); setPayNotes(''); refresh(); },
         onError: (e: any) => setPayError(e?.message || 'فشل تسجيل الدفعة'),
       }
     );
+  };
+
+  const openEditPay = (p: { id: number; amount: number; notes?: string | null }) => {
+    setEditPayId(p.id);
+    setEditPayAmount(p.amount.toString());
+    setEditPayNotes(p.notes ?? '');
+    setEditPayError(null);
+  };
+
+  const handleSaveEditPay = () => {
+    if (editPayId === null) return;
+    setEditPayError(null);
+    const amt = parseFloat(editPayAmount);
+    if (isNaN(amt) || amt <= 0) { setEditPayError('الرجاء إدخال مبلغ صحيح'); return; }
+    updatePaymentMutation.mutate(
+      { id: editPayId, data: { amount: amt, notes: editPayNotes.trim() || undefined } },
+      {
+        onSuccess: () => { setEditPayId(null); refresh(); },
+        onError: (e: any) => setEditPayError(e?.message || 'فشل التعديل'),
+      }
+    );
+  };
+
+  const handleDeletePay = (p: { id: number; amount: number }) => {
+    Alert.alert('حذف الدفعة', `هل تريد حذف دفعة بقيمة ${formatJOD(p.amount)}؟`, [
+      { text: 'إلغاء', style: 'cancel' },
+      {
+        text: 'حذف', style: 'destructive',
+        onPress: () => deletePaymentMutation.mutate({ id: p.id }, { onSuccess: refresh }),
+      },
+    ]);
   };
 
   return (
@@ -139,10 +168,8 @@ function OtherCraftsmanCard({ craftsman, colors, onEdit, onDelete }: { craftsman
           </View>
         </View>
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-          <Pressable
-            style={[oc.iconBtn, { backgroundColor: '#10B981' + '1A' }]}
-            onPress={e => { e.stopPropagation?.(); setPayModalVisible(true); }}
-          >
+          <Pressable style={[oc.iconBtn, { backgroundColor: '#10B981' + '1A' }]}
+            onPress={e => { e.stopPropagation?.(); setPayModalVisible(true); }}>
             <Feather name="dollar-sign" size={14} color="#10B981" />
           </Pressable>
           <Pressable style={[oc.iconBtn, { backgroundColor: colors.accent + '1A' }]} onPress={onEdit}>
@@ -179,6 +206,7 @@ function OtherCraftsmanCard({ craftsman, colors, onEdit, onDelete }: { craftsman
                   </Text>
                 </View>
               </View>
+
               {/* Project costs linked to this craftsman */}
               {(report?.costs?.length ?? 0) > 0 && (
                 <View style={{ marginTop: 12 }}>
@@ -196,16 +224,28 @@ function OtherCraftsmanCard({ craftsman, colors, onEdit, onDelete }: { craftsman
                   ))}
                 </View>
               )}
-              {/* Direct payments */}
+
+              {/* Direct payments — with edit & delete */}
               {(report?.payments?.length ?? 0) > 0 && (
                 <View style={{ marginTop: 12 }}>
                   <Text style={{ fontFamily: 'Cairo_700Bold', fontSize: 13, color: colors.foreground, marginBottom: 8 }}>الدفعات</Text>
                   {report!.payments.map(p => (
                     <View key={p.id} style={[oc.payRow, { borderColor: colors.border, backgroundColor: colors.background }]}>
-                      <Text style={{ fontFamily: 'Cairo_700Bold', fontSize: 13, color: '#10B981' }}>{formatJOD(p.amount)}</Text>
-                      <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontFamily: 'Cairo_700Bold', fontSize: 13, color: '#10B981' }}>{formatJOD(p.amount)}</Text>
+                        {p.notes && <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 11, color: colors.mutedForeground }}>{p.notes}</Text>}
+                      </View>
+                      <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground, marginLeft: 8 }}>
                         {format(new Date(p.date), 'dd MMM yyyy', { locale: ar })}
                       </Text>
+                      <View style={{ flexDirection: 'row', gap: 6, marginLeft: 8 }}>
+                        <Pressable style={[oc.iconBtn, { backgroundColor: colors.accent + '1A' }]} onPress={() => openEditPay(p)} hitSlop={4}>
+                          <Feather name="edit-2" size={12} color={colors.accent} />
+                        </Pressable>
+                        <Pressable style={[oc.iconBtn, { backgroundColor: colors.destructive + '1A' }]} onPress={() => handleDeletePay(p)} hitSlop={4}>
+                          <Feather name="trash-2" size={12} color={colors.destructive} />
+                        </Pressable>
+                      </View>
                     </View>
                   ))}
                 </View>
@@ -224,38 +264,54 @@ function OtherCraftsmanCard({ craftsman, colors, onEdit, onDelete }: { craftsman
               <Feather name="x" size={24} color={colors.foreground} />
             </Pressable>
           </View>
-
           <View style={s.inputGroup}>
             <Text style={[s.label, { color: colors.foreground }]}>المبلغ (د.أ) *</Text>
-            <TextInput
-              style={[s.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-              value={payAmount} onChangeText={setPayAmount}
-              placeholder="مثال: 150" placeholderTextColor={colors.mutedForeground}
-              keyboardType="decimal-pad" textAlign="right"
-            />
+            <TextInput style={[s.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+              value={payAmount} onChangeText={setPayAmount} placeholder="مثال: 150"
+              placeholderTextColor={colors.mutedForeground} keyboardType="decimal-pad" textAlign="right" />
           </View>
-
           <View style={s.inputGroup}>
             <Text style={[s.label, { color: colors.foreground }]}>ملاحظات</Text>
-            <TextInput
-              style={[s.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border, height: 80 }]}
-              value={payNotes} onChangeText={setPayNotes}
-              placeholder="اختياري" placeholderTextColor={colors.mutedForeground}
-              multiline textAlign="right"
-            />
+            <TextInput style={[s.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border, height: 80 }]}
+              value={payNotes} onChangeText={setPayNotes} placeholder="اختياري"
+              placeholderTextColor={colors.mutedForeground} multiline textAlign="right" />
           </View>
-
           {payError && <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 14, color: colors.destructive, marginBottom: 12 }}>{payError}</Text>}
-
-          <Pressable
-            style={[s.saveBtn, { backgroundColor: createPaymentMutation.isPending ? colors.muted : '#10B981' }]}
-            onPress={handlePay} disabled={createPaymentMutation.isPending}
-          >
-            {createPaymentMutation.isPending
-              ? <ActivityIndicator color="#fff" />
+          <Pressable style={[s.saveBtn, { backgroundColor: createPaymentMutation.isPending ? colors.muted : '#10B981' }]}
+            onPress={handlePay} disabled={createPaymentMutation.isPending}>
+            {createPaymentMutation.isPending ? <ActivityIndicator color="#fff" />
               : <Text style={{ fontFamily: 'Cairo_700Bold', fontSize: 16, color: '#fff' }}>تسجيل الدفعة</Text>}
           </Pressable>
         </KeyboardAwareScrollViewCompat>
+      </Modal>
+
+      {/* ── Edit Payment Modal ── */}
+      <Modal visible={editPayId !== null} animationType="fade" transparent onRequestClose={() => setEditPayId(null)}>
+        <View style={s.editOverlay}>
+          <View style={[s.editModal, { backgroundColor: colors.card }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <Text style={[{ fontFamily: 'Cairo_700Bold', fontSize: 17 }, { color: colors.foreground }]}>تعديل الدفعة</Text>
+              <Pressable onPress={() => setEditPayId(null)}><Feather name="x" size={22} color={colors.foreground} /></Pressable>
+            </View>
+            <View style={s.inputGroup}>
+              <Text style={[s.label, { color: colors.foreground }]}>المبلغ (د.أ)</Text>
+              <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                value={editPayAmount} onChangeText={setEditPayAmount} keyboardType="decimal-pad" textAlign="right" />
+            </View>
+            <View style={s.inputGroup}>
+              <Text style={[s.label, { color: colors.foreground }]}>ملاحظات</Text>
+              <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border, height: 72 }]}
+                value={editPayNotes} onChangeText={setEditPayNotes} multiline textAlign="right"
+                placeholder="اختياري" placeholderTextColor={colors.mutedForeground} />
+            </View>
+            {editPayError && <Text style={{ fontFamily: 'Cairo_400Regular', color: colors.destructive, marginBottom: 10 }}>{editPayError}</Text>}
+            <Pressable style={[s.saveBtn, { backgroundColor: updatePaymentMutation.isPending ? colors.muted : colors.primary }]}
+              onPress={handleSaveEditPay} disabled={updatePaymentMutation.isPending}>
+              {updatePaymentMutation.isPending ? <ActivityIndicator color={colors.primaryForeground} />
+                : <Text style={{ fontFamily: 'Cairo_700Bold', fontSize: 16, color: colors.primaryForeground }}>حفظ التعديل</Text>}
+            </Pressable>
+          </View>
+        </View>
       </Modal>
     </View>
   );
@@ -482,4 +538,7 @@ const s = StyleSheet.create({
   input: { fontFamily: 'Cairo_400Regular', height: 48, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontSize: 15 },
   chip:  { borderWidth: 1, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20 },
   saveBtn: { height: 48, borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginTop: 8 },
+  // Edit payment modal
+  editOverlay: { flex: 1, backgroundColor: '#00000060', justifyContent: 'center', alignItems: 'center', padding: 20 },
+  editModal:   { width: '100%', maxWidth: 420, borderRadius: 16, padding: 20 },
 });
