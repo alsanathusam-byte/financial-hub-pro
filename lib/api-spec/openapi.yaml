@@ -875,7 +875,7 @@ components:
         location: { type: string, nullable: true }
         status:
           type: string
-          enum: [active, completed, archived]
+          enum: [active, completed, suspended, archived]
         totalCosts: { type: number }
         createdAt: { type: string }
       required: [id, name, status, totalCosts, createdAt]
@@ -892,7 +892,7 @@ components:
         location: { type: string }
         status:
           type: string
-          enum: [active, completed, archived]
+          enum: [active, completed, suspended, archived]
     ProjectSummary:
       type: object
       properties:

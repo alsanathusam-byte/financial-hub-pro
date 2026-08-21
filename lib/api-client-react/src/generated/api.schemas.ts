@@ -74,6 +74,7 @@ export type ProjectStatus = typeof ProjectStatus[keyof typeof ProjectStatus];
 export const ProjectStatus = {
   active: 'active',
   completed: 'completed',
+  suspended: 'suspended',
   archived: 'archived',
 } as const;
 
@@ -97,6 +98,7 @@ export type UpdateProjectRequestStatus = typeof UpdateProjectRequestStatus[keyof
 export const UpdateProjectRequestStatus = {
   active: 'active',
   completed: 'completed',
+  suspended: 'suspended',
   archived: 'archived',
 } as const;
 

@@ -20,7 +20,8 @@ export default function ManagerProjects() {
   const getStatusText = (status: string) => {
     switch(status) {
       case 'active': return 'نشط';
-      case 'completed': return 'مكتمل';
+      case 'completed': return 'منتهي';
+      case 'suspended': return 'معلّق';
       case 'archived': return 'مؤرشف';
       default: return status;
     }
@@ -29,7 +30,8 @@ export default function ManagerProjects() {
   const getStatusColor = (status: string) => {
     switch(status) {
       case 'active': return colors.primary;
-      case 'completed': return '#10B981'; // Green
+      case 'completed': return colors.accent;
+      case 'suspended': return colors.destructive;
       case 'archived': return colors.mutedForeground;
       default: return colors.mutedForeground;
     }

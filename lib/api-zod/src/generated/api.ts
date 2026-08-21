@@ -160,7 +160,7 @@ export const ListProjectsResponseItem = zod.object({
   "id": zod.int(),
   "name": zod.string(),
   "location": zod.string().nullish(),
-  "status": zod.enum(['active', 'completed', 'archived']),
+  "status": zod.enum(['active', 'completed', 'suspended', 'archived']),
   "totalCosts": zod.number(),
   "createdAt": zod.string()
 })
@@ -179,7 +179,7 @@ export const CreateProjectResponse = zod.object({
   "id": zod.int(),
   "name": zod.string(),
   "location": zod.string().nullish(),
-  "status": zod.enum(['active', 'completed', 'archived']),
+  "status": zod.enum(['active', 'completed', 'suspended', 'archived']),
   "totalCosts": zod.number(),
   "createdAt": zod.string()
 })
@@ -195,14 +195,14 @@ export const UpdateProjectParams = zod.object({
 export const UpdateProjectBody = zod.object({
   "name": zod.string().optional(),
   "location": zod.string().optional(),
-  "status": zod.enum(['active', 'completed', 'archived']).optional()
+  "status": zod.enum(['active', 'completed', 'suspended', 'archived']).optional()
 })
 
 export const UpdateProjectResponse = zod.object({
   "id": zod.int(),
   "name": zod.string(),
   "location": zod.string().nullish(),
-  "status": zod.enum(['active', 'completed', 'archived']),
+  "status": zod.enum(['active', 'completed', 'suspended', 'archived']),
   "totalCosts": zod.number(),
   "createdAt": zod.string()
 })
@@ -225,7 +225,7 @@ export const GetProjectSummaryResponse = zod.object({
   "id": zod.int(),
   "name": zod.string(),
   "location": zod.string().nullish(),
-  "status": zod.enum(['active', 'completed', 'archived']),
+  "status": zod.enum(['active', 'completed', 'suspended', 'archived']),
   "totalCosts": zod.number(),
   "createdAt": zod.string()
 }),

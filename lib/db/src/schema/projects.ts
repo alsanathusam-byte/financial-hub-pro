@@ -6,7 +6,7 @@ export const projectsTable = pgTable("projects", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   location: text("location"),
-  status: text("status").notNull().default("active"), // active | completed | archived
+  status: text("status").notNull().default("active"), // active | completed | suspended | archived (legacy)
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

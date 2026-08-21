@@ -7,7 +7,7 @@ import { useColors } from '@/hooks/useColors';
 import {
   useGetProjectSummary, useCreateCost, useUploadInvoicePhoto,
   useUpdateCost, useDeleteCost,
-  useExportReport, useListCraftsmen, useListUsers, useUpdateUser,
+  useExportReport, useListCraftsmen, useListUsers, useUpdateUser, useUpdateProject,
   CostEntry,
   ExportRequestReportType, ExportRequestFormat,
 } from '@workspace/api-client-react';
@@ -17,7 +17,7 @@ import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import * as ImagePicker from 'expo-image-picker';
 import { useQueryClient } from '@tanstack/react-query';
-import { getGetProjectSummaryQueryKey, getListUsersQueryKey } from '@workspace/api-client-react';
+import { getGetProjectSummaryQueryKey, getListProjectsQueryKey, getListUsersQueryKey } from '@workspace/api-client-react';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 
 const todayDateOnly = () => format(new Date(), 'yyyy-MM-dd');
@@ -28,6 +28,23 @@ const ROLE_LABELS: Record<string, string> = {
   accountant:          'المحاسب',
 };
 const MANAGED_ROLES = ['formwork_supervisor', 'pour_supervisor', 'accountant'];
+const PROJECT_STATUS_OPTIONS = [
+  { value: 'active', label: 'نشط' },
+  { value: 'completed', label: 'منتهي' },
+  { value: 'suspended', label: 'معلّق' },
+] as const;
+
+type EditableProjectStatus = (typeof PROJECT_STATUS_OPTIONS)[number]['value'];
+
+function projectStatusLabel(status: string): string {
+  switch (status) {
+    case 'active': return 'نشط';
+    case 'completed': return 'منتهي';
+    case 'suspended': return 'معلّق';
+    case 'archived': return 'مؤرشف';
+    default: return status;
+  }
+}
 
 // ─── Main screen ──────────────────────────────────────────────────────
 export default function ManagerProjectDetails() {
@@ -45,6 +62,7 @@ export default function ManagerProjectDetails() {
   const updateCostMutation  = useUpdateCost();
   const deleteCostMutation  = useDeleteCost();
   const updateUserMutation  = useUpdateUser();
+  const updateProjectMutation = useUpdateProject();
   const exportMutation      = useExportReport();
 
   type TabId = 'overview' | 'costs' | 'labor';
@@ -78,6 +96,7 @@ export default function ManagerProjectDetails() {
 
   // ── Visibility modal ────────────────────────────────────────
   const [visModalOpen, setVisModalOpen]     = useState(false);
+  const [statusModalOpen, setStatusModalOpen] = useState(false);
   // localAssigned: userId → true/false (pending save)
   const [localAssigned, setLocalAssigned]   = useState<Record<number, boolean>>({});
   const [visSaving, setVisSaving]           = useState(false);
@@ -277,6 +296,24 @@ export default function ManagerProjectDetails() {
       { text: 'إلغاء', style: 'cancel' },
       { text: 'حذف', style: 'destructive', onPress: () => deleteCostMutation.mutate({ id: cost.id }, { onSuccess: invalidate }) },
     ]);
+  };
+
+  const handleChangeProjectStatus = (status: EditableProjectStatus) => {
+    if (summary?.project.status === status) {
+      setStatusModalOpen(false);
+      return;
+    }
+    updateProjectMutation.mutate(
+      { id: projectId, data: { status } },
+      {
+        onSuccess: () => {
+          setStatusModalOpen(false);
+          invalidate();
+          queryClient.invalidateQueries({ queryKey: getListProjectsQueryKey() });
+        },
+        onError: () => Alert.alert('خطأ', 'فشل تحديث حالة المشروع'),
+      },
+    );
   };
 
   if (isLoading || !summary) {
@@ -504,6 +541,13 @@ export default function ManagerProjectDetails() {
         <View style={{ flex: 1 }}>
           <Text style={[s.projectTitle, { color: colors.foreground }]}>{summary.project.name}</Text>
           <Text style={[s.projectLocation, { color: colors.mutedForeground }]}>{summary.project.location || 'لا يوجد موقع'}</Text>
+          <Pressable
+            style={[s.statusBtn, { backgroundColor: colors.primary + '12', borderColor: colors.primary + '40' }]}
+            onPress={() => setStatusModalOpen(true)}
+          >
+            <Feather name="edit-3" size={12} color={colors.primary} />
+            <Text style={[s.statusBtnText, { color: colors.primary }]}>الحالة: {projectStatusLabel(summary.project.status)}</Text>
+          </Pressable>
         </View>
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
           {/* Visibility settings */}
@@ -636,6 +680,46 @@ export default function ManagerProjectDetails() {
         </View>
       </Modal>
 
+      {/* ── Project Status Modal ── */}
+      <Modal visible={statusModalOpen} animationType="fade" transparent onRequestClose={() => setStatusModalOpen(false)}>
+        <View style={s.modalOverlay}>
+          <View style={[s.editModal, { backgroundColor: colors.card }]}>
+            <View style={s.editModalHeader}>
+              <Text style={[s.editModalTitle, { color: colors.foreground }]}>تغيير حالة المشروع</Text>
+              <Pressable onPress={() => setStatusModalOpen(false)}>
+                <Feather name="x" size={22} color={colors.foreground} />
+              </Pressable>
+            </View>
+            <Text style={[s.statusHint, { color: colors.mutedForeground }]}>اختر وضع المشروع الحالي</Text>
+            {PROJECT_STATUS_OPTIONS.map(option => {
+              const selected = summary.project.status === option.value;
+              return (
+                <Pressable
+                  key={option.value}
+                  style={[
+                    s.statusOption,
+                    {
+                      backgroundColor: selected ? colors.primary + '12' : colors.background,
+                      borderColor: selected ? colors.primary : colors.border,
+                    },
+                  ]}
+                  onPress={() => handleChangeProjectStatus(option.value)}
+                  disabled={updateProjectMutation.isPending}
+                >
+                  <Text style={[s.statusOptionText, { color: selected ? colors.primary : colors.foreground }]}>{option.label}</Text>
+                  {selected ? (
+                    <Feather name="check-circle" size={18} color={colors.primary} />
+                  ) : (
+                    <Feather name="circle" size={18} color={colors.mutedForeground} />
+                  )}
+                </Pressable>
+              );
+            })}
+            {updateProjectMutation.isPending && <ActivityIndicator color={colors.primary} style={{ marginTop: 8 }} />}
+          </View>
+        </View>
+      </Modal>
+
       {/* ── Visibility Modal ── */}
       <Modal visible={visModalOpen} animationType="slide" presentationStyle="formSheet" onRequestClose={() => setVisModalOpen(false)}>
         <View style={[s.visModal, { backgroundColor: colors.background }]}>
@@ -722,6 +806,8 @@ const s = StyleSheet.create({
   header:           { padding: 16, borderBottomWidth: 1, flexDirection: 'row', alignItems: 'center' },
   projectTitle:     { fontFamily: 'Cairo_700Bold', fontSize: 20, marginBottom: 2 },
   projectLocation:  { fontFamily: 'Cairo_400Regular', fontSize: 14 },
+  statusBtn:        { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: 14, paddingHorizontal: 9, paddingVertical: 4, marginTop: 8 },
+  statusBtnText:    { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
   iconBtn:          { width: 34, height: 34, borderRadius: 8, borderWidth: 1, justifyContent: 'center', alignItems: 'center' },
   exportBtn:        { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderRadius: 8 },
   exportBtnText:    { fontFamily: 'Cairo_700Bold', fontSize: 12 },
@@ -767,6 +853,9 @@ const s = StyleSheet.create({
   editModal:        { width: '100%', maxWidth: 480, borderRadius: 16, padding: 20 },
   editModalHeader:  { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   editModalTitle:   { fontFamily: 'Cairo_700Bold', fontSize: 17 },
+  statusHint:       { fontFamily: 'Cairo_400Regular', fontSize: 13, marginBottom: 12 },
+  statusOption:     { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 13, marginBottom: 8 },
+  statusOptionText: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
   // Visibility modal
   visModal:         { flex: 1 },
   visHeader:        { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1 },

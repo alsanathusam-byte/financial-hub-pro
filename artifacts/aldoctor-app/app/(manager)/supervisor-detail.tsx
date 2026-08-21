@@ -2,7 +2,7 @@
  * شاشة تفاصيل المشرف — يفتحها المدير لأي مسؤول طوبار أو صب
  * يستقبل: userId + type (formwork | pour)
  */
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, Linking, Alert, Modal, TextInput } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import {
@@ -24,7 +24,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { DayPickerDropdown } from '@/components/DayPickerDropdown';
 
-type TabId = 'workers' | 'entries' | 'payments';
+type TabId = 'recent' | 'workers' | 'entries' | 'payments';
 
 export default function SupervisorDetailScreen() {
   const { userId, type, name } = useLocalSearchParams<{ userId: string; type: string; name: string }>();
@@ -34,7 +34,8 @@ export default function SupervisorDetailScreen() {
   const [filterProjectId, setFilterProjectId] = useState<number | undefined>(undefined);
   const [filterFrom, setFilterFrom] = useState('');
   const [filterTo, setFilterTo] = useState('');
-  const [activeTab, setActiveTab] = useState<TabId>('workers');
+  const [activeTab, setActiveTab] = useState<TabId>(type === 'formwork' ? 'recent' : 'entries');
+  const [expandedRecentDays, setExpandedRecentDays] = useState<Set<string>>(new Set());
 
   const params: Record<string, any> = { userId: Number(userId) };
   if (filterProjectId) params.projectId = filterProjectId;
@@ -177,6 +178,50 @@ export default function SupervisorDetailScreen() {
     );
   };
 
+  const recentDayGroups = useMemo(() => {
+    if (!isFormwork) return [];
+
+    const entriesByDate = new Map<string, any[]>();
+    const costsByDate = new Map<string, any[]>();
+    for (const entry of report?.formworkEntries ?? []) {
+      const dayEntries = entriesByDate.get(entry.date) ?? [];
+      dayEntries.push(entry);
+      entriesByDate.set(entry.date, dayEntries);
+    }
+    for (const cost of report?.costs ?? []) {
+      const dayCosts = costsByDate.get(cost.date) ?? [];
+      dayCosts.push(cost);
+      costsByDate.set(cost.date, dayCosts);
+    }
+
+    return Array.from(new Set([...entriesByDate.keys(), ...costsByDate.keys()]))
+      .sort((a, b) => b.localeCompare(a))
+      .slice(0, 30)
+      .map(date => {
+        const entries = (entriesByDate.get(date) ?? []).sort((a, b) =>
+          a.craftsmanName.localeCompare(b.craftsmanName, 'ar'),
+        );
+        const costs = costsByDate.get(date) ?? [];
+        const workersTotal = entries.reduce((sum, entry) => sum + entry.days * entry.dailyWage + entry.extraAmount, 0);
+        const costsTotal = costs.reduce((sum, cost) => sum + cost.amount, 0);
+        return {
+          date,
+          entries,
+          costs,
+          total: workersTotal + costsTotal,
+          projects: [...new Set(entries.map(entry => entry.projectName))],
+        };
+      });
+  }, [isFormwork, report?.formworkEntries, report?.costs]);
+
+  const toggleRecentDay = (date: string) => {
+    setExpandedRecentDays(previous => {
+      const next = new Set(previous);
+      next.has(date) ? next.delete(date) : next.add(date);
+      return next;
+    });
+  };
+
   if (isLoading) {
     return <View style={[s.center, { backgroundColor: colors.background }]}><ActivityIndicator size="large" color={colors.primary} /></View>;
   }
@@ -186,7 +231,7 @@ export default function SupervisorDetailScreen() {
 
   // Tab definitions — formwork has 3, pour has 2
   const TABS: { id: TabId; label: string }[] = isFormwork
-    ? [{ id: 'workers', label: 'الصنايعية' }, { id: 'entries', label: 'اليوميات' }, { id: 'payments', label: 'الدفعات' }]
+    ? [{ id: 'recent', label: 'آخر اليوميات' }, { id: 'workers', label: 'الصنايعية' }, { id: 'entries', label: 'كل اليوميات' }, { id: 'payments', label: 'الدفعات' }]
     : [{ id: 'entries', label: 'اليوميات' }, { id: 'payments', label: 'الدفعات' }];
 
   return (
@@ -268,6 +313,88 @@ export default function SupervisorDetailScreen() {
           </Pressable>
         ))}
       </View>
+
+      {/* ── Tab: الصنايعية (formwork only) ── */}
+      {activeTab === 'recent' && (
+        <FlatList
+          data={recentDayGroups}
+          keyExtractor={group => group.date}
+          contentContainerStyle={s.listContent}
+          onRefresh={refetch}
+          refreshing={isRefetching}
+          renderItem={({ item: group }) => {
+            const isExpanded = expandedRecentDays.has(group.date);
+            return (
+              <View style={[s.recentDayCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <Pressable
+                  style={[s.recentDayHeader, isExpanded && { borderBottomWidth: 1, borderBottomColor: colors.border }]}
+                  onPress={() => toggleRecentDay(group.date)}
+                >
+                  <View style={[s.recentDayIcon, { backgroundColor: colors.primary + '18' }]}>
+                    <Feather name="calendar" size={18} color={colors.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[s.cardTitle, { color: colors.foreground }]}>
+                      {format(new Date(group.date), 'EEEE  dd MMM yyyy', { locale: ar })}
+                    </Text>
+                    <Text style={[s.recentDayMeta, { color: colors.mutedForeground }]}>
+                      {group.entries.length > 0
+                        ? `${group.entries.length} ${group.entries.length === 1 ? 'عامل' : 'عمال'} • ${group.projects.join('، ')}`
+                        : 'مصاريف مشرف فقط'}
+                    </Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                    <Text style={[s.cardAmount, { color: colors.primary }]}>{formatJOD(group.total)}</Text>
+                    <Feather name={isExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.mutedForeground} />
+                  </View>
+                </Pressable>
+
+                {isExpanded && (
+                  <View>
+                    {group.entries.map((entry, index) => {
+                      const total = entry.days * entry.dailyWage + entry.extraAmount;
+                      const isLast = index === group.entries.length - 1 && group.costs.length === 0;
+                      return (
+                        <View
+                          key={`entry_${entry.id}`}
+                          style={[s.recentEntryRow, !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }]}
+                        >
+                          <View style={[s.recentEntryIcon, { backgroundColor: colors.secondary }]}>
+                            <Feather name="user" size={14} color={colors.mutedForeground} />
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <Text style={[s.recentEntryName, { color: colors.foreground }]}>{entry.craftsmanName}</Text>
+                            <Text style={[s.recentEntryMeta, { color: colors.mutedForeground }]}>
+                              {formatJOD(entry.dailyWage)}{entry.notes ? ` • ${entry.notes}` : ''}
+                            </Text>
+                          </View>
+                          <Text style={[s.cardAmount, { color: colors.foreground }]}>{formatJOD(total)}</Text>
+                        </View>
+                      );
+                    })}
+                    {group.costs.map((cost, index) => (
+                      <View
+                        key={`cost_${cost.id}`}
+                        style={[s.recentEntryRow, index !== group.costs.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }]}
+                      >
+                        <View style={[s.recentEntryIcon, { backgroundColor: colors.accent + '20' }]}>
+                          <Feather name="dollar-sign" size={14} color={colors.accent} />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[s.recentEntryName, { color: colors.foreground }]}>{cost.description}</Text>
+                          <Text style={[s.recentEntryMeta, { color: colors.mutedForeground }]}>مبلغ مشرف</Text>
+                        </View>
+                        <Text style={[s.cardAmount, { color: colors.accent }]}>{formatJOD(cost.amount)}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
+            );
+          }}
+          ListEmptyComponent={<Text style={[s.empty, { color: colors.mutedForeground }]}>لا يوجد يوميات مسجلة</Text>}
+        />
+      )}
 
       {/* ── Tab: الصنايعية (formwork only) ── */}
       {activeTab === 'workers' && (() => {
@@ -551,6 +678,14 @@ const s = StyleSheet.create({
   saveBtn:         { height: 46, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
   payBtn:          { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10, borderRadius: 10 },
   payBtnText:      { fontFamily: 'Cairo_700Bold', fontSize: 14 },
+  recentDayCard:   { borderWidth: 1, borderRadius: 14, marginBottom: 12, overflow: 'hidden' },
+  recentDayHeader: { flexDirection: 'row', alignItems: 'center', padding: 14, gap: 10 },
+  recentDayIcon:   { width: 38, height: 38, borderRadius: 19, justifyContent: 'center', alignItems: 'center' },
+  recentDayMeta:   { fontFamily: 'Cairo_400Regular', fontSize: 12, marginTop: 2 },
+  recentEntryRow:  { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 11, gap: 10 },
+  recentEntryIcon: { width: 30, height: 30, borderRadius: 15, justifyContent: 'center', alignItems: 'center' },
+  recentEntryName: { fontFamily: 'Cairo_600SemiBold', fontSize: 14, marginBottom: 1 },
+  recentEntryMeta: { fontFamily: 'Cairo_400Regular', fontSize: 12 },
   // Workers/wages summary
   wagesSummary:    { flexDirection: 'row', borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 12, alignItems: 'center' },
   wagesStat:       { flex: 1, alignItems: 'center' },

@@ -12,5 +12,6 @@ export type UpdateProjectRequestStatus = typeof UpdateProjectRequestStatus[keyof
 export const UpdateProjectRequestStatus = {
   active: 'active',
   completed: 'completed',
+  suspended: 'suspended',
   archived: 'archived',
 } as const;
