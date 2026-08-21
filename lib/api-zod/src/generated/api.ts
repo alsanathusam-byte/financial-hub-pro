@@ -691,7 +691,8 @@ export const DeleteCostResponse = zod.object({
  */
 export const ListBudgetsQueryParams = zod.object({
   "from": zod.date().optional(),
-  "to": zod.date().optional()
+  "to": zod.date().optional(),
+  "userId": zod.coerce.number().int().optional().describe('Accountant user id (manager only; defaults to current accountant)')
 })
 
 export const ListBudgetsResponseItem = zod.object({
@@ -903,7 +904,9 @@ export const GetSupervisorReportQueryParams = zod.object({
 })
 
 export const GetSupervisorReportResponse = zod.object({
-  "totalWork": zod.number().describe('Total value of submitted work in JOD'),
+  "totalWork": zod.number().describe('Total value of submitted work and supervisor expenses in JOD'),
+  "totalEntries": zod.number().describe('Total submitted formwork and pour entries in JOD'),
+  "totalCosts": zod.number().describe('Total supervisor expenses in JOD'),
   "totalPaid": zod.number(),
   "remaining": zod.number(),
   "payments": zod.array(zod.object({
@@ -951,6 +954,21 @@ export const GetSupervisorReportResponse = zod.object({
   "createdByName": zod.string(),
   "createdAt": zod.string()
 })),
+  "costs": zod.array(zod.object({
+  "id": zod.int(),
+  "date": zod.string(),
+  "projectId": zod.int(),
+  "projectName": zod.string(),
+  "amount": zod.number(),
+  "description": zod.string(),
+  "category": zod.string().describe('e.g. invoice, materials, wages, other, other_craftsman'),
+  "craftsmanId": zod.int().nullish(),
+  "craftsmanName": zod.string().nullish(),
+  "invoicePhotoUrl": zod.string().nullish(),
+  "createdBy": zod.int(),
+  "createdByName": zod.string(),
+  "createdAt": zod.string()
+})),
   "workerTotals": zod.array(zod.object({
   "craftsmanId": zod.int(),
   "craftsmanName": zod.string(),
@@ -965,7 +983,8 @@ export const GetSupervisorReportResponse = zod.object({
  */
 export const GetAccountantReportQueryParams = zod.object({
   "from": zod.date().optional(),
-  "to": zod.date().optional()
+  "to": zod.date().optional(),
+  "userId": zod.coerce.number().int().optional().describe('Accountant user id (manager only; defaults to current accountant)')
 })
 
 export const GetAccountantReportResponse = zod.object({

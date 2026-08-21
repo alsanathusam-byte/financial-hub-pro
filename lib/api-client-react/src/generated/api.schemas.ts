@@ -390,14 +390,17 @@ export type SupervisorReportWorkerTotalsItem = {
 };
 
 export interface SupervisorReport {
-  /** Total value of submitted work in JOD */
+  /** Total value of submitted work and supervisor expenses in JOD */
   totalWork: number;
+  /** Total submitted formwork and pour entries in JOD */
+  totalEntries: number;
+  /** Total supervisor expenses in JOD */
+  totalCosts: number;
   totalPaid: number;
   remaining: number;
   payments: Payment[];
   formworkEntries: FormworkEntry[];
   pourEntries: PourEntry[];
-  /** Supervisor-submitted expenses (costs created by this supervisor) */
   costs: CostEntry[];
   workerTotals: SupervisorReportWorkerTotalsItem[];
 }
@@ -512,6 +515,10 @@ projectId?: ProjectIdParamParameter;
 export type ListBudgetsParams = {
 from?: FromParamParameter;
 to?: ToParamParameter;
+/**
+ * Accountant user id (manager only; defaults to current accountant)
+ */
+userId?: number;
 };
 
 export type ListPaymentsParams = {
@@ -542,6 +549,10 @@ userId?: number;
 export type GetAccountantReportParams = {
 from?: FromParamParameter;
 to?: ToParamParameter;
+/**
+ * Accountant user id (manager only; defaults to current accountant)
+ */
+userId?: number;
 };
 
 export type GetCraftsmanReportParams = {

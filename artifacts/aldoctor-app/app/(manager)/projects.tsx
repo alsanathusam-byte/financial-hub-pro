@@ -43,10 +43,14 @@ export default function ManagerProjects() {
     );
   }
 
+  // Keep this list sourced from every project returned to the manager.
+  // The home screen shows the active subset, while this screen is the complete list.
+  const allProjects = projects ?? [];
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <FlatList
-        data={projects}
+        data={allProjects}
         keyExtractor={(item) => item.id.toString()}
         contentContainerStyle={styles.listContent}
         refreshControl={

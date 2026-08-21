@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, RefreshControl, ActivityIndicator } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useListProjects } from '@workspace/api-client-react';
+import { useListProjects, useListUsers } from '@workspace/api-client-react';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
@@ -14,14 +14,20 @@ export default function ManagerHome() {
   const router = useRouter();
 
   const { data: projects, isLoading: isLoadingProjects, refetch: refetchProjects, isRefetching: isRefetchingProjects } = useListProjects();
+  const {
+    data: users,
+    isLoading: isLoadingUsers,
+    refetch: refetchUsers,
+    isRefetching: isRefetchingUsers,
+  } = useListUsers();
 
-  const isRefreshing = isRefetchingProjects;
-  const handleRefresh = () => { refetchProjects(); };
+  const isRefreshing = isRefetchingProjects || isRefetchingUsers;
+  const handleRefresh = () => { refetchProjects(); refetchUsers(); };
 
   const formatJOD = (amount: number) =>
     `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
 
-  if (isLoadingProjects) {
+  if (isLoadingProjects || isLoadingUsers) {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>
         <ActivityIndicator size="large" color={colors.primary} />
@@ -30,6 +36,7 @@ export default function ManagerHome() {
   }
 
   const activeProjects = projects?.filter(p => p.status === 'active') || [];
+  const accountant = users?.find(u => u.role === 'accountant' && u.active);
 
   return (
     <ScrollView
@@ -42,7 +49,7 @@ export default function ManagerHome() {
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>المشاريع النشطة</Text>
           <Pressable onPress={() => router.push('/(manager)/projects')}>
-            <Text style={{ color: colors.primary, fontFamily: 'Cairo_600SemiBold', fontSize: 14 }}>+ إضافة</Text>
+            <Text style={{ color: colors.primary, fontFamily: 'Cairo_600SemiBold', fontSize: 14 }}>عرض كل المشاريع</Text>
           </Pressable>
         </View>
 
@@ -102,7 +109,9 @@ export default function ManagerHome() {
       <View style={{ paddingHorizontal: 16, marginBottom: 20 }}>
         <Pressable
           style={({ pressed }) => [styles.bigBtn, { backgroundColor: colors.card, borderColor: '#10B981', opacity: pressed ? 0.85 : 1 }]}
-          onPress={() => router.push('/(manager)/accounting')}
+          onPress={() => accountant
+            ? router.push(`/(manager)/accountant-detail?userId=${accountant.id}&name=${encodeURIComponent(accountant.name)}`)
+            : router.push('/(manager)/accounting')}
         >
           <View style={[styles.bigBtnIcon, { backgroundColor: '#10B9811A' }]}>
             <Feather name="dollar-sign" size={24} color="#10B981" />

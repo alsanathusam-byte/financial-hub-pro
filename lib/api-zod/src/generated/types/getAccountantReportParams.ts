@@ -11,4 +11,8 @@ import type { ToParamParameter } from './toParamParameter';
 export type GetAccountantReportParams = {
 from?: FromParamParameter;
 to?: ToParamParameter;
+/**
+ * Accountant user id (manager only; defaults to current accountant)
+ */
+userId?: number;
 };

@@ -44,6 +44,7 @@ function SupervisorCard({ user, type, colors }: { user: User; type: 'formwork' |
           <Feather name={type === 'formwork' ? 'layers' : 'droplet'} size={20} color={accent} />
         </View>
         <Text style={[sc.name, { color: colors.foreground }]}>{user.name}</Text>
+        <Text style={[sc.accountHint, { color: accent }]}>فتح الحساب</Text>
         <Feather name="chevron-left" size={16} color={colors.mutedForeground} />
       </View>
 
@@ -82,6 +83,7 @@ const sc = StyleSheet.create({
   stat:      { flex: 1, alignItems: 'center' },
   statLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 11, marginBottom: 4, textAlign: 'center' },
   statValue: { fontFamily: 'Cairo_700Bold', fontSize: 13 },
+  accountHint: { fontFamily: 'Cairo_600SemiBold', fontSize: 11, marginLeft: 4 },
   divider:   { width: 1, height: 36 },
 });
 

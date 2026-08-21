@@ -5,18 +5,24 @@
  * Al-Doctor Housing engineering project management API
  * OpenAPI spec version: 0.1.0
  */
+import type { CostEntry } from './costEntry';
 import type { FormworkEntry } from './formworkEntry';
 import type { Payment } from './payment';
 import type { PourEntry } from './pourEntry';
 import type { SupervisorReportWorkerTotalsItem } from './supervisorReportWorkerTotalsItem';
 
 export interface SupervisorReport {
-  /** Total value of submitted work in JOD */
+  /** Total value of submitted work and supervisor expenses in JOD */
   totalWork: number;
+  /** Total submitted formwork and pour entries in JOD */
+  totalEntries: number;
+  /** Total supervisor expenses in JOD */
+  totalCosts: number;
   totalPaid: number;
   remaining: number;
   payments: Payment[];
   formworkEntries: FormworkEntry[];
   pourEntries: PourEntry[];
+  costs: CostEntry[];
   workerTotals: SupervisorReportWorkerTotalsItem[];
 }

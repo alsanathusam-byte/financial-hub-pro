@@ -504,6 +504,11 @@ paths:
       parameters:
         - $ref: "#/components/parameters/FromParam"
         - $ref: "#/components/parameters/ToParam"
+        - name: userId
+          in: query
+          description: Accountant user id (manager only; defaults to current accountant)
+          required: false
+          schema: { type: integer }
       responses:
         "200":
           description: Budgets
@@ -693,6 +698,11 @@ paths:
       parameters:
         - $ref: "#/components/parameters/FromParam"
         - $ref: "#/components/parameters/ToParam"
+        - name: userId
+          in: query
+          description: Accountant user id (manager only; defaults to current accountant)
+          required: false
+          schema: { type: integer }
       responses:
         "200":
           description: Report
@@ -1148,7 +1158,9 @@ components:
     SupervisorReport:
       type: object
       properties:
-        totalWork: { type: number, description: Total value of submitted work in JOD }
+        totalWork: { type: number, description: Total value of submitted work and supervisor expenses in JOD }
+        totalEntries: { type: number, description: Total submitted formwork and pour entries in JOD }
+        totalCosts: { type: number, description: Total supervisor expenses in JOD }
         totalPaid: { type: number }
         remaining: { type: number }
         payments:
@@ -1163,6 +1175,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PourEntry"
+        costs:
+          type: array
+          items:
+            $ref: "#/components/schemas/CostEntry"
         workerTotals:
           type: array
           items:
@@ -1173,7 +1189,7 @@ components:
               totalDays: { type: number }
               totalAmount: { type: number }
             required: [craftsmanId, craftsmanName, totalDays, totalAmount]
-      required: [totalWork, totalPaid, remaining, payments, formworkEntries, pourEntries, workerTotals]
+      required: [totalWork, totalEntries, totalCosts, totalPaid, remaining, payments, formworkEntries, pourEntries, costs, workerTotals]
     AccountantReport:
       type: object
       properties:
