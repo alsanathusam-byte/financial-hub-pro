@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator,
-  RefreshControl,
+  RefreshControl, TextInput, Modal,
 } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
@@ -9,7 +9,9 @@ import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { useColors } from '@/hooks/useColors';
 import { DayPickerDropdown } from '@/components/DayPickerDropdown';
-import { useGetAccountantReport } from '@workspace/api-client-react';
+import { useCreateBudget, useGetAccountantReport, getListBudgetsQueryKey } from '@workspace/api-client-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 
 type Transaction = {
   id: string;
@@ -26,9 +28,14 @@ const formatJOD = (amount: number) =>
 
 export default function AccountantDetailScreen() {
   const colors = useColors();
+  const queryClient = useQueryClient();
   const { userId, name } = useLocalSearchParams<{ userId: string; name?: string }>();
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [isBalanceModalOpen, setIsBalanceModalOpen] = useState(false);
+  const [balanceAmount, setBalanceAmount] = useState('');
+  const [balanceNotes, setBalanceNotes] = useState('');
+  const [balanceError, setBalanceError] = useState<string | null>(null);
 
   const reportParams = useMemo(() => {
     const id = Number(userId);
@@ -42,6 +49,46 @@ export default function AccountantDetailScreen() {
   }, [fromDate, toDate, userId]);
 
   const { data: report, isLoading, refetch, isRefetching } = useGetAccountantReport(reportParams);
+  const createBudgetMutation = useCreateBudget();
+
+  const openBalanceModal = () => {
+    setBalanceAmount('');
+    setBalanceNotes('');
+    setBalanceError(null);
+    setIsBalanceModalOpen(true);
+  };
+
+  const handleAddBalance = () => {
+    const accountantId = Number(userId);
+    const amount = parseFloat(balanceAmount);
+    if (!Number.isInteger(accountantId)) {
+      setBalanceError('تعذر تحديد حساب المحاسب');
+      return;
+    }
+    if (Number.isNaN(amount) || amount <= 0) {
+      setBalanceError('الرجاء إدخال مبلغ صحيح');
+      return;
+    }
+
+    createBudgetMutation.mutate(
+      {
+        data: {
+          accountantId,
+          amount,
+          date: new Date().toISOString(),
+          notes: balanceNotes.trim() || undefined,
+        },
+      },
+      {
+        onSuccess: () => {
+          setIsBalanceModalOpen(false);
+          queryClient.invalidateQueries({ queryKey: getListBudgetsQueryKey() });
+          refetch();
+        },
+        onError: error => setBalanceError(error.message || 'فشلت إضافة الرصيد'),
+      },
+    );
+  };
 
   const transactions = useMemo<Transaction[]>(() => [
     ...(report?.budgets ?? []).map((budget) => ({
@@ -110,6 +157,13 @@ export default function AccountantDetailScreen() {
                 <View style={[styles.divider, { backgroundColor: colors.border }]} />
                 <Stat label="الرصيد" value={report?.remaining ?? 0} color={colors.primary} colors={colors} />
               </View>
+              <Pressable
+                style={[styles.addBalanceButton, { backgroundColor: colors.primary }]}
+                onPress={openBalanceModal}
+              >
+                <Feather name="plus-circle" size={18} color={colors.primaryForeground} />
+                <Text style={[styles.addBalanceButtonText, { color: colors.primaryForeground }]}>إضافة رصيد</Text>
+              </Pressable>
             </View>
 
             <View style={[styles.filterCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -167,6 +221,65 @@ export default function AccountantDetailScreen() {
           </View>
         }
       />
+
+      <Modal visible={isBalanceModalOpen} animationType="slide" presentationStyle="formSheet" onRequestClose={() => setIsBalanceModalOpen(false)}>
+        <KeyboardAwareScrollViewCompat
+          style={{ flex: 1, backgroundColor: colors.background }}
+          contentContainerStyle={{ padding: 16 }}
+          bottomOffset={64}
+        >
+          <View style={styles.modalHeader}>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>إضافة رصيد للمحاسب</Text>
+            <Pressable onPress={() => setIsBalanceModalOpen(false)}>
+              <Feather name="x" size={24} color={colors.foreground} />
+            </Pressable>
+          </View>
+
+          <Text style={[styles.balanceRecipient, { color: colors.mutedForeground }]}>سيُضاف الرصيد إلى حساب: {displayName}</Text>
+
+          <View style={styles.inputGroup}>
+            <Text style={[styles.inputLabel, { color: colors.foreground }]}>المبلغ (د.أ) *</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+              value={balanceAmount}
+              onChangeText={setBalanceAmount}
+              placeholder="مثال: 5000"
+              placeholderTextColor={colors.mutedForeground}
+              keyboardType="decimal-pad"
+              textAlign="right"
+            />
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={[styles.inputLabel, { color: colors.foreground }]}>ملاحظات</Text>
+            <TextInput
+              style={[styles.textArea, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+              value={balanceNotes}
+              onChangeText={setBalanceNotes}
+              placeholder="وصف أو ملاحظات حول الرصيد..."
+              placeholderTextColor={colors.mutedForeground}
+              multiline
+              numberOfLines={4}
+              textAlign="right"
+              textAlignVertical="top"
+            />
+          </View>
+
+          {balanceError && <Text style={[styles.balanceError, { color: colors.destructive }]}>{balanceError}</Text>}
+
+          <Pressable
+            style={[styles.submitBalanceButton, { backgroundColor: createBudgetMutation.isPending ? colors.muted : colors.primary }]}
+            onPress={handleAddBalance}
+            disabled={createBudgetMutation.isPending}
+          >
+            {createBudgetMutation.isPending ? (
+              <ActivityIndicator color={colors.primaryForeground} />
+            ) : (
+              <Text style={[styles.submitBalanceButtonText, { color: colors.primaryForeground }]}>إضافة الرصيد</Text>
+            )}
+          </Pressable>
+        </KeyboardAwareScrollViewCompat>
+      </Modal>
     </View>
   );
 }
@@ -190,6 +303,8 @@ const styles = StyleSheet.create({
   accountName: { fontFamily: 'Cairo_700Bold', fontSize: 17 },
   accountRole: { fontFamily: 'Cairo_400Regular', fontSize: 12, marginTop: 1 },
   statsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  addBalanceButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 10, paddingVertical: 11, marginTop: 18 },
+  addBalanceButtonText: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
   stat: { flex: 1, alignItems: 'center' },
   statLabel: { fontFamily: 'Cairo_400Regular', fontSize: 11, marginBottom: 4 },
   statValue: { fontFamily: 'Cairo_700Bold', fontSize: 13, textAlign: 'center' },
@@ -207,4 +322,14 @@ const styles = StyleSheet.create({
   transactionAmount: { fontFamily: 'Cairo_700Bold', fontSize: 14, marginRight: 8 },
   emptyState: { alignItems: 'center', paddingVertical: 44 },
   emptyText: { fontFamily: 'Cairo_400Regular', fontSize: 14, marginTop: 10 },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, marginBottom: 18 },
+  modalTitle: { fontFamily: 'Cairo_700Bold', fontSize: 20 },
+  balanceRecipient: { fontFamily: 'Cairo_400Regular', fontSize: 14, marginBottom: 20 },
+  inputGroup: { marginBottom: 16 },
+  inputLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 14, marginBottom: 8 },
+  input: { fontFamily: 'Cairo_400Regular', height: 48, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontSize: 15 },
+  textArea: { fontFamily: 'Cairo_400Regular', height: 100, borderWidth: 1, borderRadius: 8, padding: 12, fontSize: 15 },
+  balanceError: { fontFamily: 'Cairo_400Regular', fontSize: 14, marginBottom: 14 },
+  submitBalanceButton: { height: 48, borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginTop: 8 },
+  submitBalanceButtonText: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
 });

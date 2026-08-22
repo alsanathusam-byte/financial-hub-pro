@@ -12,6 +12,7 @@ import {
   useCreateBudget,
   useUpdateBudget,
   useDeleteBudget,
+  useListUsers,
   Budget,
   ExportRequestReportType,
   ExportRequestFormat,
@@ -39,6 +40,7 @@ export default function AccountingScreen() {
   const [amount, setAmount] = useState('');
   const [notes, setNotes] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [selectedAccountantId, setSelectedAccountantId] = useState<number | null>(null);
 
   // Edit budget modal
   const [editingBudget, setEditingBudget] = useState<Budget | null>(null);
@@ -55,6 +57,7 @@ export default function AccountingScreen() {
 
   const { data: budgets, isLoading: isLoadingBudgets, refetch: refetchBudgets, isRefetching: isRefetchingBudgets } =
     useListBudgets();
+  const { data: users } = useListUsers();
 
   const createMutation = useCreateBudget();
   const updateMutation = useUpdateBudget();
@@ -62,6 +65,7 @@ export default function AccountingScreen() {
 
   const formatJOD = (n: number) =>
     `${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
+  const accountants = (users ?? []).filter(user => user.role === 'accountant' && user.active);
 
   const handleExport = (fmt: ExportRequestFormat) => {
     exportMutation.mutate(
@@ -111,22 +115,44 @@ export default function AccountingScreen() {
 
   const handleCreateBudget = () => {
     setFormError(null);
-    if (!amount || isNaN(parseFloat(amount))) {
+    const accountantId = selectedAccountantId;
+    if (accountantId === null) {
+      setFormError('الرجاء اختيار المحاسب');
+      return;
+    }
+    if (!amount || isNaN(parseFloat(amount)) || parseFloat(amount) <= 0) {
       setFormError('الرجاء إدخال مبلغ صحيح');
       return;
     }
     createMutation.mutate(
-      { data: { amount: parseFloat(amount), date: new Date().toISOString(), notes: notes.trim() || undefined } },
+      {
+        data: {
+          amount: parseFloat(amount),
+          date: new Date().toISOString(),
+          accountantId,
+          notes: notes.trim() || undefined,
+        },
+      },
       {
         onSuccess: () => {
           setIsModalVisible(false);
           setAmount('');
           setNotes('');
+          setSelectedAccountantId(null);
           queryClient.invalidateQueries({ queryKey: getListBudgetsQueryKey() });
+          refetchReport();
         },
         onError: (err) => { setFormError(err.message || 'فشل إضافة الميزانية'); }
       }
     );
+  };
+
+  const openAddBalanceModal = () => {
+    setAmount('');
+    setNotes('');
+    setFormError(null);
+    setSelectedAccountantId(accountants.length === 1 ? accountants[0].id : null);
+    setIsModalVisible(true);
   };
 
   const isLoading = isLoadingReport || (activeTab === 'budgets' && isLoadingBudgets);
@@ -309,7 +335,7 @@ export default function AccountingScreen() {
           {/* FAB */}
           <Pressable
             style={[styles.fab, { backgroundColor: colors.primary }]}
-            onPress={() => setIsModalVisible(true)}
+            onPress={openAddBalanceModal}
           >
             <Feather name="plus" size={24} color={colors.primaryForeground} />
           </Pressable>
@@ -398,10 +424,42 @@ export default function AccountingScreen() {
       <Modal visible={isModalVisible} animationType="slide" presentationStyle="formSheet" onRequestClose={() => setIsModalVisible(false)}>
         <KeyboardAwareScrollViewCompat style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: 16 }}>
           <View style={styles.modalHeader}>
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>تحويل ميزانية للمحاسب</Text>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>إضافة رصيد للمحاسب</Text>
             <Pressable onPress={() => setIsModalVisible(false)}>
               <Feather name="x" size={24} color={colors.foreground} />
             </Pressable>
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={[styles.label, { color: colors.foreground }]}>المحاسب *</Text>
+            {accountants.length > 0 ? (
+              <View style={styles.accountantOptions}>
+                {accountants.map(accountant => {
+                  const selected = selectedAccountantId === accountant.id;
+                  return (
+                    <Pressable
+                      key={accountant.id}
+                      style={[
+                        styles.accountantOption,
+                        {
+                          backgroundColor: selected ? colors.primary + '14' : colors.card,
+                          borderColor: selected ? colors.primary : colors.border,
+                        },
+                      ]}
+                      onPress={() => {
+                        setSelectedAccountantId(accountant.id);
+                        setFormError(null);
+                      }}
+                    >
+                      <Feather name={selected ? 'check-circle' : 'user'} size={17} color={selected ? colors.primary : colors.mutedForeground} />
+                      <Text style={[styles.accountantOptionText, { color: selected ? colors.primary : colors.foreground }]}>{accountant.name}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : (
+              <Text style={[styles.noAccountants, { color: colors.destructive }]}>لا يوجد محاسب نشط لإضافة رصيد له</Text>
+            )}
           </View>
 
           <View style={styles.inputGroup}>
@@ -442,7 +500,7 @@ export default function AccountingScreen() {
             {createMutation.isPending ? (
               <ActivityIndicator color={colors.primaryForeground} />
             ) : (
-              <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>حفظ وإرسال الميزانية</Text>
+              <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>إضافة الرصيد</Text>
             )}
           </Pressable>
         </KeyboardAwareScrollViewCompat>
@@ -522,6 +580,10 @@ const styles = StyleSheet.create({
   modalTitle: { fontFamily: 'Cairo_700Bold', fontSize: 20 },
   inputGroup: { marginBottom: 16 },
   label: { fontFamily: 'Cairo_600SemiBold', fontSize: 14, marginBottom: 8, textAlign: 'left' },
+  accountantOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  accountantOption: { flexDirection: 'row', alignItems: 'center', gap: 7, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  accountantOptionText: { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
+  noAccountants: { fontFamily: 'Cairo_400Regular', fontSize: 13, paddingVertical: 8 },
   input: { fontFamily: 'Cairo_400Regular', height: 48, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontSize: 15 },
   textArea: { fontFamily: 'Cairo_400Regular', height: 100, borderWidth: 1, borderRadius: 8, padding: 12, fontSize: 15 },
   button: { height: 48, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
