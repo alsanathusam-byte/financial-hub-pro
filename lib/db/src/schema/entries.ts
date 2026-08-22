@@ -56,6 +56,18 @@ export const budgetsTable = pgTable("budgets", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// Incoming payments recorded for an accountant by a manager or the accountant themself.
+export const accountantPaymentsTable = pgTable("accountant_payments", {
+  id: serial("id").primaryKey(),
+  date: date("date", { mode: "string" }).notNull(),
+  amount: numeric("amount", { precision: 12, scale: 3 }).notNull(),
+  accountantId: integer("accountant_id").notNull(),
+  notes: text("notes"),
+  source: text("source").notNull(), // manager_payment | accountant_receipt
+  createdBy: integer("created_by").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // Payments to craftsmen or supervisors (الدفعات)
 export const paymentsTable = pgTable("payments", {
   id: serial("id").primaryKey(),
@@ -84,11 +96,13 @@ export const insertFormworkEntrySchema = createInsertSchema(formworkEntriesTable
 export const insertPourEntrySchema = createInsertSchema(pourEntriesTable).omit({ id: true, createdAt: true });
 export const insertCostSchema = createInsertSchema(costsTable).omit({ id: true, createdAt: true });
 export const insertBudgetSchema = createInsertSchema(budgetsTable).omit({ id: true, createdAt: true });
+export const insertAccountantPaymentSchema = createInsertSchema(accountantPaymentsTable).omit({ id: true, createdAt: true });
 export const insertPaymentSchema = createInsertSchema(paymentsTable).omit({ id: true, createdAt: true });
 export type FormworkEntryRow = typeof formworkEntriesTable.$inferSelect;
 export type PourEntryRow = typeof pourEntriesTable.$inferSelect;
 export type CostRow = typeof costsTable.$inferSelect;
 export type BudgetRow = typeof budgetsTable.$inferSelect;
+export type AccountantPaymentRow = typeof accountantPaymentsTable.$inferSelect;
 export type PaymentRow = typeof paymentsTable.$inferSelect;
 export type LogRow = typeof logsTable.$inferSelect;
 export type InsertFormworkEntry = z.infer<typeof insertFormworkEntrySchema>;

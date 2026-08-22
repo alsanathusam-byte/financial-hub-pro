@@ -1,5 +1,6 @@
 import { and, desc, eq, gte, isNull, lte, or, type SQL } from "drizzle-orm";
 import {
+  accountantPaymentsTable,
   db,
   budgetsTable,
   costsTable,
@@ -9,7 +10,7 @@ import {
   pourEntriesTable,
 } from "@workspace/db";
 import { lookupNames, toApiFormwork, toApiPour } from "../routes/entries";
-import { toApiBudget, toApiCost, toApiPayment } from "../routes/finance";
+import { toApiAccountantPayment, toApiBudget, toApiCost, toApiPayment } from "../routes/finance";
 
 export interface ReportFilters {
   from?: string;
@@ -128,15 +129,18 @@ export async function buildAccountantReport(
 ): Promise<Record<string, unknown>> {
   const n = names ?? (await lookupNames());
   const budConds: SQL[] = [];
+  const accountantPaymentConds: SQL[] = [];
   const payConds: SQL[] = [];
   const costConds: SQL[] = [];
   if (filters.from) {
     budConds.push(gte(budgetsTable.date, filters.from));
+    accountantPaymentConds.push(gte(accountantPaymentsTable.date, filters.from));
     payConds.push(gte(paymentsTable.date, filters.from));
     costConds.push(gte(costsTable.date, filters.from));
   }
   if (filters.to) {
     budConds.push(lte(budgetsTable.date, filters.to));
+    accountantPaymentConds.push(lte(accountantPaymentsTable.date, filters.to));
     payConds.push(lte(paymentsTable.date, filters.to));
     costConds.push(lte(costsTable.date, filters.to));
   }
@@ -147,6 +151,7 @@ export async function buildAccountantReport(
     budConds.push(
       or(eq(budgetsTable.accountantId, filters.userId), isNull(budgetsTable.accountantId))!,
     );
+    accountantPaymentConds.push(eq(accountantPaymentsTable.accountantId, filters.userId));
   }
   const budgets = await db
     .select()
@@ -158,13 +163,20 @@ export async function buildAccountantReport(
     .from(paymentsTable)
     .where(payConds.length ? and(...payConds) : undefined)
     .orderBy(desc(paymentsTable.date));
+  const accountantPayments = await db
+    .select()
+    .from(accountantPaymentsTable)
+    .where(accountantPaymentConds.length ? and(...accountantPaymentConds) : undefined)
+    .orderBy(desc(accountantPaymentsTable.date));
   const costs = await db
     .select()
     .from(costsTable)
     .where(costConds.length ? and(...costConds) : undefined)
     .orderBy(desc(costsTable.date));
 
-  const totalReceived = budgets.reduce((s, b) => s + Number(b.amount), 0);
+  const totalReceived =
+    budgets.reduce((s, b) => s + Number(b.amount), 0) +
+    accountantPayments.reduce((s, payment) => s + Number(payment.amount), 0);
   const totalSpent =
     payments.reduce((s, p) => s + Number(p.amount), 0) +
     costs.reduce((s, c) => s + Number(c.amount), 0);
@@ -174,6 +186,7 @@ export async function buildAccountantReport(
     totalSpent,
     remaining: totalReceived - totalSpent,
     budgets: budgets.map((b) => toApiBudget(b, n)),
+    accountantPayments: accountantPayments.map((payment) => toApiAccountantPayment(payment, n)),
     payments: payments.map((p) => toApiPayment(p, n)),
     costs: costs.map((c) => toApiCost(c, n)),
   };

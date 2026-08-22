@@ -9,7 +9,7 @@ import {
   useGetAccountantReport,
   useExportReport,
   useListBudgets,
-  useCreateBudget,
+  useCreateAccountantPayment,
   useUpdateBudget,
   useDeleteBudget,
   useListUsers,
@@ -59,7 +59,7 @@ export default function AccountingScreen() {
     useListBudgets();
   const { data: users } = useListUsers();
 
-  const createMutation = useCreateBudget();
+  const createAccountantPaymentMutation = useCreateAccountantPayment();
   const updateMutation = useUpdateBudget();
   const deleteMutation = useDeleteBudget();
 
@@ -113,7 +113,7 @@ export default function AccountingScreen() {
     );
   };
 
-  const handleCreateBudget = () => {
+  const handleCreateManagerPayment = () => {
     setFormError(null);
     const accountantId = selectedAccountantId;
     if (accountantId === null) {
@@ -124,11 +124,11 @@ export default function AccountingScreen() {
       setFormError('الرجاء إدخال مبلغ صحيح');
       return;
     }
-    createMutation.mutate(
+    createAccountantPaymentMutation.mutate(
       {
         data: {
           amount: parseFloat(amount),
-          date: new Date().toISOString(),
+          date: format(new Date(), 'yyyy-MM-dd'),
           accountantId,
           notes: notes.trim() || undefined,
         },
@@ -139,10 +139,9 @@ export default function AccountingScreen() {
           setAmount('');
           setNotes('');
           setSelectedAccountantId(null);
-          queryClient.invalidateQueries({ queryKey: getListBudgetsQueryKey() });
           refetchReport();
         },
-        onError: (err) => { setFormError(err.message || 'فشل إضافة الميزانية'); }
+        onError: (err) => { setFormError(err.message || 'فشل تسجيل الدفعة'); }
       }
     );
   };
@@ -168,6 +167,14 @@ export default function AccountingScreen() {
   // Build transaction list — payments (manager's) are intentionally excluded;
   // this portal shows only budgets received and costs entered by the accountant.
   const allTransactions = [
+    ...(report?.accountantPayments.map(payment => ({
+      ...payment,
+      type: 'in' as const,
+      title: payment.source === 'manager_payment' ? `دفعة للـمحاسب: ${payment.accountantName}` : `مبلغ استلمه: ${payment.accountantName}`,
+      amountStr: `+${formatJOD(payment.amount)}`,
+      icon: 'arrow-down-left',
+      sortDate: new Date(payment.date).getTime(),
+    })) || []),
     ...(report?.budgets.map(b => ({
       ...b,
       type: 'in' as const,
@@ -424,7 +431,7 @@ export default function AccountingScreen() {
       <Modal visible={isModalVisible} animationType="slide" presentationStyle="formSheet" onRequestClose={() => setIsModalVisible(false)}>
         <KeyboardAwareScrollViewCompat style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: 16 }}>
           <View style={styles.modalHeader}>
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>إضافة رصيد للمحاسب</Text>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>دفع مبلغ للمحاسب</Text>
             <Pressable onPress={() => setIsModalVisible(false)}>
               <Feather name="x" size={24} color={colors.foreground} />
             </Pressable>
@@ -458,7 +465,7 @@ export default function AccountingScreen() {
                 })}
               </View>
             ) : (
-              <Text style={[styles.noAccountants, { color: colors.destructive }]}>لا يوجد محاسب نشط لإضافة رصيد له</Text>
+              <Text style={[styles.noAccountants, { color: colors.destructive }]}>لا يوجد محاسب نشط لتسجيل دفعة له</Text>
             )}
           </View>
 
@@ -481,7 +488,7 @@ export default function AccountingScreen() {
               style={[styles.textArea, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
               value={notes}
               onChangeText={setNotes}
-              placeholder="وصف أو ملاحظات حول هذه الميزانية..."
+              placeholder="وصف أو ملاحظات حول هذه الدفعة..."
               placeholderTextColor={colors.mutedForeground}
               multiline
               numberOfLines={4}
@@ -493,14 +500,14 @@ export default function AccountingScreen() {
           {formError && <Text style={[styles.errorText, { color: colors.destructive }]}>{formError}</Text>}
 
           <Pressable
-            style={[styles.button, { backgroundColor: createMutation.isPending ? colors.muted : colors.primary, marginTop: 16 }]}
-            onPress={handleCreateBudget}
-            disabled={createMutation.isPending}
+            style={[styles.button, { backgroundColor: createAccountantPaymentMutation.isPending ? colors.muted : colors.primary, marginTop: 16 }]}
+            onPress={handleCreateManagerPayment}
+            disabled={createAccountantPaymentMutation.isPending}
           >
-            {createMutation.isPending ? (
+            {createAccountantPaymentMutation.isPending ? (
               <ActivityIndicator color={colors.primaryForeground} />
             ) : (
-              <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>إضافة الرصيد</Text>
+              <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>تسجيل الدفعة</Text>
             )}
           </Pressable>
         </KeyboardAwareScrollViewCompat>

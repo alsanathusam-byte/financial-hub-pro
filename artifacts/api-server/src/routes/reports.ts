@@ -261,6 +261,7 @@ router.post(
       if (req.user!.role === "accountant") filters.userId = req.user!.id;
       const r = (await buildAccountantReport(filters, names)) as {
         budgets: Record<string, unknown>[];
+        accountantPayments: Record<string, unknown>[];
         payments: Record<string, unknown>[];
         costs: Record<string, unknown>[];
         totalReceived: number;
@@ -277,6 +278,13 @@ router.post(
             String(b["createdByName"]),
             String(b["notes"] ?? ""),
             fmt(Number(b["amount"])),
+          ]),
+          ...r.accountantPayments.map((payment) => [
+            String(payment["date"]),
+            payment["source"] === "manager_payment" ? "دفعة من المدير" : "دفعة مسجلة من المحاسب",
+            String(payment["createdByName"]),
+            String(payment["notes"] ?? ""),
+            fmt(Number(payment["amount"])),
           ]),
           ...r.payments.map((p) => [
             String(p["date"]),

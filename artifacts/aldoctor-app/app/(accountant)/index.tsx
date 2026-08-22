@@ -1,20 +1,57 @@
-import React from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, RefreshControl } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, RefreshControl, Modal, TextInput } from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import { useGetAccountantReport } from '@workspace/api-client-react';
+import { useCreateAccountantPayment, useGetAccountantReport } from '@workspace/api-client-react';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
+import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 
 export default function AccountantHome() {
   const colors = useColors();
   const router = useRouter();
+  const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
+  const [receiptAmount, setReceiptAmount] = useState('');
+  const [receiptNotes, setReceiptNotes] = useState('');
+  const [receiptError, setReceiptError] = useState<string | null>(null);
 
   const { data: report, isLoading, refetch, isRefetching } = useGetAccountantReport();
+  const createAccountantPaymentMutation = useCreateAccountantPayment();
 
   const formatJOD = (amount: number) => {
     return `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
+  };
+
+  const openReceiptModal = () => {
+    setReceiptAmount('');
+    setReceiptNotes('');
+    setReceiptError(null);
+    setIsReceiptModalOpen(true);
+  };
+
+  const handleReceipt = () => {
+    const amount = parseFloat(receiptAmount);
+    if (Number.isNaN(amount) || amount <= 0) {
+      setReceiptError('الرجاء إدخال مبلغ صحيح');
+      return;
+    }
+    createAccountantPaymentMutation.mutate(
+      {
+        data: {
+          amount,
+          date: format(new Date(), 'yyyy-MM-dd'),
+          notes: receiptNotes.trim() || undefined,
+        },
+      },
+      {
+        onSuccess: () => {
+          setIsReceiptModalOpen(false);
+          refetch();
+        },
+        onError: error => setReceiptError(error.message || 'فشل تسجيل المبلغ المستلم'),
+      },
+    );
   };
 
   if (isLoading) {
@@ -79,6 +116,13 @@ export default function AccountantHome() {
             <Text style={[styles.actionTitle, { color: colors.foreground }]}>شراء مواد / مصاريف</Text>
           </Pressable>
         </View>
+        <Pressable
+          style={[styles.receiveAction, { backgroundColor: '#10B981', borderColor: '#10B981' }]}
+          onPress={openReceiptModal}
+        >
+          <Feather name="arrow-down-left" size={20} color="#FFFFFF" />
+          <Text style={styles.receiveActionText}>تسجيل مبلغ مستلم من المدير</Text>
+        </Pressable>
       </View>
 
       <View style={styles.section}>
@@ -88,6 +132,26 @@ export default function AccountantHome() {
             <Text style={{ color: colors.primary, fontFamily: 'Cairo_600SemiBold', fontSize: 14 }}>كشف الحساب</Text>
           </Pressable>
         </View>
+
+        {report?.accountantPayments.slice(0, 3).map((payment) => (
+          <View key={`ap_${payment.id}`} style={[styles.listItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={[styles.listItemIcon, { backgroundColor: '#10B9811A' }]}>
+              <Feather name="arrow-down-left" size={20} color="#10B981" />
+            </View>
+            <View style={styles.listItemContent}>
+              <Text style={[styles.listItemTitle, { color: colors.foreground }]}>
+                {payment.source === 'manager_payment' ? 'دفعة من المدير' : 'مبلغ مستلم تم تسجيله'}
+              </Text>
+              <Text style={[styles.listItemSubtitle, { color: colors.mutedForeground }]}>
+                {format(new Date(payment.date), 'dd MMM yyyy', { locale: ar })}
+                {payment.notes ? ` • ${payment.notes}` : ''}
+              </Text>
+            </View>
+            <Text style={[styles.listItemAmount, { color: '#10B981' }]}>
+              +{formatJOD(payment.amount)}
+            </Text>
+          </View>
+        ))}
 
         {report?.payments.slice(0, 3).map((payment) => (
           <View key={`p_${payment.id}`} style={[styles.listItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -126,12 +190,68 @@ export default function AccountantHome() {
           </View>
         ))}
 
-        {(!report || (report.payments.length === 0 && report.costs.length === 0)) && (
+        {(!report || (report.accountantPayments.length === 0 && report.payments.length === 0 && report.costs.length === 0)) && (
           <View style={styles.emptyState}>
             <Text style={{ fontFamily: 'Cairo_400Regular', color: colors.mutedForeground }}>لا يوجد حركات مسجلة</Text>
           </View>
         )}
       </View>
+
+      <Modal visible={isReceiptModalOpen} animationType="slide" presentationStyle="formSheet" onRequestClose={() => setIsReceiptModalOpen(false)}>
+        <KeyboardAwareScrollViewCompat
+          style={{ flex: 1, backgroundColor: colors.background }}
+          contentContainerStyle={{ padding: 16 }}
+          bottomOffset={64}
+        >
+          <View style={styles.modalHeader}>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>تسجيل مبلغ مستلم من المدير</Text>
+            <Pressable onPress={() => setIsReceiptModalOpen(false)}>
+              <Feather name="x" size={24} color={colors.foreground} />
+            </Pressable>
+          </View>
+          <Text style={[styles.modalDescription, { color: colors.mutedForeground }]}>
+            سيُضاف المبلغ إلى المقبوضات والرصيد في حسابك.
+          </Text>
+          <View style={styles.inputGroup}>
+            <Text style={[styles.inputLabel, { color: colors.foreground }]}>المبلغ (د.أ) *</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+              value={receiptAmount}
+              onChangeText={setReceiptAmount}
+              placeholder="مثال: 5000"
+              placeholderTextColor={colors.mutedForeground}
+              keyboardType="decimal-pad"
+              textAlign="right"
+            />
+          </View>
+          <View style={styles.inputGroup}>
+            <Text style={[styles.inputLabel, { color: colors.foreground }]}>ملاحظات</Text>
+            <TextInput
+              style={[styles.textArea, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+              value={receiptNotes}
+              onChangeText={setReceiptNotes}
+              placeholder="وصف أو ملاحظات حول الدفعة..."
+              placeholderTextColor={colors.mutedForeground}
+              multiline
+              numberOfLines={4}
+              textAlign="right"
+              textAlignVertical="top"
+            />
+          </View>
+          {receiptError && <Text style={[styles.receiptError, { color: colors.destructive }]}>{receiptError}</Text>}
+          <Pressable
+            style={[styles.submitReceiptButton, { backgroundColor: createAccountantPaymentMutation.isPending ? colors.muted : '#10B981' }]}
+            onPress={handleReceipt}
+            disabled={createAccountantPaymentMutation.isPending}
+          >
+            {createAccountantPaymentMutation.isPending ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.submitReceiptButtonText}>تسجيل المبلغ المستلم</Text>
+            )}
+          </Pressable>
+        </KeyboardAwareScrollViewCompat>
+      </Modal>
     </ScrollView>
   );
 }
@@ -153,6 +273,8 @@ const styles = StyleSheet.create({
   actionCard: { flex: 1, borderWidth: 1, borderRadius: 16, padding: 16, alignItems: 'center' },
   iconContainer: { width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center', marginBottom: 12 },
   actionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
+  receiveAction: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 12, paddingVertical: 13, marginTop: 12 },
+  receiveActionText: { color: '#FFFFFF', fontFamily: 'Cairo_700Bold', fontSize: 14 },
   section: { padding: 16 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   listItem: { flexDirection: 'row', alignItems: 'center', padding: 16, borderWidth: 1, borderRadius: 12, marginBottom: 8 },
@@ -161,5 +283,15 @@ const styles = StyleSheet.create({
   listItemTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15, marginBottom: 4 },
   listItemSubtitle: { fontFamily: 'Cairo_400Regular', fontSize: 12 },
   listItemAmount: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
-  emptyState: { alignItems: 'center', padding: 32 }
+  emptyState: { alignItems: 'center', padding: 32 },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, marginBottom: 12 },
+  modalTitle: { fontFamily: 'Cairo_700Bold', fontSize: 20 },
+  modalDescription: { fontFamily: 'Cairo_400Regular', fontSize: 14, marginBottom: 20 },
+  inputGroup: { marginBottom: 16 },
+  inputLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 14, marginBottom: 8 },
+  input: { fontFamily: 'Cairo_400Regular', height: 48, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontSize: 15 },
+  textArea: { fontFamily: 'Cairo_400Regular', height: 100, borderWidth: 1, borderRadius: 8, padding: 12, fontSize: 15 },
+  receiptError: { fontFamily: 'Cairo_400Regular', fontSize: 14, marginBottom: 14 },
+  submitReceiptButton: { height: 48, borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginTop: 8 },
+  submitReceiptButtonText: { color: '#FFFFFF', fontFamily: 'Cairo_700Bold', fontSize: 16 },
 });

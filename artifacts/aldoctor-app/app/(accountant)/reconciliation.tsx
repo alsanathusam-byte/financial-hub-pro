@@ -54,6 +54,14 @@ export default function ReconciliationScreen() {
 
   // Combine and sort all transactions
   const allTransactions = [
+    ...(report?.accountantPayments.map(payment => ({
+      ...payment,
+      type: 'in',
+      title: payment.source === 'manager_payment' ? 'دفعة من المدير' : 'مبلغ مستلم تم تسجيله',
+      amountStr: `+${formatJOD(payment.amount)}`,
+      icon: 'arrow-down-left',
+      sortDate: new Date(payment.date).getTime(),
+    })) || []),
     ...(report?.budgets.map(b => ({ ...b, type: 'in', title: 'ميزانية مستلمة', amountStr: `+${formatJOD(b.amount)}`, icon: 'arrow-down-left', sortDate: new Date(b.date).getTime() })) || []),
     ...(report?.payments.map(p => ({ ...p, type: 'out', title: `دفعة لـ ${p.craftsmanName || p.payeeUserName || 'مجهول'}`, amountStr: `-${formatJOD(p.amount)}`, icon: 'user-check', sortDate: new Date(p.date).getTime() })) || []),
     ...(report?.costs.map(c => ({ ...c, type: 'out', title: c.description, amountStr: `-${formatJOD(c.amount)}`, icon: 'shopping-bag', sortDate: new Date(c.date).getTime() })) || [])

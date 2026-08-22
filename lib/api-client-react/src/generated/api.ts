@@ -20,6 +20,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AccountantPayment,
   AccountantReport,
   ApiError,
   Budget,
@@ -27,6 +28,7 @@ import type {
   CostEntry,
   Craftsman,
   CraftsmanReport,
+  CreateAccountantPaymentRequest,
   CreateBudgetRequest,
   CreateCostRequest,
   CreateCraftsmanRequest,
@@ -44,6 +46,7 @@ import type {
   GetProjectSummaryParams,
   GetSupervisorReportParams,
   HealthStatus,
+  ListAccountantPaymentsParams,
   ListBudgetsParams,
   ListCostsParams,
   ListCraftsmenParams,
@@ -2484,6 +2487,161 @@ export const useDeleteBudget = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getDeleteBudgetMutationOptions(options));
+    }
+
+export const getListAccountantPaymentsUrl = (params?: ListAccountantPaymentsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/accountant-payments?${stringifiedParams}` : `/api/accountant-payments`
+}
+
+/**
+ * @summary List incoming payments for an accountant (accountants see only their own)
+ */
+export const listAccountantPayments = async (params?: ListAccountantPaymentsParams, options?: Parameters<typeof customFetch>[1]): Promise<AccountantPayment[]> => {
+
+  return customFetch<AccountantPayment[]>(getListAccountantPaymentsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAccountantPaymentsQueryKey = (params?: ListAccountantPaymentsParams,) => {
+    return [
+    `/api/accountant-payments`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAccountantPaymentsQueryOptions = <TData = Awaited<ReturnType<typeof listAccountantPayments>>, TError = ErrorType<unknown>>(params?: ListAccountantPaymentsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAccountantPayments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAccountantPaymentsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAccountantPayments>>> = ({ signal }) => listAccountantPayments(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAccountantPayments>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListAccountantPaymentsQueryResult = NonNullable<Awaited<ReturnType<typeof listAccountantPayments>>>
+export type ListAccountantPaymentsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List incoming payments for an accountant (accountants see only their own)
+ */
+
+export function useListAccountantPayments<TData = Awaited<ReturnType<typeof listAccountantPayments>>, TError = ErrorType<unknown>>(
+ params?: ListAccountantPaymentsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAccountantPayments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListAccountantPaymentsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateAccountantPaymentUrl = () => {
+
+
+
+
+  return `/api/accountant-payments`
+}
+
+/**
+ * @summary Record a payment received by an accountant
+ */
+export const createAccountantPayment = async (createAccountantPaymentRequest: CreateAccountantPaymentRequest, options?: Parameters<typeof customFetch>[1]): Promise<AccountantPayment> => {
+
+  return customFetch<AccountantPayment>(getCreateAccountantPaymentUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(createAccountantPaymentRequest)
+  }
+);}
+
+
+
+
+
+export const getCreateAccountantPaymentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAccountantPayment>>, TError,{data: BodyType<CreateAccountantPaymentRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAccountantPayment>>, TError,{data: BodyType<CreateAccountantPaymentRequest>}, TContext> => {
+
+const mutationKey = ['createAccountantPayment'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAccountantPayment>>, {data: BodyType<CreateAccountantPaymentRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAccountantPayment(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAccountantPaymentMutationResult = NonNullable<Awaited<ReturnType<typeof createAccountantPayment>>>
+    export type CreateAccountantPaymentMutationBody = BodyType<CreateAccountantPaymentRequest>
+    export type CreateAccountantPaymentMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Record a payment received by an accountant
+ */
+export const useCreateAccountantPayment = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAccountantPayment>>, TError,{data: BodyType<CreateAccountantPaymentRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createAccountantPayment>>,
+        TError,
+        {data: BodyType<CreateAccountantPaymentRequest>},
+        TContext
+      > => {
+      return useMutation(getCreateAccountantPaymentMutationOptions(options));
     }
 
 export const getListPaymentsUrl = (params?: ListPaymentsParams,) => {

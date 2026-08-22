@@ -346,6 +346,36 @@ export interface UpdateBudgetRequest {
   notes?: string;
 }
 
+export type AccountantPaymentSource = typeof AccountantPaymentSource[keyof typeof AccountantPaymentSource];
+
+
+export const AccountantPaymentSource = {
+  manager_payment: 'manager_payment',
+  accountant_receipt: 'accountant_receipt',
+} as const;
+
+export interface AccountantPayment {
+  id: number;
+  date: string;
+  amount: number;
+  accountantId: number;
+  accountantName: string;
+  notes?: string | null;
+  source: AccountantPaymentSource;
+  createdBy: number;
+  createdByName: string;
+  createdAt: string;
+}
+
+export interface CreateAccountantPaymentRequest {
+  date: string;
+  /** @exclusiveMinimum 0 */
+  amount: number;
+  /** Required when the manager records a payment; ignored for an accountant's own receipt */
+  accountantId?: number;
+  notes?: string;
+}
+
 export interface CreatePaymentRequest {
   date: string;
   amount: number;
@@ -412,6 +442,7 @@ export interface AccountantReport {
   totalSpent: number;
   remaining: number;
   budgets: Budget[];
+  accountantPayments: AccountantPayment[];
   payments: Payment[];
   costs: CostEntry[];
 }
@@ -521,6 +552,15 @@ to?: ToParamParameter;
  * Accountant user id (manager only; defaults to current accountant)
  */
 userId?: number;
+};
+
+export type ListAccountantPaymentsParams = {
+from?: FromParamParameter;
+to?: ToParamParameter;
+/**
+ * Accountant user id (manager only)
+ */
+accountantId?: number;
 };
 
 export type ListPaymentsParams = {

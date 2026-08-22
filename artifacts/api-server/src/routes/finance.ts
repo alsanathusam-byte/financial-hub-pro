@@ -1,11 +1,12 @@
 import { Router, type IRouter, type Response } from "express";
-import { and, eq, gte, lte, desc, type SQL } from "drizzle-orm";
-import { db, costsTable, budgetsTable, paymentsTable } from "@workspace/db";
+import { and, eq, gte, lte, desc, ne, sql, type SQL } from "drizzle-orm";
+import { accountantPaymentsTable, db, costsTable, budgetsTable, paymentsTable, usersTable } from "@workspace/db";
 import {
   CreateCostBody,
   UpdateCostBody,
   CreateBudgetBody,
   UpdateBudgetBody,
+  CreateAccountantPaymentBody,
   CreatePaymentBody,
   UpdatePaymentBody,
 } from "@workspace/api-zod";
@@ -48,6 +49,24 @@ export function toApiBudget(b: typeof budgetsTable.$inferSelect, names: Names): 
   };
 }
 
+export function toApiAccountantPayment(
+  payment: typeof accountantPaymentsTable.$inferSelect,
+  names: Names,
+): Record<string, unknown> {
+  return {
+    id: payment.id,
+    date: payment.date,
+    amount: Number(payment.amount),
+    accountantId: payment.accountantId,
+    accountantName: names.users.get(payment.accountantId) ?? "",
+    notes: payment.notes,
+    source: payment.source,
+    createdBy: payment.createdBy,
+    createdByName: names.users.get(payment.createdBy) ?? "",
+    createdAt: payment.createdAt.toISOString(),
+  };
+}
+
 export function toApiPayment(p: typeof paymentsTable.$inferSelect, names: Names): Record<string, unknown> {
   return {
     id: p.id,
@@ -68,7 +87,7 @@ export function toApiPayment(p: typeof paymentsTable.$inferSelect, names: Names)
 
 function rangeFilters(
   req: AuthedRequest,
-  table: typeof costsTable | typeof budgetsTable | typeof paymentsTable,
+  table: typeof costsTable | typeof budgetsTable | typeof accountantPaymentsTable | typeof paymentsTable,
 ): SQL[] {
   const conditions: SQL[] = [];
   const from = typeof req.query["from"] === "string" ? req.query["from"] : undefined;
@@ -82,6 +101,7 @@ function rangeFilters(
 // For PATCH/DELETE, formwork_supervisor may only modify their own records (checked per-handler).
 router.use("/costs", requireAuth, requireRole("manager", "accountant", "formwork_supervisor"));
 router.use("/budgets", requireAuth, requireRole("manager", "accountant"));
+router.use("/accountant-payments", requireAuth, requireRole("manager", "accountant"));
 router.use("/payments", requireAuth, requireRole("manager", "accountant"));
 
 // Budget edits/deletes are manager-only (accountant can read).
@@ -262,6 +282,107 @@ router.delete("/budgets/:id", async (req: AuthedRequest, res: Response): Promise
   }
   await addLog(req.user!.id, "delete", "budget", id, `حذف ميزانية (${Number(row.amount)} د.أ)`);
   res.json({ ok: true });
+});
+
+// ---- Accountant payments ----
+router.get("/accountant-payments", async (req: AuthedRequest, res: Response): Promise<void> => {
+  const conditions = rangeFilters(req, accountantPaymentsTable);
+  const requestedId = req.query["accountantId"] ? Number(req.query["accountantId"]) : undefined;
+  if (req.user!.role === "accountant") {
+    conditions.push(eq(accountantPaymentsTable.accountantId, req.user!.id));
+  } else if (Number.isInteger(requestedId)) {
+    conditions.push(eq(accountantPaymentsTable.accountantId, requestedId!));
+  }
+
+  const rows = await db
+    .select()
+    .from(accountantPaymentsTable)
+    .where(conditions.length ? and(...conditions) : undefined)
+    .orderBy(desc(accountantPaymentsTable.date), desc(accountantPaymentsTable.id));
+  const names = await lookupNames();
+  res.json(rows.map((row) => toApiAccountantPayment(row, names)));
+});
+
+router.post("/accountant-payments", async (req: AuthedRequest, res: Response): Promise<void> => {
+  const parsed = CreateAccountantPaymentBody.safeParse(req.body);
+  if (!parsed.success || !Number.isFinite(parsed.data.amount) || parsed.data.amount <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(parsed.data.date)) {
+    res.status(400).json({ message: "بيانات الدفعة غير صالحة" });
+    return;
+  }
+
+  const data = parsed.data;
+  let accountantId: number;
+  let source: "manager_payment" | "accountant_receipt";
+  if (req.user!.role === "manager") {
+    if (!Number.isInteger(data.accountantId)) {
+      res.status(400).json({ message: "الرجاء اختيار محاسب" });
+      return;
+    }
+    accountantId = data.accountantId!;
+    source = "manager_payment";
+    const [accountant] = await db
+      .select({ id: usersTable.id })
+      .from(usersTable)
+      .where(and(eq(usersTable.id, accountantId), eq(usersTable.role, "accountant"), eq(usersTable.active, true)));
+    if (!accountant) {
+      res.status(400).json({ message: "المستخدم المحدد ليس محاسبًا نشطًا" });
+      return;
+    }
+  } else {
+    if (data.accountantId !== undefined && data.accountantId !== req.user!.id) {
+      res.status(403).json({ message: "لا يمكنك تسجيل دفعة لحساب محاسب آخر" });
+      return;
+    }
+    accountantId = req.user!.id;
+    source = "accountant_receipt";
+  }
+
+  // The manager and accountant may both access this ledger. Serialize matching
+  // handovers so a concurrent submission from both screens cannot be counted twice.
+  const lockKey = Number(data.date.replaceAll("-", ""));
+  const row = await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(${accountantId}, ${lockKey})`);
+    const [matchingCounterpart] = await tx
+      .select({ id: accountantPaymentsTable.id })
+      .from(accountantPaymentsTable)
+      .where(
+        and(
+          eq(accountantPaymentsTable.accountantId, accountantId),
+          eq(accountantPaymentsTable.date, data.date),
+          eq(accountantPaymentsTable.amount, String(data.amount)),
+          ne(accountantPaymentsTable.source, source),
+        ),
+      )
+      .limit(1);
+    if (matchingCounterpart) return null;
+
+    const [created] = await tx
+      .insert(accountantPaymentsTable)
+      .values({
+        date: data.date,
+        amount: String(data.amount),
+        accountantId,
+        notes: data.notes ?? null,
+        source,
+        createdBy: req.user!.id,
+      })
+      .returning();
+    return created ?? null;
+  });
+  if (!row) {
+    res.status(409).json({ message: "هذه الدفعة مسجلة بالفعل من الطرف الآخر" });
+    return;
+  }
+
+  await addLog(
+    req.user!.id,
+    "create",
+    "accountant_payment",
+    row.id,
+    `${source === "manager_payment" ? "دفعة للـمحاسب" : "تسجيل مبلغ مستلم"} (${data.amount} د.أ)`,
+  );
+  const names = await lookupNames();
+  res.status(201).json(toApiAccountantPayment(row, names));
 });
 
 // ---- Payments ----

@@ -6,6 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './accountantPayment';
+export * from './accountantPaymentSource';
 export * from './accountantReport';
 export * from './apiError';
 export * from './budget';
@@ -13,6 +15,7 @@ export * from './changePasswordBody';
 export * from './costEntry';
 export * from './craftsman';
 export * from './craftsmanReport';
+export * from './createAccountantPaymentRequest';
 export * from './createBudgetRequest';
 export * from './createCostRequest';
 export * from './createCraftsmanRequest';
@@ -36,6 +39,7 @@ export * from './getCraftsmanReportParams';
 export * from './getProjectSummaryParams';
 export * from './getSupervisorReportParams';
 export * from './healthStatus';
+export * from './listAccountantPaymentsParams';
 export * from './listBudgetsParams';
 export * from './listCostsParams';
 export * from './listCraftsmenParams';

@@ -17,6 +17,7 @@ tags:
   - name: pours
   - name: costs
   - name: budgets
+  - name: accountant-payments
   - name: payments
   - name: logs
   - name: reports
@@ -568,6 +569,45 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OkResponse"
+  /accountant-payments:
+    get:
+      operationId: listAccountantPayments
+      tags: [accountant-payments]
+      summary: List incoming payments for an accountant (accountants see only their own)
+      parameters:
+        - $ref: "#/components/parameters/FromParam"
+        - $ref: "#/components/parameters/ToParam"
+        - name: accountantId
+          in: query
+          required: false
+          description: Accountant user id (manager only)
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Accountant payments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AccountantPayment"
+    post:
+      operationId: createAccountantPayment
+      tags: [accountant-payments]
+      summary: Record a payment received by an accountant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAccountantPaymentRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountantPayment"
   /payments:
     get:
       operationId: listPayments
@@ -1105,6 +1145,32 @@ components:
         date: { type: string }
         amount: { type: number }
         notes: { type: string }
+    AccountantPayment:
+      type: object
+      properties:
+        id: { type: integer }
+        date: { type: string }
+        amount: { type: number }
+        accountantId: { type: integer }
+        accountantName: { type: string }
+        notes: { type: string, nullable: true }
+        source:
+          type: string
+          enum: [manager_payment, accountant_receipt]
+        createdBy: { type: integer }
+        createdByName: { type: string }
+        createdAt: { type: string }
+      required: [id, date, amount, accountantId, accountantName, source, createdBy, createdByName, createdAt]
+    CreateAccountantPaymentRequest:
+      type: object
+      properties:
+        date: { type: string }
+        amount: { type: number, exclusiveMinimum: 0 }
+        accountantId:
+          type: integer
+          description: Required when the manager records a payment; ignored for an accountant's own receipt
+        notes: { type: string }
+      required: [date, amount]
     Payment:
       type: object
       properties:
@@ -1200,6 +1266,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Budget"
+        accountantPayments:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccountantPayment"
         payments:
           type: array
           items:
@@ -1208,7 +1278,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CostEntry"
-      required: [totalReceived, totalSpent, remaining, budgets, payments, costs]
+      required: [totalReceived, totalSpent, remaining, budgets, accountantPayments, payments, costs]
     CraftsmanReport:
       type: object
       properties:

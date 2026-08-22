@@ -768,6 +768,58 @@ export const DeleteBudgetResponse = zod.object({
 
 
 /**
+ * @summary List incoming payments for an accountant (accountants see only their own)
+ */
+export const ListAccountantPaymentsQueryParams = zod.object({
+  "from": zod.date().optional(),
+  "to": zod.date().optional(),
+  "accountantId": zod.coerce.number().int().optional().describe('Accountant user id (manager only)')
+})
+
+export const ListAccountantPaymentsResponseItem = zod.object({
+  "id": zod.int(),
+  "date": zod.string(),
+  "amount": zod.number(),
+  "accountantId": zod.int(),
+  "accountantName": zod.string(),
+  "notes": zod.string().nullish(),
+  "source": zod.enum(['manager_payment', 'accountant_receipt']),
+  "createdBy": zod.int(),
+  "createdByName": zod.string(),
+  "createdAt": zod.string()
+})
+export const ListAccountantPaymentsResponse = zod.array(ListAccountantPaymentsResponseItem)
+
+
+/**
+ * @summary Record a payment received by an accountant
+ */
+export const createAccountantPaymentBodyAmountExclusiveMin = 0;
+
+
+
+export const CreateAccountantPaymentBody = zod.object({
+  "date": zod.string(),
+  "amount": zod.number().gt(createAccountantPaymentBodyAmountExclusiveMin),
+  "accountantId": zod.int().optional().describe('Required when the manager records a payment; ignored for an accountant\'s own receipt'),
+  "notes": zod.string().optional()
+})
+
+export const CreateAccountantPaymentResponse = zod.object({
+  "id": zod.int(),
+  "date": zod.string(),
+  "amount": zod.number(),
+  "accountantId": zod.int(),
+  "accountantName": zod.string(),
+  "notes": zod.string().nullish(),
+  "source": zod.enum(['manager_payment', 'accountant_receipt']),
+  "createdBy": zod.int(),
+  "createdByName": zod.string(),
+  "createdAt": zod.string()
+})
+
+
+/**
  * @summary List payments to craftsmen/supervisors
  */
 export const ListPaymentsQueryParams = zod.object({
@@ -997,6 +1049,18 @@ export const GetAccountantReportResponse = zod.object({
   "amount": zod.number(),
   "notes": zod.string().nullish(),
   "accountantId": zod.int().nullish(),
+  "createdBy": zod.int(),
+  "createdByName": zod.string(),
+  "createdAt": zod.string()
+})),
+  "accountantPayments": zod.array(zod.object({
+  "id": zod.int(),
+  "date": zod.string(),
+  "amount": zod.number(),
+  "accountantId": zod.int(),
+  "accountantName": zod.string(),
+  "notes": zod.string().nullish(),
+  "source": zod.enum(['manager_payment', 'accountant_receipt']),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()

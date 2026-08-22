@@ -9,8 +9,7 @@ import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { useColors } from '@/hooks/useColors';
 import { DayPickerDropdown } from '@/components/DayPickerDropdown';
-import { useCreateBudget, useGetAccountantReport, getListBudgetsQueryKey } from '@workspace/api-client-react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useCreateAccountantPayment, useGetAccountantReport } from '@workspace/api-client-react';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 
 type Transaction = {
@@ -28,7 +27,6 @@ const formatJOD = (amount: number) =>
 
 export default function AccountantDetailScreen() {
   const colors = useColors();
-  const queryClient = useQueryClient();
   const { userId, name } = useLocalSearchParams<{ userId: string; name?: string }>();
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -49,7 +47,7 @@ export default function AccountantDetailScreen() {
   }, [fromDate, toDate, userId]);
 
   const { data: report, isLoading, refetch, isRefetching } = useGetAccountantReport(reportParams);
-  const createBudgetMutation = useCreateBudget();
+  const createAccountantPaymentMutation = useCreateAccountantPayment();
 
   const openBalanceModal = () => {
     setBalanceAmount('');
@@ -58,7 +56,7 @@ export default function AccountantDetailScreen() {
     setIsBalanceModalOpen(true);
   };
 
-  const handleAddBalance = () => {
+  const handleManagerPayment = () => {
     const accountantId = Number(userId);
     const amount = parseFloat(balanceAmount);
     if (!Number.isInteger(accountantId)) {
@@ -70,27 +68,35 @@ export default function AccountantDetailScreen() {
       return;
     }
 
-    createBudgetMutation.mutate(
+    createAccountantPaymentMutation.mutate(
       {
         data: {
           accountantId,
           amount,
-          date: new Date().toISOString(),
+          date: format(new Date(), 'yyyy-MM-dd'),
           notes: balanceNotes.trim() || undefined,
         },
       },
       {
         onSuccess: () => {
           setIsBalanceModalOpen(false);
-          queryClient.invalidateQueries({ queryKey: getListBudgetsQueryKey() });
           refetch();
         },
-        onError: error => setBalanceError(error.message || 'فشلت إضافة الرصيد'),
+        onError: error => setBalanceError(error.message || 'فشل تسجيل الدفعة'),
       },
     );
   };
 
   const transactions = useMemo<Transaction[]>(() => [
+    ...(report?.accountantPayments ?? []).map((payment) => ({
+      id: `accountant-payment-${payment.id}`,
+      date: payment.date,
+      title: payment.source === 'manager_payment' ? 'دفعة من المدير' : 'دفعة مسجلة من المحاسب',
+      subtitle: payment.notes || `سجلها: ${payment.createdByName}`,
+      amount: payment.amount,
+      direction: 'in' as const,
+      icon: 'arrow-down-left' as const,
+    })),
     ...(report?.budgets ?? []).map((budget) => ({
       id: `budget-${budget.id}`,
       date: budget.date,
@@ -162,7 +168,7 @@ export default function AccountantDetailScreen() {
                 onPress={openBalanceModal}
               >
                 <Feather name="plus-circle" size={18} color={colors.primaryForeground} />
-                <Text style={[styles.addBalanceButtonText, { color: colors.primaryForeground }]}>إضافة رصيد</Text>
+                <Text style={[styles.addBalanceButtonText, { color: colors.primaryForeground }]}>دفع مبلغ للمحاسب</Text>
               </Pressable>
             </View>
 
@@ -192,7 +198,7 @@ export default function AccountantDetailScreen() {
               </View>
             </View>
 
-            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>حركات الحساب</Text>
+            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>سجل دفعات وحركات الحساب</Text>
           </>
         }
         renderItem={({ item }) => {
@@ -229,13 +235,13 @@ export default function AccountantDetailScreen() {
           bottomOffset={64}
         >
           <View style={styles.modalHeader}>
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>إضافة رصيد للمحاسب</Text>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>دفع مبلغ للمحاسب</Text>
             <Pressable onPress={() => setIsBalanceModalOpen(false)}>
               <Feather name="x" size={24} color={colors.foreground} />
             </Pressable>
           </View>
 
-          <Text style={[styles.balanceRecipient, { color: colors.mutedForeground }]}>سيُضاف الرصيد إلى حساب: {displayName}</Text>
+          <Text style={[styles.balanceRecipient, { color: colors.mutedForeground }]}>سيُسجل المبلغ كدفعة واردة إلى حساب: {displayName}</Text>
 
           <View style={styles.inputGroup}>
             <Text style={[styles.inputLabel, { color: colors.foreground }]}>المبلغ (د.أ) *</Text>
@@ -268,14 +274,14 @@ export default function AccountantDetailScreen() {
           {balanceError && <Text style={[styles.balanceError, { color: colors.destructive }]}>{balanceError}</Text>}
 
           <Pressable
-            style={[styles.submitBalanceButton, { backgroundColor: createBudgetMutation.isPending ? colors.muted : colors.primary }]}
-            onPress={handleAddBalance}
-            disabled={createBudgetMutation.isPending}
+            style={[styles.submitBalanceButton, { backgroundColor: createAccountantPaymentMutation.isPending ? colors.muted : colors.primary }]}
+            onPress={handleManagerPayment}
+            disabled={createAccountantPaymentMutation.isPending}
           >
-            {createBudgetMutation.isPending ? (
+            {createAccountantPaymentMutation.isPending ? (
               <ActivityIndicator color={colors.primaryForeground} />
             ) : (
-              <Text style={[styles.submitBalanceButtonText, { color: colors.primaryForeground }]}>إضافة الرصيد</Text>
+              <Text style={[styles.submitBalanceButtonText, { color: colors.primaryForeground }]}>تسجيل الدفعة</Text>
             )}
           </Pressable>
         </KeyboardAwareScrollViewCompat>
