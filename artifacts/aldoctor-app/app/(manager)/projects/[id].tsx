@@ -8,7 +8,7 @@ import {
   useGetProjectSummary, useCreateCost, useUploadInvoicePhoto,
   useUpdateCost, useDeleteCost,
   useExportReport, useListCraftsmen, useListUsers, useUpdateUser, useUpdateProject,
-  CostEntry,
+  CostEntry, FormworkEntry, PourEntry,
   ExportRequestReportType, ExportRequestFormat,
 } from '@workspace/api-client-react';
 import { useLocalSearchParams } from 'expo-router';
@@ -124,11 +124,38 @@ export default function ManagerProjectDetails() {
     () => (summary?.costs ?? []).filter(c => c.category === 'labor'),
     [summary?.costs]
   );
-  const otherCosts = useMemo(
-    () => (summary?.costs ?? []).filter(c => c.category !== 'labor'),
-    [summary?.costs]
+  const formworkSupervisorIds = useMemo(
+    () => new Set((allUsers ?? []).filter(u => u.role === 'formwork_supervisor').map(u => u.id)),
+    [allUsers]
   );
-  const totalLabor = laborCosts.reduce((s, c) => s + c.amount, 0);
+  const formworkSupervisorCosts = useMemo(
+    () => (summary?.costs ?? []).filter(c => formworkSupervisorIds.has(c.createdBy)),
+    [summary?.costs, formworkSupervisorIds]
+  );
+  const manualLaborCosts = useMemo(
+    () => laborCosts.filter(c => !formworkSupervisorIds.has(c.createdBy)),
+    [laborCosts, formworkSupervisorIds]
+  );
+  const otherCosts = useMemo(
+    () => (summary?.costs ?? []).filter(c => c.category !== 'labor' && !formworkSupervisorIds.has(c.createdBy)),
+    [summary?.costs, formworkSupervisorIds]
+  );
+  const totalFormworkEntries = useMemo(
+    () => (summary?.formworkEntries ?? []).reduce(
+      (total, entry) => total + entry.days * entry.dailyWage + entry.extraAmount,
+      0,
+    ),
+    [summary?.formworkEntries]
+  );
+  const totalFormworkSupervisorCosts = formworkSupervisorCosts.reduce((s, c) => s + c.amount, 0);
+  const totalPourEntries = useMemo(
+    () => (summary?.pourEntries ?? []).reduce((total, entry) => total + entry.cost, 0),
+    [summary?.pourEntries]
+  );
+  const totalManualLabor = manualLaborCosts.reduce((s, c) => s + c.amount, 0);
+  const totalOtherCosts = otherCosts.reduce((s, c) => s + c.amount, 0);
+  const totalFormworkWork = totalFormworkEntries + totalFormworkSupervisorCosts;
+  const totalLabor = totalFormworkWork + totalPourEntries + totalManualLabor;
 
   // Computed labor total when quantity mode is on
   const computedLaborTotal = useMemo(() => {
@@ -592,8 +619,10 @@ export default function ManagerProjectDetails() {
           <View style={s.overviewGrid}>
             {[
               { label: 'إجمالي التكاليف',       value: summary.totalCosts,     color: colors.primary },
-              { label: 'الطوبار والصب',          value: totalLabor,             color: colors.foreground },
-              { label: 'المواد والمشتريات',      value: summary.totalMaterials, color: colors.foreground },
+              { label: 'أعمال مسؤول الطوبار',    value: totalFormworkWork,      color: colors.foreground },
+              { label: 'أعمال مسؤول الصب',       value: totalPourEntries,       color: colors.foreground },
+              { label: 'البنود اليدوية',         value: totalManualLabor,       color: colors.accent },
+              { label: 'التكاليف الأخرى',        value: totalOtherCosts,        color: colors.foreground },
               { label: 'الدفعات المسددة',        value: summary.totalPayments,  color: colors.foreground },
             ].map(card => (
               <View key={card.label} style={[s.summaryCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -612,6 +641,9 @@ export default function ManagerProjectDetails() {
               <Feather name="plus-circle" size={20} color={colors.primary} />
               <Text style={{ fontFamily: 'Cairo_700Bold', color: colors.primary }}>إضافة مصروف / أجرة صنايعي</Text>
             </Pressable>
+            <Text style={[s.costsHint, { color: colors.mutedForeground }]}>
+              مصاريف مسؤول الطوبار الإضافية معروضة في تبويب الطوبار والصب مع يومياته.
+            </Text>
             {otherCosts.map(cost => (
               <CostCard key={cost.id} cost={cost} colors={colors} formatJOD={formatJOD}
                 onEdit={() => openEditCost(cost)} onDelete={() => handleDeleteCost(cost)} />
@@ -631,24 +663,56 @@ export default function ManagerProjectDetails() {
               <Text style={{ fontFamily: 'Cairo_700Bold', color: colors.primary }}>إضافة بند طوبار / صب</Text>
             </Pressable>
 
-            {/* Summary strip */}
-            {laborCosts.length > 0 && (
-              <View style={[s.laborTotal, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                <Text style={[s.laborTotalLabel, { color: colors.mutedForeground }]}>الإجمالي</Text>
-                <Text style={[s.laborTotalValue, { color: colors.primary }]}>{formatJOD(totalLabor)}</Text>
-              </View>
+            {/* Each source has its own total; none is included in another source. */}
+            <View style={s.laborSummaryGrid}>
+              {[
+                { label: 'أعمال الطوبار', value: totalFormworkWork, color: colors.primary },
+                { label: 'أعمال الصب', value: totalPourEntries, color: colors.accent },
+                { label: 'بنود يدوية', value: totalManualLabor, color: colors.foreground },
+              ].map(item => (
+                <View key={item.label} style={[s.laborSummaryCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                  <Text style={[s.laborSummaryLabel, { color: colors.mutedForeground }]}>{item.label}</Text>
+                  <Text style={[s.laborSummaryValue, { color: item.color }]}>{formatJOD(item.value)}</Text>
+                </View>
+              ))}
+            </View>
+
+            <View style={[s.totalLaborStrip, { backgroundColor: colors.primary + '12', borderColor: colors.primary + '40' }]}>
+              <Text style={[s.laborTotalLabel, { color: colors.mutedForeground }]}>إجمالي الطوبار والصب والبنود اليدوية</Text>
+              <Text style={[s.laborTotalValue, { color: colors.primary }]}>{formatJOD(totalLabor)}</Text>
+            </View>
+
+            <Text style={[s.laborSectionTitle, { color: colors.foreground }]}>يوميات مسؤول الطوبار</Text>
+            {summary.formworkEntries.map(entry => (
+              <FormworkEntryCard key={`formwork_${entry.id}`} entry={entry} colors={colors} formatJOD={formatJOD} />
+            ))}
+            {summary.formworkEntries.length === 0 && (
+              <Text style={[s.emptyLaborText, { color: colors.mutedForeground }]}>لا توجد يوميات طوبار لهذا المشروع</Text>
             )}
 
-            {laborCosts.map(cost => (
-              <CostCard key={cost.id} cost={cost} colors={colors} formatJOD={formatJOD}
+            <Text style={[s.laborSectionTitle, { color: colors.foreground }]}>مصاريف مسؤول الطوبار الإضافية</Text>
+            {formworkSupervisorCosts.map(cost => (
+              <CostCard key={`supervisor_cost_${cost.id}`} cost={cost} colors={colors} formatJOD={formatJOD} editable={false} />
+            ))}
+            {formworkSupervisorCosts.length === 0 && (
+              <Text style={[s.emptyLaborText, { color: colors.mutedForeground }]}>لا توجد مصاريف إضافية لمسؤول الطوبار</Text>
+            )}
+
+            <Text style={[s.laborSectionTitle, { color: colors.foreground }]}>أعمال مسؤول الصب</Text>
+            {summary.pourEntries.map(entry => (
+              <PourEntryCard key={`pour_${entry.id}`} entry={entry} colors={colors} formatJOD={formatJOD} />
+            ))}
+            {summary.pourEntries.length === 0 && (
+              <Text style={[s.emptyLaborText, { color: colors.mutedForeground }]}>لا توجد إدخالات صب لهذا المشروع</Text>
+            )}
+
+            <Text style={[s.laborSectionTitle, { color: colors.foreground }]}>بنود يدوية أضافها المدير</Text>
+            {manualLaborCosts.map(cost => (
+              <CostCard key={`manual_labor_${cost.id}`} cost={cost} colors={colors} formatJOD={formatJOD}
                 onEdit={() => openEditCost(cost)} onDelete={() => handleDeleteCost(cost)} />
             ))}
-            {laborCosts.length === 0 && (
-              <View style={{ alignItems: 'center', paddingVertical: 48 }}>
-                <Feather name="tool" size={40} color={colors.mutedForeground} style={{ marginBottom: 12 }} />
-                <Text style={{ fontFamily: 'Cairo_700Bold', fontSize: 16, color: colors.foreground }}>لا يوجد بنود طوبار / صب</Text>
-                <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 13, color: colors.mutedForeground, marginTop: 4 }}>اضغط على إضافة بند أعلاه</Text>
-              </View>
+            {manualLaborCosts.length === 0 && (
+              <Text style={[s.emptyLaborText, { color: colors.mutedForeground }]}>لا توجد بنود يدوية لهذا المشروع</Text>
             )}
           </View>
         )}
@@ -772,9 +836,9 @@ export default function ManagerProjectDetails() {
 }
 
 // ─── Shared cost card component ───────────────────────────────────────
-function CostCard({ cost, colors, formatJOD, onEdit, onDelete }: {
+function CostCard({ cost, colors, formatJOD, onEdit, onDelete, editable = true }: {
   cost: CostEntry; colors: any; formatJOD: (n: number) => string;
-  onEdit: () => void; onDelete: () => void;
+  onEdit?: () => void; onDelete?: () => void; editable?: boolean;
 }) {
   return (
     <View style={[s.listItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -786,15 +850,65 @@ function CostCard({ cost, colors, formatJOD, onEdit, onDelete }: {
         <Text style={[s.listItemDate, { color: colors.mutedForeground }]}>
           {format(new Date(cost.date), 'dd MMM yyyy', { locale: ar })}
         </Text>
-        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-          {cost.invoicePhotoUrl && <Feather name="image" size={14} color={colors.accent} />}
-          <Pressable onPress={onEdit} style={[s.actionBtn, { backgroundColor: colors.accent + '1A' }]}>
-            <Feather name="edit-2" size={14} color={colors.accent} />
-          </Pressable>
-          <Pressable onPress={onDelete} style={[s.actionBtn, { backgroundColor: colors.destructive + '1A' }]}>
-            <Feather name="trash-2" size={14} color={colors.destructive} />
-          </Pressable>
+        {editable && (
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+            {cost.invoicePhotoUrl && <Feather name="image" size={14} color={colors.accent} />}
+            <Pressable onPress={onEdit} style={[s.actionBtn, { backgroundColor: colors.accent + '1A' }]}>
+              <Feather name="edit-2" size={14} color={colors.accent} />
+            </Pressable>
+            <Pressable onPress={onDelete} style={[s.actionBtn, { backgroundColor: colors.destructive + '1A' }]}>
+              <Feather name="trash-2" size={14} color={colors.destructive} />
+            </Pressable>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+function FormworkEntryCard({ entry, colors, formatJOD }: {
+  entry: FormworkEntry; colors: any; formatJOD: (n: number) => string;
+}) {
+  const total = entry.days * entry.dailyWage + entry.extraAmount;
+  return (
+    <View style={[s.workItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <View style={[s.workIcon, { backgroundColor: colors.primary + '18' }]}>
+        <Feather name="users" size={18} color={colors.primary} />
+      </View>
+      <View style={s.workContent}>
+        <View style={s.workHeader}>
+          <Text style={[s.workTitle, { color: colors.foreground }]}>{entry.craftsmanName}</Text>
+          <Text style={[s.workAmount, { color: colors.primary }]}>{formatJOD(total)}</Text>
         </View>
+        <Text style={[s.workMeta, { color: colors.mutedForeground }]}>
+          {format(new Date(entry.date), 'dd MMM yyyy', { locale: ar })} • {entry.days} {entry.days === 1 ? 'يوم' : 'أيام'}
+        </Text>
+        <Text style={[s.workMeta, { color: colors.mutedForeground }]}>
+          اليومية: {formatJOD(entry.dailyWage)}
+          {entry.extraAmount > 0 ? ` • إضافي: ${formatJOD(entry.extraAmount)}` : ''}
+        </Text>
+        {entry.notes && <Text style={[s.workNotes, { color: colors.mutedForeground }]}>{entry.notes}</Text>}
+      </View>
+    </View>
+  );
+}
+
+function PourEntryCard({ entry, colors, formatJOD }: {
+  entry: PourEntry; colors: any; formatJOD: (n: number) => string;
+}) {
+  return (
+    <View style={[s.workItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <View style={[s.workIcon, { backgroundColor: colors.accent + '18' }]}>
+        <Feather name="droplet" size={18} color={colors.accent} />
+      </View>
+      <View style={s.workContent}>
+        <View style={s.workHeader}>
+          <Text style={[s.workTitle, { color: colors.foreground }]}>{entry.description}</Text>
+          <Text style={[s.workAmount, { color: colors.accent }]}>{formatJOD(entry.cost)}</Text>
+        </View>
+        <Text style={[s.workMeta, { color: colors.mutedForeground }]}>
+          {format(new Date(entry.date), 'dd MMM yyyy', { locale: ar })} • {entry.numWorkers} {entry.numWorkers === 1 ? 'عامل' : 'عمال'} • {entry.numDays} {entry.numDays === 1 ? 'يوم' : 'أيام'}
+        </Text>
       </View>
     </View>
   );
@@ -821,9 +935,24 @@ const s = StyleSheet.create({
   summaryLabel:     { fontFamily: 'Cairo_600SemiBold', fontSize: 13, marginBottom: 8 },
   summaryValue:     { fontFamily: 'Cairo_700Bold', fontSize: 20 },
   addBtn:           { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16, borderRadius: 12, borderWidth: 1, marginBottom: 16 },
-  laborTotal:       { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, borderRadius: 10, borderWidth: 1, marginBottom: 12 },
+  costsHint:        { fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'center', marginTop: -6, marginBottom: 14 },
+  laborSummaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
+  laborSummaryCard: { flex: 1, minWidth: '30%', padding: 12, borderRadius: 10, borderWidth: 1 },
+  laborSummaryLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 11, marginBottom: 5 },
+  laborSummaryValue: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
+  totalLaborStrip:  { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, borderRadius: 10, borderWidth: 1, marginBottom: 18 },
   laborTotalLabel:  { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
   laborTotalValue:  { fontFamily: 'Cairo_700Bold', fontSize: 18 },
+  laborSectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 16, marginTop: 8, marginBottom: 10 },
+  emptyLaborText:  { fontFamily: 'Cairo_400Regular', fontSize: 13, textAlign: 'center', paddingVertical: 16 },
+  workItem:        { flexDirection: 'row', alignItems: 'flex-start', padding: 14, borderRadius: 12, borderWidth: 1, marginBottom: 10 },
+  workIcon:        { width: 38, height: 38, borderRadius: 19, justifyContent: 'center', alignItems: 'center', marginRight: 10 },
+  workContent:     { flex: 1 },
+  workHeader:      { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 },
+  workTitle:       { fontFamily: 'Cairo_700Bold', fontSize: 14, flex: 1 },
+  workAmount:      { fontFamily: 'Cairo_700Bold', fontSize: 14 },
+  workMeta:        { fontFamily: 'Cairo_400Regular', fontSize: 12, marginTop: 3 },
+  workNotes:       { fontFamily: 'Cairo_400Regular', fontSize: 12, marginTop: 4 },
   listItem:         { padding: 16, borderRadius: 12, borderWidth: 1, marginBottom: 12 },
   listItemHeader:   { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
   listItemTitle:    { fontFamily: 'Cairo_700Bold', fontSize: 15, flex: 1, marginRight: 8 },
