@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, timestamp, numeric, date } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, timestamp, numeric, date, boolean, unique } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -92,12 +92,60 @@ export const logsTable = pgTable("logs", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// One periodic WhatsApp report configuration per manager.
+export const whatsappReportSettingsTable = pgTable(
+  "whatsapp_report_settings",
+  {
+    id: serial("id").primaryKey(),
+    managerId: integer("manager_id").notNull(),
+    recipientPhone: text("recipient_phone").notNull(),
+    reportType: text("report_type").notNull(), // formwork_supervisor | pour_supervisor | accountant
+    reportUserId: integer("report_user_id").notNull(),
+    enabled: boolean("enabled").notNull().default(false),
+    scheduleType: text("schedule_type").notNull().default("monthly"), // daily | weekly | monthly
+    scheduleDay: integer("schedule_day").notNull().default(1), // weekday 0-6 or month day 1-28
+    sendHour: integer("send_hour").notNull().default(8),
+    sendMinute: integer("send_minute").notNull().default(0),
+    periodType: text("period_type").notNull().default("days"), // days | since_last
+    periodDays: integer("period_days").notNull().default(7),
+    timezone: text("timezone").notNull().default("Asia/Amman"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [unique("whatsapp_report_settings_manager_id_unique").on(table.managerId)],
+);
+
+export const whatsappReportDeliveriesTable = pgTable(
+  "whatsapp_report_deliveries",
+  {
+    id: serial("id").primaryKey(),
+    settingsId: integer("settings_id").notNull(),
+    dedupeKey: text("dedupe_key").notNull(),
+    kind: text("kind").notNull().default("scheduled"), // scheduled | manual
+    periodFrom: date("period_from", { mode: "string" }).notNull(),
+    periodTo: date("period_to", { mode: "string" }).notNull(),
+    status: text("status").notNull().default("pending"), // pending | sent | failed
+    messageId: text("message_id"),
+    errorMessage: text("error_message"),
+    attemptCount: integer("attempt_count").notNull().default(1),
+    claimToken: text("claim_token"),
+    attemptedAt: timestamp("attempted_at", { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+  (table) => [unique("whatsapp_report_deliveries_dedupe_key_unique").on(table.dedupeKey)],
+);
+
 export const insertFormworkEntrySchema = createInsertSchema(formworkEntriesTable).omit({ id: true, createdAt: true });
 export const insertPourEntrySchema = createInsertSchema(pourEntriesTable).omit({ id: true, createdAt: true });
 export const insertCostSchema = createInsertSchema(costsTable).omit({ id: true, createdAt: true });
 export const insertBudgetSchema = createInsertSchema(budgetsTable).omit({ id: true, createdAt: true });
 export const insertAccountantPaymentSchema = createInsertSchema(accountantPaymentsTable).omit({ id: true, createdAt: true });
 export const insertPaymentSchema = createInsertSchema(paymentsTable).omit({ id: true, createdAt: true });
+export const insertWhatsAppReportSettingsSchema = createInsertSchema(whatsappReportSettingsTable).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
 export type FormworkEntryRow = typeof formworkEntriesTable.$inferSelect;
 export type PourEntryRow = typeof pourEntriesTable.$inferSelect;
 export type CostRow = typeof costsTable.$inferSelect;
@@ -105,4 +153,6 @@ export type BudgetRow = typeof budgetsTable.$inferSelect;
 export type AccountantPaymentRow = typeof accountantPaymentsTable.$inferSelect;
 export type PaymentRow = typeof paymentsTable.$inferSelect;
 export type LogRow = typeof logsTable.$inferSelect;
+export type WhatsAppReportSettingsRow = typeof whatsappReportSettingsTable.$inferSelect;
+export type WhatsAppReportDeliveryRow = typeof whatsappReportDeliveriesTable.$inferSelect;
 export type InsertFormworkEntry = z.infer<typeof insertFormworkEntrySchema>;

@@ -1196,6 +1196,145 @@ export const ExportReportResponse = zod.object({
 
 
 /**
+ * @summary Get the manager's periodic WhatsApp report settings
+ */
+export const getWhatsAppReportSettingsResponseScheduleDayMin = 0;
+export const getWhatsAppReportSettingsResponseScheduleDayMax = 28;
+
+export const getWhatsAppReportSettingsResponseSendHourMin = 0;
+export const getWhatsAppReportSettingsResponseSendHourMax = 23;
+
+export const getWhatsAppReportSettingsResponseSendMinuteMin = 0;
+export const getWhatsAppReportSettingsResponseSendMinuteMax = 59;
+
+export const getWhatsAppReportSettingsResponsePeriodDaysMax = 365;
+
+
+
+export const GetWhatsAppReportSettingsResponse = zod.object({
+  "id": zod.int(),
+  "managerId": zod.int(),
+  "recipientPhone": zod.string(),
+  "reportType": zod.enum(['formwork_supervisor', 'pour_supervisor', 'accountant']),
+  "reportUserId": zod.int(),
+  "enabled": zod.boolean(),
+  "scheduleType": zod.enum(['daily', 'weekly', 'monthly']),
+  "scheduleDay": zod.int().min(getWhatsAppReportSettingsResponseScheduleDayMin).max(getWhatsAppReportSettingsResponseScheduleDayMax),
+  "sendHour": zod.int().min(getWhatsAppReportSettingsResponseSendHourMin).max(getWhatsAppReportSettingsResponseSendHourMax),
+  "sendMinute": zod.int().min(getWhatsAppReportSettingsResponseSendMinuteMin).max(getWhatsAppReportSettingsResponseSendMinuteMax),
+  "periodType": zod.enum(['days', 'since_last']),
+  "periodDays": zod.int().min(1).max(getWhatsAppReportSettingsResponsePeriodDaysMax),
+  "timezone": zod.string(),
+  "whatsappConfigured": zod.boolean(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary Save the manager's periodic WhatsApp report settings
+ */
+export const saveWhatsAppReportSettingsBodyScheduleDayMin = 0;
+export const saveWhatsAppReportSettingsBodyScheduleDayMax = 28;
+
+export const saveWhatsAppReportSettingsBodySendHourMin = 0;
+export const saveWhatsAppReportSettingsBodySendHourMax = 23;
+
+export const saveWhatsAppReportSettingsBodySendMinuteMin = 0;
+export const saveWhatsAppReportSettingsBodySendMinuteMax = 59;
+
+export const saveWhatsAppReportSettingsBodyPeriodDaysMax = 365;
+
+
+
+export const SaveWhatsAppReportSettingsBody = zod.object({
+  "recipientPhone": zod.string(),
+  "reportType": zod.enum(['formwork_supervisor', 'pour_supervisor', 'accountant']),
+  "reportUserId": zod.int(),
+  "enabled": zod.boolean(),
+  "scheduleType": zod.enum(['daily', 'weekly', 'monthly']),
+  "scheduleDay": zod.int().min(saveWhatsAppReportSettingsBodyScheduleDayMin).max(saveWhatsAppReportSettingsBodyScheduleDayMax),
+  "sendHour": zod.int().min(saveWhatsAppReportSettingsBodySendHourMin).max(saveWhatsAppReportSettingsBodySendHourMax),
+  "sendMinute": zod.int().min(saveWhatsAppReportSettingsBodySendMinuteMin).max(saveWhatsAppReportSettingsBodySendMinuteMax),
+  "periodType": zod.enum(['days', 'since_last']),
+  "periodDays": zod.int().min(1).max(saveWhatsAppReportSettingsBodyPeriodDaysMax)
+})
+
+export const saveWhatsAppReportSettingsResponseScheduleDayMin = 0;
+export const saveWhatsAppReportSettingsResponseScheduleDayMax = 28;
+
+export const saveWhatsAppReportSettingsResponseSendHourMin = 0;
+export const saveWhatsAppReportSettingsResponseSendHourMax = 23;
+
+export const saveWhatsAppReportSettingsResponseSendMinuteMin = 0;
+export const saveWhatsAppReportSettingsResponseSendMinuteMax = 59;
+
+export const saveWhatsAppReportSettingsResponsePeriodDaysMax = 365;
+
+
+
+export const SaveWhatsAppReportSettingsResponse = zod.object({
+  "id": zod.int(),
+  "managerId": zod.int(),
+  "recipientPhone": zod.string(),
+  "reportType": zod.enum(['formwork_supervisor', 'pour_supervisor', 'accountant']),
+  "reportUserId": zod.int(),
+  "enabled": zod.boolean(),
+  "scheduleType": zod.enum(['daily', 'weekly', 'monthly']),
+  "scheduleDay": zod.int().min(saveWhatsAppReportSettingsResponseScheduleDayMin).max(saveWhatsAppReportSettingsResponseScheduleDayMax),
+  "sendHour": zod.int().min(saveWhatsAppReportSettingsResponseSendHourMin).max(saveWhatsAppReportSettingsResponseSendHourMax),
+  "sendMinute": zod.int().min(saveWhatsAppReportSettingsResponseSendMinuteMin).max(saveWhatsAppReportSettingsResponseSendMinuteMax),
+  "periodType": zod.enum(['days', 'since_last']),
+  "periodDays": zod.int().min(1).max(saveWhatsAppReportSettingsResponsePeriodDaysMax),
+  "timezone": zod.string(),
+  "whatsappConfigured": zod.boolean(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary Generate and send the configured report immediately
+ */
+export const SendWhatsAppReportNowResponse = zod.object({
+  "ok": zod.boolean(),
+  "message": zod.string(),
+  "delivery": zod.object({
+  "id": zod.int(),
+  "settingsId": zod.int(),
+  "kind": zod.enum(['scheduled', 'manual']),
+  "periodFrom": zod.string(),
+  "periodTo": zod.string(),
+  "status": zod.enum(['pending', 'sent', 'failed']),
+  "messageId": zod.string().nullish(),
+  "errorMessage": zod.string().nullish(),
+  "attemptCount": zod.int(),
+  "attemptedAt": zod.string(),
+  "completedAt": zod.string().nullish()
+})
+})
+
+
+/**
+ * @summary List recent WhatsApp report delivery attempts
+ */
+export const ListWhatsAppReportDeliveriesResponseItem = zod.object({
+  "id": zod.int(),
+  "settingsId": zod.int(),
+  "kind": zod.enum(['scheduled', 'manual']),
+  "periodFrom": zod.string(),
+  "periodTo": zod.string(),
+  "status": zod.enum(['pending', 'sent', 'failed']),
+  "messageId": zod.string().nullish(),
+  "errorMessage": zod.string().nullish(),
+  "attemptCount": zod.int(),
+  "attemptedAt": zod.string(),
+  "completedAt": zod.string().nullish()
+})
+export const ListWhatsAppReportDeliveriesResponse = zod.array(ListWhatsAppReportDeliveriesResponseItem)
+
+
+/**
  * @summary Upload an invoice photo (base64) and get back a URL
  */
 export const UploadInvoicePhotoBody = zod.object({

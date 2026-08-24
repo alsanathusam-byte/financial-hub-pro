@@ -9,6 +9,7 @@ import financeRouter from "./finance";
 import logsRouter from "./logs";
 import reportsRouter from "./reports";
 import uploadsRouter from "./uploads";
+import whatsappRouter from "./whatsapp";
 
 const router: IRouter = Router();
 
@@ -22,5 +23,6 @@ router.use(financeRouter);
 router.use(logsRouter);
 router.use(reportsRouter);
 router.use(uploadsRouter);
+router.use(whatsappRouter);
 
 export default router;

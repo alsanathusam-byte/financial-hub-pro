@@ -21,6 +21,7 @@ tags:
   - name: payments
   - name: logs
   - name: reports
+  - name: whatsapp
   - name: uploads
 paths:
   /healthz:
@@ -796,6 +797,61 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ExportResponse"
+  /whatsapp/report-settings:
+    get:
+      operationId: getWhatsAppReportSettings
+      tags: [whatsapp]
+      summary: Get the manager's periodic WhatsApp report settings
+      responses:
+        "200":
+          description: WhatsApp report settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WhatsAppReportSettings"
+    put:
+      operationId: saveWhatsAppReportSettings
+      tags: [whatsapp]
+      summary: Save the manager's periodic WhatsApp report settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveWhatsAppReportSettingsRequest"
+      responses:
+        "200":
+          description: Saved settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WhatsAppReportSettings"
+  /whatsapp/report-settings/test:
+    post:
+      operationId: sendWhatsAppReportNow
+      tags: [whatsapp]
+      summary: Generate and send the configured report immediately
+      responses:
+        "200":
+          description: Report sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WhatsAppSendResponse"
+  /whatsapp/report-deliveries:
+    get:
+      operationId: listWhatsAppReportDeliveries
+      tags: [whatsapp]
+      summary: List recent WhatsApp report delivery attempts
+      responses:
+        "200":
+          description: Delivery attempts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WhatsAppReportDelivery"
   /uploads/invoice:
     post:
       operationId: uploadInvoicePhoto
@@ -1339,3 +1395,74 @@ components:
         url: { type: string }
         filename: { type: string }
       required: [url, filename]
+    WhatsAppReportSettings:
+      type: object
+      properties:
+        id: { type: integer }
+        managerId: { type: integer }
+        recipientPhone: { type: string }
+        reportType:
+          type: string
+          enum: [formwork_supervisor, pour_supervisor, accountant]
+        reportUserId: { type: integer }
+        enabled: { type: boolean }
+        scheduleType:
+          type: string
+          enum: [daily, weekly, monthly]
+        scheduleDay: { type: integer, minimum: 0, maximum: 28 }
+        sendHour: { type: integer, minimum: 0, maximum: 23 }
+        sendMinute: { type: integer, minimum: 0, maximum: 59 }
+        periodType:
+          type: string
+          enum: [days, since_last]
+        periodDays: { type: integer, minimum: 1, maximum: 365 }
+        timezone: { type: string }
+        whatsappConfigured: { type: boolean }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+      required: [id, managerId, recipientPhone, reportType, reportUserId, enabled, scheduleType, scheduleDay, sendHour, sendMinute, periodType, periodDays, timezone, whatsappConfigured, createdAt, updatedAt]
+    SaveWhatsAppReportSettingsRequest:
+      type: object
+      properties:
+        recipientPhone: { type: string }
+        reportType:
+          type: string
+          enum: [formwork_supervisor, pour_supervisor, accountant]
+        reportUserId: { type: integer }
+        enabled: { type: boolean }
+        scheduleType:
+          type: string
+          enum: [daily, weekly, monthly]
+        scheduleDay: { type: integer, minimum: 0, maximum: 28 }
+        sendHour: { type: integer, minimum: 0, maximum: 23 }
+        sendMinute: { type: integer, minimum: 0, maximum: 59 }
+        periodType:
+          type: string
+          enum: [days, since_last]
+        periodDays: { type: integer, minimum: 1, maximum: 365 }
+      required: [recipientPhone, reportType, reportUserId, enabled, scheduleType, scheduleDay, sendHour, sendMinute, periodType, periodDays]
+    WhatsAppReportDelivery:
+      type: object
+      properties:
+        id: { type: integer }
+        settingsId: { type: integer }
+        kind: { type: string, enum: [scheduled, manual] }
+        periodFrom: { type: string }
+        periodTo: { type: string }
+        status:
+          type: string
+          enum: [pending, sent, failed]
+        messageId: { type: string, nullable: true }
+        errorMessage: { type: string, nullable: true }
+        attemptCount: { type: integer }
+        attemptedAt: { type: string }
+        completedAt: { type: string, nullable: true }
+      required: [id, settingsId, kind, periodFrom, periodTo, status, attemptCount, attemptedAt]
+    WhatsAppSendResponse:
+      type: object
+      properties:
+        ok: { type: boolean }
+        message: { type: string }
+        delivery:
+          $ref: "#/components/schemas/WhatsAppReportDelivery"
+      required: [ok, message, delivery]

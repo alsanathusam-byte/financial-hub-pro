@@ -1,2 +1,3 @@
 - [Orval zod v4 imports](orval-zod-v4.md) — orval emits zod-v4 syntax but imports `zod`; codegen script rewrites imports to `zod/v4` via sed. Don't "fix" the sed away.
 - [pdfkit in esbuild bundle](pdfkit-esbuild.md) — pdfkit needs `@swc/helpers` dep and a `font:` option at construction (bundled .afm files missing); Arabic TTF from @expo-google-fonts/cairo.
+- [WhatsApp report delivery safety](whatsapp-report-delivery-safety.md) — never retry an ambiguous WhatsApp PDF send automatically; one scheduled occurrence has one durable delivery record.
