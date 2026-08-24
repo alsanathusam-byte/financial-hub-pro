@@ -1,15 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import {
-  View, Text, StyleSheet, Pressable, ScrollView,
+  View, Text, StyleSheet, Pressable, TextInput,
   ActivityIndicator, Alert,
 } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import {
   useGetSupervisorReport,
   customFetch,
+  createCost,
   getGetSupervisorReportQueryKey,
+  useListProjects,
 } from '@workspace/api-client-react';
 import { DayPickerDropdown } from '@/components/DayPickerDropdown';
+import { ProjectPickerDropdown } from '@/components/ProjectPickerDropdown';
+import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
@@ -19,15 +23,30 @@ import { ar } from 'date-fns/locale';
 const formatJOD = (n: number) =>
   `${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
 
+function todayDateOnly(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
 export default function FormworkHome() {
   const colors = useColors();
   const router  = useRouter();
   const queryClient = useQueryClient();
+  const { data: projects } = useListProjects();
+  const activeProjects = useMemo(
+    () => (projects ?? []).filter(project => project.status === 'active'),
+    [projects],
+  );
 
   // Date-range filter for home summary
   const [filterFrom, setFilterFrom] = useState('');
   const [filterTo,   setFilterTo]   = useState('');
   const [showFilter, setShowFilter] = useState(false);
+  const [quickExpenseDate, setQuickExpenseDate] = useState(todayDateOnly());
+  const [quickExpenseProjectId, setQuickExpenseProjectId] = useState<number | null>(null);
+  const [sharqawiAmount, setSharqawiAmount] = useState('');
+  const [brickAmount, setBrickAmount] = useState('');
+  const [savingQuickExpenses, setSavingQuickExpenses] = useState(false);
 
   const reportParams = useMemo(() => {
     const p: Record<string, string> = {};
@@ -74,6 +93,48 @@ export default function FormworkHome() {
       next.has(date) ? next.delete(date) : next.add(date);
       return next;
     });
+
+  const saveFixedExpenses = async () => {
+    const entries = [
+      { amount: sharqawiAmount, description: 'أجور صب شرقاوي' },
+      { amount: brickAmount, description: 'أجور بناء طوب' },
+    ].filter(item => item.amount.trim() !== '');
+    const projectId = quickExpenseProjectId;
+    if (!projectId) {
+      Alert.alert('المشروع مطلوب', 'اختر المشروع المرتبط بالمبلغ أولًا.');
+      return;
+    }
+    if (!quickExpenseDate) {
+      Alert.alert('التاريخ مطلوب', 'اختر تاريخ المصروف أولًا.');
+      return;
+    }
+    if (!entries.length) {
+      Alert.alert('المبلغ مطلوب', 'أدخل مبلغًا واحدًا على الأقل.');
+      return;
+    }
+    if (entries.some(item => !Number.isFinite(Number(item.amount)) || Number(item.amount) <= 0)) {
+      Alert.alert('مبلغ غير صالح', 'يجب أن يكون كل مبلغ رقمًا أكبر من صفر.');
+      return;
+    }
+    setSavingQuickExpenses(true);
+    try {
+      await Promise.all(entries.map(item => createCost({
+        projectId,
+        date: quickExpenseDate,
+        amount: Number(item.amount),
+        description: item.description,
+        category: 'wages',
+      })));
+      queryClient.invalidateQueries({ queryKey: getGetSupervisorReportQueryKey() });
+      setSharqawiAmount('');
+      setBrickAmount('');
+      Alert.alert('تم الحفظ', `تم تسجيل ${entries.length === 2 ? 'البندين' : 'البند'} ضمن مصاريف المشرف.`);
+    } catch (e: any) {
+      Alert.alert('تعذر الحفظ', e?.message ?? 'فشل تسجيل المبلغ، حاول مجددًا.');
+    } finally {
+      setSavingQuickExpenses(false);
+    }
+  };
 
   // Group last 30 distinct days by date, newest first
   const dayGroups = useMemo(() => {
@@ -123,9 +184,10 @@ export default function FormworkHome() {
   }
 
   return (
-    <ScrollView
+    <KeyboardAwareScrollViewCompat
       style={[styles.container, { backgroundColor: colors.background }]}
       contentContainerStyle={{ paddingBottom: 32 }}
+      bottomOffset={24}
     >
       {/* ── Summary header ── */}
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
@@ -219,6 +281,80 @@ export default function FormworkHome() {
               <Text style={[styles.actionLabel, { color: colors.foreground }]}>{a.label}</Text>
             </Pressable>
           ))}
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <View style={[styles.fixedWagesCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.fixedWagesHeader}>
+            <View style={[styles.fixedWagesIcon, { backgroundColor: colors.accent + '18' }]}>
+              <Feather name="dollar-sign" size={18} color={colors.accent} />
+            </View>
+            <View style={styles.fixedWagesTitleWrap}>
+              <Text style={[styles.fixedWagesTitle, { color: colors.foreground }]}>أجور إضافية</Text>
+              <Text style={[styles.fixedWagesSubtitle, { color: colors.mutedForeground }]}>سجّل كل بند كمصروف مشرف مستقل</Text>
+            </View>
+          </View>
+
+          <Text style={[styles.fieldLabel, { color: colors.foreground }]}>المشروع والتاريخ</Text>
+          <View style={styles.fixedWagesSelectors}>
+            <View style={styles.selectorHalf}>
+              <ProjectPickerDropdown
+                value={quickExpenseProjectId}
+                onSelect={setQuickExpenseProjectId}
+                projects={activeProjects}
+                placeholder="اختر المشروع"
+              />
+            </View>
+            <View style={styles.selectorHalf}>
+              <DayPickerDropdown
+                value={quickExpenseDate}
+                onSelect={setQuickExpenseDate}
+                daysBack={365}
+                placeholder="اختر التاريخ"
+              />
+            </View>
+          </View>
+
+          <Text style={[styles.fieldLabel, { color: colors.foreground }]}>المبالغ (د.أ)</Text>
+          <View style={[styles.fixedWageRow, { borderColor: colors.border, backgroundColor: colors.background }]}>
+            <View style={[styles.fixedWageDot, { backgroundColor: colors.accent }]} />
+            <Text style={[styles.fixedWageLabel, { color: colors.foreground }]}>أجور صب شرقاوي</Text>
+            <TextInput
+              testID="sharqawi-wages-amount"
+              style={[styles.fixedWageInput, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.input }]}
+              value={sharqawiAmount}
+              onChangeText={setSharqawiAmount}
+              placeholder="0.00"
+              placeholderTextColor={colors.mutedForeground}
+              keyboardType="decimal-pad"
+              textAlign="left"
+            />
+          </View>
+          <View style={[styles.fixedWageRow, { borderColor: colors.border, backgroundColor: colors.background }]}>
+            <View style={[styles.fixedWageDot, { backgroundColor: colors.primary }]} />
+            <Text style={[styles.fixedWageLabel, { color: colors.foreground }]}>أجور بناء طوب</Text>
+            <TextInput
+              testID="brick-building-wages-amount"
+              style={[styles.fixedWageInput, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.input }]}
+              value={brickAmount}
+              onChangeText={setBrickAmount}
+              placeholder="0.00"
+              placeholderTextColor={colors.mutedForeground}
+              keyboardType="decimal-pad"
+              textAlign="left"
+            />
+          </View>
+          <Pressable
+            testID="save-fixed-formwork-wages"
+            style={({ pressed }) => [styles.saveFixedWagesButton, { backgroundColor: colors.primary, opacity: pressed || savingQuickExpenses ? 0.75 : 1 }]}
+            onPress={saveFixedExpenses}
+            disabled={savingQuickExpenses}
+          >
+            {savingQuickExpenses
+              ? <ActivityIndicator color={colors.primaryForeground} />
+              : <><Feather name="check" size={17} color={colors.primaryForeground} /><Text style={[styles.saveFixedWagesText, { color: colors.primaryForeground }]}>حفظ الأجور</Text></>}
+          </Pressable>
         </View>
       </View>
 
@@ -353,7 +489,7 @@ export default function FormworkHome() {
           })
         )}
       </View>
-    </ScrollView>
+    </KeyboardAwareScrollViewCompat>
   );
 }
 
@@ -389,6 +525,21 @@ const styles = StyleSheet.create({
   actionLabel:    { fontFamily: 'Cairo_700Bold', fontSize: 13, textAlign: 'center' },
 
   section:       { paddingHorizontal: 16 },
+  fixedWagesCard: { borderWidth: 1, borderRadius: 14, padding: 14, marginBottom: 20 },
+  fixedWagesHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 },
+  fixedWagesIcon: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  fixedWagesTitleWrap: { flex: 1 },
+  fixedWagesTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
+  fixedWagesSubtitle: { fontFamily: 'Cairo_400Regular', fontSize: 11, marginTop: 2 },
+  fieldLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginBottom: 7, textAlign: 'left' },
+  fixedWagesSelectors: { flexDirection: 'row', gap: 8, marginBottom: 14 },
+  selectorHalf: { flex: 1 },
+  fixedWageRow: { minHeight: 54, borderWidth: 1, borderRadius: 10, padding: 8, paddingLeft: 10, flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  fixedWageDot: { width: 8, height: 8, borderRadius: 4 },
+  fixedWageLabel: { flex: 1, fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
+  fixedWageInput: { width: 82, height: 38, borderWidth: 1, borderRadius: 7, paddingHorizontal: 8, fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
+  saveFixedWagesButton: { height: 46, borderRadius: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginTop: 4 },
+  saveFixedWagesText: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
   emptyState:    { alignItems: 'center', paddingVertical: 40 },
 
