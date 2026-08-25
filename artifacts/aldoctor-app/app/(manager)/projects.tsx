@@ -33,14 +33,6 @@ export default function ManagerProjects() {
     }
   };
 
-  if (isLoading) {
-    return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
-  }
-
   // Keep the optimistic order while the server persists it, then fall back to
   // the server's durable order after the mutation completes.
   const allProjects = React.useMemo<Project[]>(() => {
@@ -52,6 +44,14 @@ export default function ManagerProjects() {
     const byId = new Map(serverProjects.map((project) => [project.id, project]));
     return ids.map((id) => byId.get(id)).filter((project): project is Project => Boolean(project));
   }, [projects, localOrderIds]);
+
+  if (isLoading) {
+    return (
+      <View style={[styles.center, { backgroundColor: colors.background }]}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
 
   const moveProject = (index: number, direction: -1 | 1) => {
     if (reorderMutation.isPending) return;
