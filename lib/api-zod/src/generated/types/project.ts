@@ -12,6 +12,7 @@ export interface Project {
   name: string;
   location?: string | null;
   status: ProjectStatus;
+  displayOrder: number;
   totalCosts: number;
   createdAt: string;
 }

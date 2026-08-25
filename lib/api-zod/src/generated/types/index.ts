@@ -59,6 +59,7 @@ export * from './project';
 export * from './projectIdParamParameter';
 export * from './projectStatus';
 export * from './projectSummary';
+export * from './reorderProjectsRequest';
 export * from './saveWhatsAppReportSettingsRequest';
 export * from './saveWhatsAppReportSettingsRequestPeriodType';
 export * from './saveWhatsAppReportSettingsRequestReportType';

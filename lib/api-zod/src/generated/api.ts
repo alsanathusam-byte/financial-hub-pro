@@ -161,6 +161,7 @@ export const ListProjectsResponseItem = zod.object({
   "name": zod.string(),
   "location": zod.string().nullish(),
   "status": zod.enum(['active', 'completed', 'suspended', 'archived']),
+  "displayOrder": zod.int(),
   "totalCosts": zod.number(),
   "createdAt": zod.string()
 })
@@ -180,9 +181,29 @@ export const CreateProjectResponse = zod.object({
   "name": zod.string(),
   "location": zod.string().nullish(),
   "status": zod.enum(['active', 'completed', 'suspended', 'archived']),
+  "displayOrder": zod.int(),
   "totalCosts": zod.number(),
   "createdAt": zod.string()
 })
+
+
+/**
+ * @summary Reorder projects (manager only)
+ */
+export const ReorderProjectsBody = zod.object({
+  "projectIds": zod.array(zod.int())
+})
+
+export const ReorderProjectsResponseItem = zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "location": zod.string().nullish(),
+  "status": zod.enum(['active', 'completed', 'suspended', 'archived']),
+  "displayOrder": zod.int(),
+  "totalCosts": zod.number(),
+  "createdAt": zod.string()
+})
+export const ReorderProjectsResponse = zod.array(ReorderProjectsResponseItem)
 
 
 /**
@@ -203,6 +224,7 @@ export const UpdateProjectResponse = zod.object({
   "name": zod.string(),
   "location": zod.string().nullish(),
   "status": zod.enum(['active', 'completed', 'suspended', 'archived']),
+  "displayOrder": zod.int(),
   "totalCosts": zod.number(),
   "createdAt": zod.string()
 })
@@ -226,6 +248,7 @@ export const GetProjectSummaryResponse = zod.object({
   "name": zod.string(),
   "location": zod.string().nullish(),
   "status": zod.enum(['active', 'completed', 'suspended', 'archived']),
+  "displayOrder": zod.int(),
   "totalCosts": zod.number(),
   "createdAt": zod.string()
 }),

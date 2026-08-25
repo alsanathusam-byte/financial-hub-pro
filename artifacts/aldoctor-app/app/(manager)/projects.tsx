@@ -1,21 +1,17 @@
 import React from 'react';
-import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, RefreshControl, Alert } from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import { useListProjects } from '@workspace/api-client-react';
+import { useListProjects, useReorderProjects, type Project } from '@workspace/api-client-react';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { format } from 'date-fns';
-import { ar } from 'date-fns/locale';
 
 export default function ManagerProjects() {
   const colors = useColors();
   const router = useRouter();
   
   const { data: projects, isLoading, refetch, isRefetching } = useListProjects();
-
-  const formatJOD = (amount: number) => {
-    return `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
-  };
+  const reorderMutation = useReorderProjects();
+  const [localOrderIds, setLocalOrderIds] = React.useState<number[] | null>(null);
 
   const getStatusText = (status: string) => {
     switch(status) {
@@ -45,9 +41,40 @@ export default function ManagerProjects() {
     );
   }
 
-  // Keep this list sourced from every project returned to the manager.
-  // The home screen shows the active subset, while this screen is the complete list.
-  const allProjects = projects ?? [];
+  // Keep the optimistic order while the server persists it, then fall back to
+  // the server's durable order after the mutation completes.
+  const allProjects = React.useMemo<Project[]>(() => {
+    const serverProjects = projects ?? [];
+    const serverOrder = [...serverProjects]
+      .sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id)
+      .map((project) => project.id);
+    const ids = localOrderIds ?? serverOrder;
+    const byId = new Map(serverProjects.map((project) => [project.id, project]));
+    return ids.map((id) => byId.get(id)).filter((project): project is Project => Boolean(project));
+  }, [projects, localOrderIds]);
+
+  const moveProject = (index: number, direction: -1 | 1) => {
+    if (reorderMutation.isPending) return;
+    const nextProjects = [...allProjects];
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= nextProjects.length) return;
+    [nextProjects[index], nextProjects[targetIndex]] = [nextProjects[targetIndex], nextProjects[index]];
+    const nextIds = nextProjects.map((project) => project.id);
+    setLocalOrderIds(nextIds);
+    reorderMutation.mutate(
+      { data: { projectIds: nextIds } },
+      {
+        onSuccess: () => {
+          setLocalOrderIds(null);
+          void refetch();
+        },
+        onError: () => {
+          setLocalOrderIds(null);
+          Alert.alert('تعذر حفظ الترتيب', 'أعد المحاولة مرة أخرى.');
+        },
+      },
+    );
+  };
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -58,48 +85,50 @@ export default function ManagerProjects() {
         refreshControl={
           <RefreshControl refreshing={isRefetching} onRefresh={refetch} colors={[colors.primary]} />
         }
-        renderItem={({ item }) => (
-          <Pressable 
-            style={({ pressed }) => [
-              styles.projectCard,
-              { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.8 : 1 }
-            ]}
-            onPress={() => router.push(`/(manager)/projects/${item.id}`)}
-          >
-            <View style={styles.projectHeader}>
+        renderItem={({ item, index }) => (
+          <View style={[styles.projectCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Pressable
+              style={({ pressed }) => [styles.projectHeader, { opacity: pressed ? 0.72 : 1 }]}
+              onPress={() => router.push(`/(manager)/projects/${item.id}`)}
+              accessibilityRole="button"
+              accessibilityLabel={`فتح مشروع ${item.name}`}
+            >
               <Text style={[styles.projectName, { color: colors.foreground }]}>{item.name}</Text>
               <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) + '1A' }]}>
                 <Text style={[styles.statusText, { color: getStatusColor(item.status) }]}>
                   {getStatusText(item.status)}
                 </Text>
               </View>
+            </Pressable>
+            <View style={styles.reorderControls}>
+              <Pressable
+                style={[
+                  styles.reorderButton,
+                  { borderColor: colors.border, backgroundColor: colors.background },
+                  (index === 0 || reorderMutation.isPending) && styles.disabledButton,
+                ]}
+                onPress={() => moveProject(index, -1)}
+                disabled={index === 0 || reorderMutation.isPending}
+                accessibilityRole="button"
+                accessibilityLabel={`تحريك ${item.name} إلى الأعلى`}
+              >
+                <Feather name="chevron-up" size={18} color={index === 0 ? colors.mutedForeground : colors.primary} />
+              </Pressable>
+              <Pressable
+                style={[
+                  styles.reorderButton,
+                  { borderColor: colors.border, backgroundColor: colors.background },
+                  (index === allProjects.length - 1 || reorderMutation.isPending) && styles.disabledButton,
+                ]}
+                onPress={() => moveProject(index, 1)}
+                disabled={index === allProjects.length - 1 || reorderMutation.isPending}
+                accessibilityRole="button"
+                accessibilityLabel={`تحريك ${item.name} إلى الأسفل`}
+              >
+                <Feather name="chevron-down" size={18} color={index === allProjects.length - 1 ? colors.mutedForeground : colors.primary} />
+              </Pressable>
             </View>
-            
-            {item.location && (
-              <View style={styles.projectLocationRow}>
-                <Feather name="map-pin" size={14} color={colors.mutedForeground} />
-                <Text style={[styles.projectLocation, { color: colors.mutedForeground }]}>{item.location}</Text>
-              </View>
-            )}
-            
-            <View style={styles.divider} />
-            
-            <View style={styles.projectFooter}>
-              <View>
-                <Text style={[styles.footerLabel, { color: colors.mutedForeground }]}>تاريخ الإنشاء</Text>
-                <Text style={[styles.footerValue, { color: colors.foreground }]}>
-                  {format(new Date(item.createdAt), 'dd MMM yyyy', { locale: ar })}
-                </Text>
-              </View>
-              
-              <View style={{ alignItems: 'flex-end' }}>
-                <Text style={[styles.footerLabel, { color: colors.mutedForeground }]}>إجمالي التكاليف</Text>
-                <Text style={[styles.footerValue, { color: colors.primary, fontFamily: 'Cairo_700Bold' }]}>
-                  {formatJOD(item.totalCosts)}
-                </Text>
-              </View>
-            </View>
-          </Pressable>
+          </View>
         )}
         ListEmptyComponent={
           <View style={styles.emptyState}>
@@ -143,7 +172,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 8,
+    marginBottom: 12,
   },
   projectName: {
     flex: 1,
@@ -160,34 +189,21 @@ const styles = StyleSheet.create({
     fontFamily: 'Cairo_600SemiBold',
     fontSize: 12,
   },
-  projectLocationRow: {
+  reorderControls: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 12,
+    justifyContent: 'flex-start',
+    gap: 8,
   },
-  projectLocation: {
-    fontFamily: 'Cairo_400Regular',
-    fontSize: 14,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: '#E2E8F0', // fallback, should use colors.border
-    marginVertical: 12,
-  },
-  projectFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  reorderButton: {
+    width: 36,
+    height: 32,
+    borderRadius: 8,
+    borderWidth: 1,
+    justifyContent: 'center',
     alignItems: 'center',
   },
-  footerLabel: {
-    fontFamily: 'Cairo_400Regular',
-    fontSize: 12,
-    marginBottom: 2,
-  },
-  footerValue: {
-    fontFamily: 'Cairo_600SemiBold',
-    fontSize: 14,
+  disabledButton: {
+    opacity: 0.45,
   },
   emptyState: {
     alignItems: 'center',

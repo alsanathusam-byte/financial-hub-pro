@@ -83,6 +83,7 @@ export interface Project {
   name: string;
   location?: string | null;
   status: ProjectStatus;
+  displayOrder: number;
   totalCosts: number;
   createdAt: string;
 }
@@ -106,6 +107,10 @@ export interface UpdateProjectRequest {
   name?: string;
   location?: string;
   status?: UpdateProjectRequestStatus;
+}
+
+export interface ReorderProjectsRequest {
+  projectIds: number[];
 }
 
 export interface CostEntry {

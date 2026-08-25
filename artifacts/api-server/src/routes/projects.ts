@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Response } from "express";
-import { and, eq, inArray, sum } from "drizzle-orm";
+import { and, asc, eq, inArray, max, sql, sum } from "drizzle-orm";
 import {
   db,
   projectsTable,
@@ -7,11 +7,12 @@ import {
   formworkEntriesTable,
   pourEntriesTable,
 } from "@workspace/db";
-import { CreateProjectBody, UpdateProjectBody } from "@workspace/api-zod";
+import { CreateProjectBody, ReorderProjectsBody, UpdateProjectBody } from "@workspace/api-zod";
 import { getUserProjectIds, requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
 import { addLog } from "../lib/audit";
 
 const router: IRouter = Router();
+const PROJECT_ORDER_LOCK = 49149;
 
 export async function projectTotals(): Promise<Map<number, number>> {
   const totals = new Map<number, number>();
@@ -45,6 +46,7 @@ export function toApiProject(
     name: p.name,
     location: p.location,
     status: p.status,
+    displayOrder: p.displayOrder,
     totalCosts: totals.get(p.id) ?? 0,
     createdAt: p.createdAt.toISOString(),
   };
@@ -53,10 +55,19 @@ export function toApiProject(
 const PROJECT_RESTRICTED_ROLES = ["owner", "formwork_supervisor", "pour_supervisor", "accountant"];
 
 router.get("/projects", requireAuth, async (req: AuthedRequest, res: Response): Promise<void> => {
-  let projects = await db.select().from(projectsTable).orderBy(projectsTable.id);
+  let projects = await db
+    .select()
+    .from(projectsTable)
+    .orderBy(asc(projectsTable.displayOrder), asc(projectsTable.id));
   if (PROJECT_RESTRICTED_ROLES.includes(req.user!.role)) {
     const ids = await getUserProjectIds(req.user!.id);
-    projects = ids.length ? await db.select().from(projectsTable).where(inArray(projectsTable.id, ids)) : [];
+    projects = ids.length
+      ? await db
+          .select()
+          .from(projectsTable)
+          .where(inArray(projectsTable.id, ids))
+          .orderBy(asc(projectsTable.displayOrder), asc(projectsTable.id))
+      : [];
   }
   // Cost totals are financial data: only manager and owners (own projects) see them.
   const showTotals = req.user!.role === "manager" || req.user!.role === "owner";
@@ -74,9 +85,64 @@ router.post(
       res.status(400).json({ message: "بيانات غير صالحة" });
       return;
     }
-    const [project] = await db.insert(projectsTable).values(parsed.data).returning();
-    await addLog(req.user!.id, "create", "project", project!.id, `إضافة مشروع: ${project!.name}`);
-    res.status(201).json(toApiProject(project!, new Map()));
+    const project = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(${PROJECT_ORDER_LOCK})`);
+      const [lastProject] = await tx
+        .select({ maxOrder: max(projectsTable.displayOrder) })
+        .from(projectsTable);
+      const [createdProject] = await tx
+        .insert(projectsTable)
+        .values({ ...parsed.data, displayOrder: Number(lastProject?.maxOrder ?? -1) + 1 })
+        .returning();
+      return createdProject!;
+    });
+    await addLog(req.user!.id, "create", "project", project.id, `إضافة مشروع: ${project.name}`);
+    res.status(201).json(toApiProject(project, new Map()));
+  },
+);
+
+router.patch(
+  "/projects/reorder",
+  requireAuth,
+  requireRole("manager"),
+  async (req: AuthedRequest, res: Response): Promise<void> => {
+    const parsed = ReorderProjectsBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ message: "قائمة ترتيب غير صالحة" });
+      return;
+    }
+
+    const requestedIds = parsed.data.projectIds;
+    const reorderedProjects = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(${PROJECT_ORDER_LOCK})`);
+      const allProjects = await tx.select({ id: projectsTable.id }).from(projectsTable);
+      const actualIds = allProjects.map((project) => project.id);
+      const actualSet = new Set(actualIds);
+      const isCompletePermutation =
+        requestedIds.length === actualIds.length &&
+        requestedIds.every((id) => actualSet.has(id)) &&
+        new Set(requestedIds).size === actualSet.size;
+      if (!isCompletePermutation) return null;
+
+      for (const [displayOrder, projectId] of requestedIds.entries()) {
+        await tx
+          .update(projectsTable)
+          .set({ displayOrder })
+          .where(eq(projectsTable.id, projectId));
+      }
+      return tx
+        .select()
+        .from(projectsTable)
+        .orderBy(asc(projectsTable.displayOrder), asc(projectsTable.id));
+    });
+    if (!reorderedProjects) {
+      res.status(400).json({ message: "يجب أن تحتوي القائمة على جميع المشاريع مرة واحدة فقط" });
+      return;
+    }
+    await addLog(req.user!.id, "update", "project", 0, "إعادة ترتيب المشاريع");
+
+    const totals = await projectTotals();
+    res.json(reorderedProjects.map((project) => toApiProject(project, totals)));
   },
 );
 

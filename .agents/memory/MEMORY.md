@@ -2,3 +2,4 @@
 - [pdfkit in esbuild bundle](pdfkit-esbuild.md) — pdfkit needs `@swc/helpers` dep and a `font:` option at construction (bundled .afm files missing); Arabic TTF from @expo-google-fonts/cairo.
 - [WhatsApp report delivery safety](whatsapp-report-delivery-safety.md) — never retry an ambiguous WhatsApp PDF send automatically; one scheduled occurrence has one durable delivery record.
 - [Atomic cost transfers](atomic-cost-transfers.md) — financial moves must claim sources conditionally before ledger writes; guard competing edits/deletes with the same state.
+- [Project order coordination](project-order-coordination.md) — creation and full-list reordering share one lock, so a new project never slips outside a validated order.

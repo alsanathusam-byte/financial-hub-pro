@@ -62,6 +62,7 @@ import type {
   PourEntry,
   Project,
   ProjectSummary,
+  ReorderProjectsRequest,
   SaveWhatsAppReportSettingsRequest,
   SupervisorReport,
   TransferProjectCostRequest,
@@ -841,6 +842,77 @@ export const useCreateProject = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getCreateProjectMutationOptions(options));
+    }
+
+export const getReorderProjectsUrl = () => {
+
+
+
+
+  return `/api/projects/reorder`
+}
+
+/**
+ * @summary Reorder projects (manager only)
+ */
+export const reorderProjects = async (reorderProjectsRequest: ReorderProjectsRequest, options?: Parameters<typeof customFetch>[1]): Promise<Project[]> => {
+
+  return customFetch<Project[]>(getReorderProjectsUrl(),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(reorderProjectsRequest)
+  }
+);}
+
+
+
+
+
+export const getReorderProjectsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reorderProjects>>, TError,{data: BodyType<ReorderProjectsRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reorderProjects>>, TError,{data: BodyType<ReorderProjectsRequest>}, TContext> => {
+
+const mutationKey = ['reorderProjects'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reorderProjects>>, {data: BodyType<ReorderProjectsRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  reorderProjects(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReorderProjectsMutationResult = NonNullable<Awaited<ReturnType<typeof reorderProjects>>>
+    export type ReorderProjectsMutationBody = BodyType<ReorderProjectsRequest>
+    export type ReorderProjectsMutationError = ErrorType<void>
+
+    /**
+ * @summary Reorder projects (manager only)
+ */
+export const useReorderProjects = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reorderProjects>>, TError,{data: BodyType<ReorderProjectsRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof reorderProjects>>,
+        TError,
+        {data: BodyType<ReorderProjectsRequest>},
+        TContext
+      > => {
+      return useMutation(getReorderProjectsMutationOptions(options));
     }
 
 export const getUpdateProjectUrl = (id: number,) => {

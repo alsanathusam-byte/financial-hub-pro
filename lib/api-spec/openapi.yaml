@@ -189,6 +189,28 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Project"
+  /projects/reorder:
+    patch:
+      operationId: reorderProjects
+      tags: [projects]
+      summary: Reorder projects (manager only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReorderProjectsRequest"
+      responses:
+        "200":
+          description: Reordered projects
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Project"
+        "400":
+          description: The list must contain every project exactly once
   /projects/{id}:
     patch:
       operationId: updateProject
@@ -998,9 +1020,10 @@ components:
         status:
           type: string
           enum: [active, completed, suspended, archived]
+        displayOrder: { type: integer }
         totalCosts: { type: number }
         createdAt: { type: string }
-      required: [id, name, status, totalCosts, createdAt]
+      required: [id, name, status, displayOrder, totalCosts, createdAt]
     CreateProjectRequest:
       type: object
       properties:
@@ -1015,6 +1038,14 @@ components:
         status:
           type: string
           enum: [active, completed, suspended, archived]
+    ReorderProjectsRequest:
+      type: object
+      properties:
+        projectIds:
+          type: array
+          uniqueItems: true
+          items: { type: integer }
+      required: [projectIds]
     ProjectSummary:
       type: object
       properties:
