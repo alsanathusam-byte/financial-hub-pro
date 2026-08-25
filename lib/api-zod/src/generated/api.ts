@@ -245,6 +245,9 @@ export const GetProjectSummaryResponse = zod.object({
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "movedToCosts": zod.boolean(),
+  "transferSourceType": zod.string().nullish(),
+  "transferSourceId": zod.int().nullish(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -261,6 +264,7 @@ export const GetProjectSummaryResponse = zod.object({
   "extraAmount": zod.number(),
   "notes": zod.string().nullish(),
   "status": zod.enum(['draft', 'submitted']),
+  "movedToCosts": zod.boolean(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -275,6 +279,7 @@ export const GetProjectSummaryResponse = zod.object({
   "cost": zod.number(),
   "description": zod.string(),
   "status": zod.enum(['draft', 'submitted']),
+  "movedToCosts": zod.boolean(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -294,6 +299,38 @@ export const GetProjectSummaryResponse = zod.object({
   "createdByName": zod.string(),
   "createdAt": zod.string()
 }))
+})
+
+
+/**
+ * @summary Move a project work cost into the costs and invoices ledger
+ */
+export const TransferProjectCostParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const TransferProjectCostBody = zod.object({
+  "sourceType": zod.enum(['formwork_entry', 'pour_entry', 'cost']),
+  "sourceId": zod.int()
+})
+
+export const TransferProjectCostResponse = zod.object({
+  "id": zod.int(),
+  "date": zod.string(),
+  "projectId": zod.int(),
+  "projectName": zod.string(),
+  "amount": zod.number(),
+  "description": zod.string(),
+  "category": zod.string().describe('e.g. invoice, materials, wages, other, other_craftsman'),
+  "craftsmanId": zod.int().nullish(),
+  "craftsmanName": zod.string().nullish(),
+  "invoicePhotoUrl": zod.string().nullish(),
+  "movedToCosts": zod.boolean(),
+  "transferSourceType": zod.string().nullish(),
+  "transferSourceId": zod.int().nullish(),
+  "createdBy": zod.int(),
+  "createdByName": zod.string(),
+  "createdAt": zod.string()
 })
 
 
@@ -396,6 +433,7 @@ export const ListFormworkEntriesResponseItem = zod.object({
   "extraAmount": zod.number(),
   "notes": zod.string().nullish(),
   "status": zod.enum(['draft', 'submitted']),
+  "movedToCosts": zod.boolean(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -429,6 +467,7 @@ export const CreateFormworkEntryResponse = zod.object({
   "extraAmount": zod.number(),
   "notes": zod.string().nullish(),
   "status": zod.enum(['draft', 'submitted']),
+  "movedToCosts": zod.boolean(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -465,6 +504,7 @@ export const UpdateFormworkEntryResponse = zod.object({
   "extraAmount": zod.number(),
   "notes": zod.string().nullish(),
   "status": zod.enum(['draft', 'submitted']),
+  "movedToCosts": zod.boolean(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -502,6 +542,7 @@ export const ListPourEntriesResponseItem = zod.object({
   "cost": zod.number(),
   "description": zod.string(),
   "status": zod.enum(['draft', 'submitted']),
+  "movedToCosts": zod.boolean(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -532,6 +573,7 @@ export const CreatePourEntryResponse = zod.object({
   "cost": zod.number(),
   "description": zod.string(),
   "status": zod.enum(['draft', 'submitted']),
+  "movedToCosts": zod.boolean(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -565,6 +607,7 @@ export const UpdatePourEntryResponse = zod.object({
   "cost": zod.number(),
   "description": zod.string(),
   "status": zod.enum(['draft', 'submitted']),
+  "movedToCosts": zod.boolean(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -603,6 +646,9 @@ export const ListCostsResponseItem = zod.object({
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "movedToCosts": zod.boolean(),
+  "transferSourceType": zod.string().nullish(),
+  "transferSourceId": zod.int().nullish(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -634,6 +680,9 @@ export const CreateCostResponse = zod.object({
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "movedToCosts": zod.boolean(),
+  "transferSourceType": zod.string().nullish(),
+  "transferSourceId": zod.int().nullish(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -668,6 +717,9 @@ export const UpdateCostResponse = zod.object({
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "movedToCosts": zod.boolean(),
+  "transferSourceType": zod.string().nullish(),
+  "transferSourceId": zod.int().nullish(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -988,6 +1040,7 @@ export const GetSupervisorReportResponse = zod.object({
   "extraAmount": zod.number(),
   "notes": zod.string().nullish(),
   "status": zod.enum(['draft', 'submitted']),
+  "movedToCosts": zod.boolean(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -1002,6 +1055,7 @@ export const GetSupervisorReportResponse = zod.object({
   "cost": zod.number(),
   "description": zod.string(),
   "status": zod.enum(['draft', 'submitted']),
+  "movedToCosts": zod.boolean(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -1017,6 +1071,9 @@ export const GetSupervisorReportResponse = zod.object({
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "movedToCosts": zod.boolean(),
+  "transferSourceType": zod.string().nullish(),
+  "transferSourceId": zod.int().nullish(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -1091,6 +1148,9 @@ export const GetAccountantReportResponse = zod.object({
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "movedToCosts": zod.boolean(),
+  "transferSourceType": zod.string().nullish(),
+  "transferSourceId": zod.int().nullish(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -1149,6 +1209,9 @@ export const GetCraftsmanReportResponse = zod.object({
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "movedToCosts": zod.boolean(),
+  "transferSourceType": zod.string().nullish(),
+  "transferSourceId": zod.int().nullish(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()

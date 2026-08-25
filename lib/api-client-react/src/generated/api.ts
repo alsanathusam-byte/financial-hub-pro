@@ -64,6 +64,7 @@ import type {
   ProjectSummary,
   SaveWhatsAppReportSettingsRequest,
   SupervisorReport,
+  TransferProjectCostRequest,
   UpdateBudgetRequest,
   UpdateCostRequest,
   UpdateCraftsmanRequest,
@@ -1002,6 +1003,78 @@ export function useGetProjectSummary<TData = Awaited<ReturnType<typeof getProjec
 
 
 
+
+export const getTransferProjectCostUrl = (id: number,) => {
+
+
+
+
+  return `/api/projects/${id}/transfer-cost`
+}
+
+/**
+ * @summary Move a project work cost into the costs and invoices ledger
+ */
+export const transferProjectCost = async (id: number,
+    transferProjectCostRequest: TransferProjectCostRequest, options?: Parameters<typeof customFetch>[1]): Promise<CostEntry> => {
+
+  return customFetch<CostEntry>(getTransferProjectCostUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(transferProjectCostRequest)
+  }
+);}
+
+
+
+
+
+export const getTransferProjectCostMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof transferProjectCost>>, TError,{id: number;data: BodyType<TransferProjectCostRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof transferProjectCost>>, TError,{id: number;data: BodyType<TransferProjectCostRequest>}, TContext> => {
+
+const mutationKey = ['transferProjectCost'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof transferProjectCost>>, {id: number;data: BodyType<TransferProjectCostRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  transferProjectCost(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TransferProjectCostMutationResult = NonNullable<Awaited<ReturnType<typeof transferProjectCost>>>
+    export type TransferProjectCostMutationBody = BodyType<TransferProjectCostRequest>
+    export type TransferProjectCostMutationError = ErrorType<void>
+
+    /**
+ * @summary Move a project work cost into the costs and invoices ledger
+ */
+export const useTransferProjectCost = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof transferProjectCost>>, TError,{id: number;data: BodyType<TransferProjectCostRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof transferProjectCost>>,
+        TError,
+        {id: number;data: BodyType<TransferProjectCostRequest>},
+        TContext
+      > => {
+      return useMutation(getTransferProjectCostMutationOptions(options));
+    }
 
 export const getListCraftsmenUrl = (params?: ListCraftsmenParams,) => {
   const normalizedParams = new URLSearchParams();

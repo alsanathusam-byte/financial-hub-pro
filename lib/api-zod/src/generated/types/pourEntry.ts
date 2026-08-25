@@ -17,6 +17,7 @@ export interface PourEntry {
   cost: number;
   description: string;
   status: PourEntryStatus;
+  movedToCosts: boolean;
   createdBy: number;
   createdByName: string;
   createdAt: string;

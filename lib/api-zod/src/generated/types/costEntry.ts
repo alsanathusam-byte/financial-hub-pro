@@ -18,6 +18,9 @@ export interface CostEntry {
   craftsmanId?: number | null;
   craftsmanName?: string | null;
   invoicePhotoUrl?: string | null;
+  movedToCosts: boolean;
+  transferSourceType?: string | null;
+  transferSourceId?: number | null;
   createdBy: number;
   createdByName: string;
   createdAt: string;

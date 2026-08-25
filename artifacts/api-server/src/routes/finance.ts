@@ -1,6 +1,16 @@
 import { Router, type IRouter, type Response } from "express";
 import { and, eq, gte, lte, desc, ne, sql, type SQL } from "drizzle-orm";
-import { accountantPaymentsTable, db, costsTable, budgetsTable, paymentsTable, usersTable } from "@workspace/db";
+import {
+  accountantPaymentsTable,
+  craftsmenTable,
+  db,
+  costsTable,
+  budgetsTable,
+  formworkEntriesTable,
+  paymentsTable,
+  pourEntriesTable,
+  usersTable,
+} from "@workspace/db";
 import {
   CreateCostBody,
   UpdateCostBody,
@@ -8,6 +18,7 @@ import {
   UpdateBudgetBody,
   CreateAccountantPaymentBody,
   CreatePaymentBody,
+  TransferProjectCostBody,
   UpdatePaymentBody,
 } from "@workspace/api-zod";
 import { requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
@@ -30,6 +41,9 @@ export function toApiCost(c: typeof costsTable.$inferSelect, names: Names): Reco
     craftsmanId: c.craftsmanId ?? null,
     craftsmanName: c.craftsmanId == null ? null : (names.craftsmen.get(c.craftsmanId) ?? null),
     invoicePhotoUrl: c.invoicePhotoUrl,
+    movedToCosts: c.movedToCosts,
+    transferSourceType: c.transferSourceType,
+    transferSourceId: c.transferSourceId,
     createdBy: c.createdBy,
     createdByName: names.users.get(c.createdBy) ?? "",
     createdAt: c.createdAt.toISOString(),
@@ -113,6 +127,159 @@ router.use("/budgets", (req, res, next) => {
   requireRole("manager")(req as AuthedRequest, res, next);
 });
 
+// ---- Move formwork / pour work into the costs ledger ----
+router.post(
+  "/projects/:id/transfer-cost",
+  requireAuth,
+  requireRole("manager"),
+  async (req: AuthedRequest, res: Response): Promise<void> => {
+    const projectId = parseInt(String(req.params["id"]), 10);
+    const parsed = TransferProjectCostBody.safeParse(req.body);
+    if (!Number.isInteger(projectId) || !parsed.success || !Number.isInteger(parsed.data.sourceId)) {
+      res.status(400).json({ message: "بيانات النقل غير صالحة" });
+      return;
+    }
+
+    const { sourceId, sourceType } = parsed.data;
+    const lockNamespace = sourceType === "formwork_entry" ? 4701 : sourceType === "pour_entry" ? 4702 : 4703;
+
+    try {
+      const result = await db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(${lockNamespace}, ${sourceId})`);
+
+        if (sourceType === "cost") {
+          const [cost] = await tx
+            .update(costsTable)
+            .set({
+              movedToCosts: true,
+              transferSourceType: "cost",
+              transferSourceId: sourceId,
+            })
+            .where(
+              and(
+                eq(costsTable.id, sourceId),
+                eq(costsTable.projectId, projectId),
+                eq(costsTable.movedToCosts, false),
+              ),
+            )
+            .returning();
+          if (!cost) {
+            const [source] = await tx
+              .select({ movedToCosts: costsTable.movedToCosts })
+              .from(costsTable)
+              .where(and(eq(costsTable.id, sourceId), eq(costsTable.projectId, projectId)));
+            return source ? { status: "already_moved" as const } : { status: "not_found" as const };
+          }
+          return { status: "transferred" as const, cost: cost! };
+        }
+
+        if (sourceType === "formwork_entry") {
+          const [source] = await tx
+            .update(formworkEntriesTable)
+            .set({ movedToCosts: true })
+            .where(
+              and(
+                eq(formworkEntriesTable.id, sourceId),
+                eq(formworkEntriesTable.projectId, projectId),
+                eq(formworkEntriesTable.movedToCosts, false),
+              ),
+            )
+            .returning();
+          if (!source) {
+            const [existing] = await tx
+              .select({ movedToCosts: formworkEntriesTable.movedToCosts })
+              .from(formworkEntriesTable)
+              .where(and(eq(formworkEntriesTable.id, sourceId), eq(formworkEntriesTable.projectId, projectId)));
+            return existing ? { status: "already_moved" as const } : { status: "not_found" as const };
+          }
+
+          const [craftsman] = await tx
+            .select({ name: craftsmenTable.name })
+            .from(craftsmenTable)
+            .where(eq(craftsmenTable.id, source.craftsmanId));
+          const amount = Number(source.days) * Number(source.dailyWage) + Number(source.extraAmount);
+          const description = `يومية طوبار — ${craftsman?.name ?? "عامل"}${source.notes ? ` (${source.notes})` : ""}`;
+          const [cost] = await tx
+            .insert(costsTable)
+            .values({
+              date: source.date,
+              projectId,
+              amount: String(amount),
+              description,
+              category: "labor",
+              movedToCosts: true,
+              transferSourceType: "formwork_entry",
+              transferSourceId: sourceId,
+              createdBy: req.user!.id,
+            })
+            .returning();
+          return { status: "transferred" as const, cost: cost! };
+        }
+
+        const [source] = await tx
+          .update(pourEntriesTable)
+          .set({ movedToCosts: true })
+          .where(
+            and(
+              eq(pourEntriesTable.id, sourceId),
+              eq(pourEntriesTable.projectId, projectId),
+              eq(pourEntriesTable.movedToCosts, false),
+            ),
+          )
+          .returning();
+        if (!source) {
+          const [existing] = await tx
+            .select({ movedToCosts: pourEntriesTable.movedToCosts })
+            .from(pourEntriesTable)
+            .where(and(eq(pourEntriesTable.id, sourceId), eq(pourEntriesTable.projectId, projectId)));
+          return existing ? { status: "already_moved" as const } : { status: "not_found" as const };
+        }
+
+        const [cost] = await tx
+          .insert(costsTable)
+          .values({
+            date: source.date,
+            projectId,
+            amount: String(source.cost),
+            description: `أعمال صب — ${source.description}`,
+            category: "labor",
+            movedToCosts: true,
+            transferSourceType: "pour_entry",
+            transferSourceId: sourceId,
+            createdBy: req.user!.id,
+          })
+          .returning();
+        return { status: "transferred" as const, cost: cost! };
+      });
+
+      if (result.status === "not_found") {
+        res.status(404).json({ message: "السجل غير موجود ضمن هذا المشروع" });
+        return;
+      }
+      if (result.status === "already_moved") {
+        res.status(409).json({ message: "تم نقل هذا السجل بالفعل إلى المصاريف والفواتير" });
+        return;
+      }
+
+      await addLog(
+        req.user!.id,
+        "update",
+        "cost",
+        result.cost.id,
+        `نقل ${sourceType === "formwork_entry" ? "يومية طوبار" : sourceType === "pour_entry" ? "إدخال صب" : "بند يدوي"} إلى المصاريف والفواتير`,
+      );
+      const names = await lookupNames();
+      res.status(201).json(toApiCost(result.cost, names));
+    } catch (error: unknown) {
+      if ((error as { code?: string }).code === "23505") {
+        res.status(409).json({ message: "تم نقل هذا السجل بالفعل إلى المصاريف والفواتير" });
+        return;
+      }
+      throw error;
+    }
+  },
+);
+
 // ---- Costs ----
 router.get("/costs", async (req: AuthedRequest, res: Response): Promise<void> => {
   const conditions = rangeFilters(req, costsTable);
@@ -169,6 +336,10 @@ router.patch("/costs/:id", async (req: AuthedRequest, res: Response): Promise<vo
     res.status(403).json({ message: "غير مصرح — يمكنك فقط تعديل مدخلاتك" });
     return;
   }
+  if (existing.transferSourceType === "formwork_entry" || existing.transferSourceType === "pour_entry") {
+    res.status(409).json({ message: "لا يمكن تعديل تكلفة تم إنشاؤها من سجل طوبار أو صب منقول" });
+    return;
+  }
   const d = parsed.data;
   const update: Record<string, unknown> = {};
   if (d.date !== undefined) update["date"] = d.date;
@@ -202,6 +373,10 @@ router.delete("/costs/:id", async (req: AuthedRequest, res: Response): Promise<v
   }
   if (req.user!.role === "formwork_supervisor" && existing.createdBy !== req.user!.id) {
     res.status(403).json({ message: "غير مصرح — يمكنك فقط حذف مدخلاتك" });
+    return;
+  }
+  if (existing.transferSourceType === "formwork_entry" || existing.transferSourceType === "pour_entry") {
+    res.status(409).json({ message: "لا يمكن حذف تكلفة تم إنشاؤها من سجل طوبار أو صب منقول" });
     return;
   }
   await db.delete(costsTable).where(eq(costsTable.id, id));

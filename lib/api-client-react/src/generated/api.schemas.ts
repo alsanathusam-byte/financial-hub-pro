@@ -120,6 +120,9 @@ export interface CostEntry {
   craftsmanId?: number | null;
   craftsmanName?: string | null;
   invoicePhotoUrl?: string | null;
+  movedToCosts: boolean;
+  transferSourceType?: string | null;
+  transferSourceId?: number | null;
   createdBy: number;
   createdByName: string;
   createdAt: string;
@@ -145,6 +148,7 @@ export interface FormworkEntry {
   extraAmount: number;
   notes?: string | null;
   status: FormworkEntryStatus;
+  movedToCosts: boolean;
   createdBy: number;
   createdByName: string;
   createdAt: string;
@@ -168,6 +172,7 @@ export interface PourEntry {
   cost: number;
   description: string;
   status: PourEntryStatus;
+  movedToCosts: boolean;
   createdBy: number;
   createdByName: string;
   createdAt: string;
@@ -200,6 +205,20 @@ export interface ProjectSummary {
   formworkEntries: FormworkEntry[];
   pourEntries: PourEntry[];
   payments: Payment[];
+}
+
+export type TransferProjectCostRequestSourceType = typeof TransferProjectCostRequestSourceType[keyof typeof TransferProjectCostRequestSourceType];
+
+
+export const TransferProjectCostRequestSourceType = {
+  formwork_entry: 'formwork_entry',
+  pour_entry: 'pour_entry',
+  cost: 'cost',
+} as const;
+
+export interface TransferProjectCostRequest {
+  sourceType: TransferProjectCostRequestSourceType;
+  sourceId: number;
 }
 
 export interface Craftsman {

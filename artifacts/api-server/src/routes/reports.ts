@@ -155,10 +155,10 @@ router.get(
     const payments = await db.select().from(paymentsTable).where(and(...payConds)).orderBy(desc(paymentsTable.date));
     const totalMaterials = costs.reduce((s, c) => s + Number(c.amount), 0);
     const totalFormwork = fw.reduce(
-      (s, e) => s + Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount),
+      (s, e) => e.movedToCosts ? s : s + Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount),
       0,
     );
-    const totalPours = pours.reduce((s, e) => s + Number(e.cost), 0);
+    const totalPours = pours.reduce((s, e) => e.movedToCosts ? s : s + Number(e.cost), 0);
     const totalPayments = payments.reduce((s, p) => s + Number(p.amount), 0);
     const totals = await projectTotals();
     res.json({
@@ -345,22 +345,22 @@ router.post(
       const pours = await db.select().from(pourEntriesTable).where(eq(pourEntriesTable.projectId, d.projectId));
       const totalMaterials = costs.reduce((s, c) => s + Number(c.amount), 0);
       const totalFormwork = fw.reduce(
-        (s, e) => s + Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount),
+        (s, e) => e.movedToCosts ? s : s + Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount),
         0,
       );
-      const totalPours = pours.reduce((s, e) => s + Number(e.cost), 0);
+      const totalPours = pours.reduce((s, e) => e.movedToCosts ? s : s + Number(e.cost), 0);
       tables.push({
         title: `تقرير مشروع: ${project.name}`,
         headers: ["التاريخ", "البند", "الوصف", "المبلغ"],
         rows: [
           ...costs.map((c) => [String(c.date), "تكلفة/فاتورة", c.description, fmt(Number(c.amount))]),
-          ...fw.map((e) => [
+          ...fw.filter((e) => !e.movedToCosts).map((e) => [
             String(e.date),
             "طوبار",
             names.craftsmen.get(e.craftsmanId) ?? "",
             fmt(Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount)),
           ]),
-          ...pours.map((e) => [String(e.date), "صب", e.description, fmt(Number(e.cost))]),
+          ...pours.filter((e) => !e.movedToCosts).map((e) => [String(e.date), "صب", e.description, fmt(Number(e.cost))]),
         ],
         summary: [
           ["المواد والفواتير", fmt(totalMaterials)],

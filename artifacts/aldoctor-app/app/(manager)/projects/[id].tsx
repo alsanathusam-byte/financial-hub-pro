@@ -7,6 +7,7 @@ import { useColors } from '@/hooks/useColors';
 import {
   useGetProjectSummary, useCreateCost, useUploadInvoicePhoto,
   useUpdateCost, useDeleteCost,
+  useTransferProjectCost,
   useExportReport, useListCraftsmen, useListUsers, useUpdateUser, useUpdateProject,
   CostEntry, FormworkEntry, PourEntry,
   ExportRequestReportType, ExportRequestFormat,
@@ -61,6 +62,7 @@ export default function ManagerProjectDetails() {
   const uploadPhotoMutation = useUploadInvoicePhoto();
   const updateCostMutation  = useUpdateCost();
   const deleteCostMutation  = useDeleteCost();
+  const transferCostMutation = useTransferProjectCost();
   const updateUserMutation  = useUpdateUser();
   const updateProjectMutation = useUpdateProject();
   const exportMutation      = useExportReport();
@@ -129,19 +131,21 @@ export default function ManagerProjectDetails() {
     [allUsers]
   );
   const formworkSupervisorCosts = useMemo(
-    () => (summary?.costs ?? []).filter(c => formworkSupervisorIds.has(c.createdBy)),
+    () => (summary?.costs ?? []).filter(c => formworkSupervisorIds.has(c.createdBy) && !c.movedToCosts),
     [summary?.costs, formworkSupervisorIds]
   );
   const manualLaborCosts = useMemo(
-    () => laborCosts.filter(c => !formworkSupervisorIds.has(c.createdBy)),
+    () => laborCosts.filter(c => !formworkSupervisorIds.has(c.createdBy) && !c.movedToCosts),
     [laborCosts, formworkSupervisorIds]
   );
   const otherCosts = useMemo(
-    () => (summary?.costs ?? []).filter(c => c.category !== 'labor' && !formworkSupervisorIds.has(c.createdBy)),
+    () => (summary?.costs ?? []).filter(c =>
+      c.movedToCosts || (c.category !== 'labor' && !formworkSupervisorIds.has(c.createdBy))
+    ),
     [summary?.costs, formworkSupervisorIds]
   );
   const totalFormworkEntries = useMemo(
-    () => (summary?.formworkEntries ?? []).reduce(
+    () => (summary?.formworkEntries ?? []).filter(entry => !entry.movedToCosts).reduce(
       (total, entry) => total + entry.days * entry.dailyWage + entry.extraAmount,
       0,
     ),
@@ -149,7 +153,7 @@ export default function ManagerProjectDetails() {
   );
   const totalFormworkSupervisorCosts = formworkSupervisorCosts.reduce((s, c) => s + c.amount, 0);
   const totalPourEntries = useMemo(
-    () => (summary?.pourEntries ?? []).reduce((total, entry) => total + entry.cost, 0),
+    () => (summary?.pourEntries ?? []).filter(entry => !entry.movedToCosts).reduce((total, entry) => total + entry.cost, 0),
     [summary?.pourEntries]
   );
   const totalManualLabor = manualLaborCosts.reduce((s, c) => s + c.amount, 0);
@@ -323,6 +327,33 @@ export default function ManagerProjectDetails() {
       { text: 'إلغاء', style: 'cancel' },
       { text: 'حذف', style: 'destructive', onPress: () => deleteCostMutation.mutate({ id: cost.id }, { onSuccess: invalidate }) },
     ]);
+  };
+  const handleTransferCost = (
+    sourceType: 'formwork_entry' | 'pour_entry' | 'cost',
+    sourceId: number,
+    sourceLabel: string,
+  ) => {
+    Alert.alert(
+      'نقل إلى المصاريف والفواتير',
+      `سيتم نقل ${sourceLabel} إلى قائمة المصاريف والفواتير وإخراجه من إجمالي الطوبار والصب. يبقى السجل الأصلي محفوظًا للتدقيق.`,
+      [
+        { text: 'إلغاء', style: 'cancel' },
+        {
+          text: 'نقل',
+          onPress: () => transferCostMutation.mutate(
+            { id: projectId, data: { sourceType, sourceId } },
+            {
+              onSuccess: () => {
+                invalidate();
+                setActiveTab('costs');
+                Alert.alert('تم النقل', 'تمت إضافة البند إلى قائمة المصاريف والفواتير.');
+              },
+              onError: () => Alert.alert('خطأ', 'تعذر نقل البند. قد يكون قد نُقل بالفعل.'),
+            },
+          ),
+        },
+      ],
+    );
   };
 
   const handleChangeProjectStatus = (status: EditableProjectStatus) => {
@@ -622,7 +653,7 @@ export default function ManagerProjectDetails() {
               { label: 'أعمال مسؤول الطوبار',    value: totalFormworkWork,      color: colors.foreground },
               { label: 'أعمال مسؤول الصب',       value: totalPourEntries,       color: colors.foreground },
               { label: 'البنود اليدوية',         value: totalManualLabor,       color: colors.accent },
-              { label: 'التكاليف الأخرى',        value: totalOtherCosts,        color: colors.foreground },
+              { label: 'المصاريف والفواتير',     value: totalOtherCosts,        color: colors.foreground },
               { label: 'الدفعات المسددة',        value: summary.totalPayments,  color: colors.foreground },
             ].map(card => (
               <View key={card.label} style={[s.summaryCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -644,9 +675,14 @@ export default function ManagerProjectDetails() {
             <Text style={[s.costsHint, { color: colors.mutedForeground }]}>
               مصاريف مسؤول الطوبار الإضافية معروضة في تبويب الطوبار والصب مع يومياته.
             </Text>
+            <View style={[s.expensesTotal, { backgroundColor: colors.primary + '12', borderColor: colors.primary + '40' }]}>
+              <Text style={[s.laborTotalLabel, { color: colors.mutedForeground }]}>مجموع المصاريف والفواتير</Text>
+              <Text style={[s.laborTotalValue, { color: colors.primary }]}>{formatJOD(totalOtherCosts)}</Text>
+            </View>
             {otherCosts.map(cost => (
               <CostCard key={cost.id} cost={cost} colors={colors} formatJOD={formatJOD}
-                onEdit={() => openEditCost(cost)} onDelete={() => handleDeleteCost(cost)} />
+                onEdit={() => openEditCost(cost)} onDelete={() => handleDeleteCost(cost)}
+                editable={cost.transferSourceType !== 'formwork_entry' && cost.transferSourceType !== 'pour_entry'} />
             ))}
             {otherCosts.length === 0 && (
               <Text style={{ fontFamily: 'Cairo_400Regular', color: colors.mutedForeground, textAlign: 'center', paddingVertical: 32 }}>لا يوجد مصاريف</Text>
@@ -684,7 +720,13 @@ export default function ManagerProjectDetails() {
 
             <Text style={[s.laborSectionTitle, { color: colors.foreground }]}>يوميات مسؤول الطوبار</Text>
             {summary.formworkEntries.map(entry => (
-              <FormworkEntryCard key={`formwork_${entry.id}`} entry={entry} colors={colors} formatJOD={formatJOD} />
+              <FormworkEntryCard
+                key={`formwork_${entry.id}`}
+                entry={entry}
+                colors={colors}
+                formatJOD={formatJOD}
+                onTransfer={entry.movedToCosts ? undefined : () => handleTransferCost('formwork_entry', entry.id, 'يومية الطوبار')}
+              />
             ))}
             {summary.formworkEntries.length === 0 && (
               <Text style={[s.emptyLaborText, { color: colors.mutedForeground }]}>لا توجد يوميات طوبار لهذا المشروع</Text>
@@ -692,7 +734,14 @@ export default function ManagerProjectDetails() {
 
             <Text style={[s.laborSectionTitle, { color: colors.foreground }]}>مصاريف مسؤول الطوبار الإضافية</Text>
             {formworkSupervisorCosts.map(cost => (
-              <CostCard key={`supervisor_cost_${cost.id}`} cost={cost} colors={colors} formatJOD={formatJOD} editable={false} />
+              <CostCard
+                key={`supervisor_cost_${cost.id}`}
+                cost={cost}
+                colors={colors}
+                formatJOD={formatJOD}
+                editable={false}
+                onTransfer={() => handleTransferCost('cost', cost.id, 'مصروف مسؤول الطوبار')}
+              />
             ))}
             {formworkSupervisorCosts.length === 0 && (
               <Text style={[s.emptyLaborText, { color: colors.mutedForeground }]}>لا توجد مصاريف إضافية لمسؤول الطوبار</Text>
@@ -700,7 +749,13 @@ export default function ManagerProjectDetails() {
 
             <Text style={[s.laborSectionTitle, { color: colors.foreground }]}>أعمال مسؤول الصب</Text>
             {summary.pourEntries.map(entry => (
-              <PourEntryCard key={`pour_${entry.id}`} entry={entry} colors={colors} formatJOD={formatJOD} />
+              <PourEntryCard
+                key={`pour_${entry.id}`}
+                entry={entry}
+                colors={colors}
+                formatJOD={formatJOD}
+                onTransfer={entry.movedToCosts ? undefined : () => handleTransferCost('pour_entry', entry.id, 'إدخال الصب')}
+              />
             ))}
             {summary.pourEntries.length === 0 && (
               <Text style={[s.emptyLaborText, { color: colors.mutedForeground }]}>لا توجد إدخالات صب لهذا المشروع</Text>
@@ -709,7 +764,8 @@ export default function ManagerProjectDetails() {
             <Text style={[s.laborSectionTitle, { color: colors.foreground }]}>بنود يدوية أضافها المدير</Text>
             {manualLaborCosts.map(cost => (
               <CostCard key={`manual_labor_${cost.id}`} cost={cost} colors={colors} formatJOD={formatJOD}
-                onEdit={() => openEditCost(cost)} onDelete={() => handleDeleteCost(cost)} />
+                onEdit={() => openEditCost(cost)} onDelete={() => handleDeleteCost(cost)}
+                onTransfer={() => handleTransferCost('cost', cost.id, 'بند يدوي')} />
             ))}
             {manualLaborCosts.length === 0 && (
               <Text style={[s.emptyLaborText, { color: colors.mutedForeground }]}>لا توجد بنود يدوية لهذا المشروع</Text>
@@ -836,10 +892,20 @@ export default function ManagerProjectDetails() {
 }
 
 // ─── Shared cost card component ───────────────────────────────────────
-function CostCard({ cost, colors, formatJOD, onEdit, onDelete, editable = true }: {
+function transferSourceLabel(sourceType?: string | null): string | null {
+  switch (sourceType) {
+    case 'formwork_entry': return 'منقول من يومية طوبار';
+    case 'pour_entry': return 'منقول من إدخال صب';
+    case 'cost': return 'منقول من الطوبار والصب';
+    default: return null;
+  }
+}
+
+function CostCard({ cost, colors, formatJOD, onEdit, onDelete, onTransfer, editable = true }: {
   cost: CostEntry; colors: any; formatJOD: (n: number) => string;
-  onEdit?: () => void; onDelete?: () => void; editable?: boolean;
+  onEdit?: () => void; onDelete?: () => void; onTransfer?: () => void; editable?: boolean;
 }) {
+  const sourceLabel = cost.movedToCosts ? transferSourceLabel(cost.transferSourceType) : null;
   return (
     <View style={[s.listItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
       <View style={s.listItemHeader}>
@@ -850,7 +916,20 @@ function CostCard({ cost, colors, formatJOD, onEdit, onDelete, editable = true }
         <Text style={[s.listItemDate, { color: colors.mutedForeground }]}>
           {format(new Date(cost.date), 'dd MMM yyyy', { locale: ar })}
         </Text>
-        {editable && (
+        <View style={s.costActions}>
+          {sourceLabel && (
+            <View style={[s.movedBadge, { backgroundColor: colors.primary + '16' }]}>
+              <Feather name="check" size={12} color={colors.primary} />
+              <Text style={[s.movedBadgeText, { color: colors.primary }]}>{sourceLabel}</Text>
+            </View>
+          )}
+          {onTransfer && !cost.movedToCosts && (
+            <Pressable onPress={onTransfer} style={[s.transferBtn, { backgroundColor: colors.primary + '14', borderColor: colors.primary + '35' }]}>
+              <Feather name="corner-down-left" size={14} color={colors.primary} />
+              <Text style={[s.transferBtnText, { color: colors.primary }]}>نقل</Text>
+            </Pressable>
+          )}
+          {editable && (
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
             {cost.invoicePhotoUrl && <Feather name="image" size={14} color={colors.accent} />}
             <Pressable onPress={onEdit} style={[s.actionBtn, { backgroundColor: colors.accent + '1A' }]}>
@@ -860,14 +939,15 @@ function CostCard({ cost, colors, formatJOD, onEdit, onDelete, editable = true }
               <Feather name="trash-2" size={14} color={colors.destructive} />
             </Pressable>
           </View>
-        )}
+          )}
+        </View>
       </View>
     </View>
   );
 }
 
-function FormworkEntryCard({ entry, colors, formatJOD }: {
-  entry: FormworkEntry; colors: any; formatJOD: (n: number) => string;
+function FormworkEntryCard({ entry, colors, formatJOD, onTransfer }: {
+  entry: FormworkEntry; colors: any; formatJOD: (n: number) => string; onTransfer?: () => void;
 }) {
   const total = entry.days * entry.dailyWage + entry.extraAmount;
   return (
@@ -888,13 +968,24 @@ function FormworkEntryCard({ entry, colors, formatJOD }: {
           {entry.extraAmount > 0 ? ` • إضافي: ${formatJOD(entry.extraAmount)}` : ''}
         </Text>
         {entry.notes && <Text style={[s.workNotes, { color: colors.mutedForeground }]}>{entry.notes}</Text>}
+        {entry.movedToCosts ? (
+          <View style={[s.movedBadge, { backgroundColor: colors.primary + '16', alignSelf: 'flex-start', marginTop: 8 }]}>
+            <Feather name="check" size={12} color={colors.primary} />
+            <Text style={[s.movedBadgeText, { color: colors.primary }]}>تم النقل إلى المصاريف والفواتير</Text>
+          </View>
+        ) : onTransfer ? (
+          <Pressable onPress={onTransfer} style={[s.workTransferBtn, { borderColor: colors.primary + '45' }]}>
+            <Feather name="corner-down-left" size={14} color={colors.primary} />
+            <Text style={[s.transferBtnText, { color: colors.primary }]}>نقل إلى المصاريف والفواتير</Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
 }
 
-function PourEntryCard({ entry, colors, formatJOD }: {
-  entry: PourEntry; colors: any; formatJOD: (n: number) => string;
+function PourEntryCard({ entry, colors, formatJOD, onTransfer }: {
+  entry: PourEntry; colors: any; formatJOD: (n: number) => string; onTransfer?: () => void;
 }) {
   return (
     <View style={[s.workItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -909,6 +1000,17 @@ function PourEntryCard({ entry, colors, formatJOD }: {
         <Text style={[s.workMeta, { color: colors.mutedForeground }]}>
           {format(new Date(entry.date), 'dd MMM yyyy', { locale: ar })} • {entry.numWorkers} {entry.numWorkers === 1 ? 'عامل' : 'عمال'} • {entry.numDays} {entry.numDays === 1 ? 'يوم' : 'أيام'}
         </Text>
+        {entry.movedToCosts ? (
+          <View style={[s.movedBadge, { backgroundColor: colors.primary + '16', alignSelf: 'flex-start', marginTop: 8 }]}>
+            <Feather name="check" size={12} color={colors.primary} />
+            <Text style={[s.movedBadgeText, { color: colors.primary }]}>تم النقل إلى المصاريف والفواتير</Text>
+          </View>
+        ) : onTransfer ? (
+          <Pressable onPress={onTransfer} style={[s.workTransferBtn, { borderColor: colors.primary + '45' }]}>
+            <Feather name="corner-down-left" size={14} color={colors.primary} />
+            <Text style={[s.transferBtnText, { color: colors.primary }]}>نقل إلى المصاريف والفواتير</Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
@@ -941,6 +1043,7 @@ const s = StyleSheet.create({
   laborSummaryLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 11, marginBottom: 5 },
   laborSummaryValue: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
   totalLaborStrip:  { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, borderRadius: 10, borderWidth: 1, marginBottom: 18 },
+  expensesTotal:    { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, borderRadius: 10, borderWidth: 1, marginBottom: 16 },
   laborTotalLabel:  { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
   laborTotalValue:  { fontFamily: 'Cairo_700Bold', fontSize: 18 },
   laborSectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 16, marginTop: 8, marginBottom: 10 },
@@ -960,6 +1063,12 @@ const s = StyleSheet.create({
   listItemFooter:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   listItemDate:     { fontFamily: 'Cairo_400Regular', fontSize: 13 },
   actionBtn:        { width: 30, height: 30, borderRadius: 15, justifyContent: 'center', alignItems: 'center' },
+  costActions:      { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  transferBtn:      { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 8, borderWidth: 1 },
+  workTransferBtn:  { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 5, marginTop: 9, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 8, borderWidth: 1 },
+  transferBtnText:  { fontFamily: 'Cairo_700Bold', fontSize: 11 },
+  movedBadge:       { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8 },
+  movedBadgeText:   { fontFamily: 'Cairo_600SemiBold', fontSize: 10 },
   // Add forms
   addContainer:     { padding: 16 },
   addHeader:        { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },

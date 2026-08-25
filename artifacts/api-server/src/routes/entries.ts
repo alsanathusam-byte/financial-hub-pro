@@ -53,6 +53,7 @@ export function toApiFormwork(
     extraAmount: Number(e.extraAmount),
     notes: e.notes,
     status: e.status,
+    movedToCosts: e.movedToCosts,
     createdBy: e.createdBy,
     createdByName: names.users.get(e.createdBy) ?? "",
     createdAt: e.createdAt.toISOString(),
@@ -73,6 +74,7 @@ export function toApiPour(
     cost: Number(e.cost),
     description: e.description,
     status: e.status,
+    movedToCosts: e.movedToCosts,
     createdBy: e.createdBy,
     createdByName: names.users.get(e.createdBy) ?? "",
     createdAt: e.createdAt.toISOString(),
@@ -153,10 +155,16 @@ router.patch("/formwork-entries/:id", async (req: AuthedRequest, res: Response):
   const [row] = await db
     .update(formworkEntriesTable)
     .set(update)
-    .where(eq(formworkEntriesTable.id, id))
+    .where(and(eq(formworkEntriesTable.id, id), eq(formworkEntriesTable.movedToCosts, false)))
     .returning();
   if (!row) {
-    res.status(404).json({ message: "غير موجود" });
+    const [existing] = await db
+      .select({ movedToCosts: formworkEntriesTable.movedToCosts })
+      .from(formworkEntriesTable)
+      .where(eq(formworkEntriesTable.id, id));
+    res.status(existing ? 409 : 404).json({
+      message: existing ? "لا يمكن تعديل يومية تم نقلها إلى المصاريف والفواتير" : "غير موجود",
+    });
     return;
   }
   await addLog(req.user!.id, "update", "formwork_entry", id, `تعديل يوميات طوبار بتاريخ ${row.date}`);
@@ -172,17 +180,59 @@ router.delete("/formwork-entries/by-date/:date", async (req: AuthedRequest, res:
     return;
   }
   const userId = req.user!.id;
-  const result = await db.transaction(async (tx) => {
-    const deletedEntries = await tx
-      .delete(formworkEntriesTable)
-      .where(and(eq(formworkEntriesTable.date, date), eq(formworkEntriesTable.createdBy, userId)))
-      .returning({ id: formworkEntriesTable.id });
-    const deletedCosts = await tx
-      .delete(costsTable)
-      .where(and(eq(costsTable.date, date), eq(costsTable.createdBy, userId)))
-      .returning({ id: costsTable.id });
-    return { deletedEntries: deletedEntries.length, deletedCosts: deletedCosts.length };
-  });
+  const transferredDayError = "TRANSFERRED_FORMWORK_DAY";
+  let result: { deletedEntries: number; deletedCosts: number };
+  try {
+    result = await db.transaction(async (tx) => {
+      const [transferredEntry] = await tx
+        .select({ id: formworkEntriesTable.id })
+        .from(formworkEntriesTable)
+        .where(
+          and(
+            eq(formworkEntriesTable.date, date),
+            eq(formworkEntriesTable.createdBy, userId),
+            eq(formworkEntriesTable.movedToCosts, true),
+          ),
+        );
+      if (transferredEntry) throw new Error(transferredDayError);
+      const deletedEntries = await tx
+        .delete(formworkEntriesTable)
+        .where(
+          and(
+            eq(formworkEntriesTable.date, date),
+            eq(formworkEntriesTable.createdBy, userId),
+            eq(formworkEntriesTable.movedToCosts, false),
+          ),
+        )
+        .returning({ id: formworkEntriesTable.id });
+      const deletedCosts = await tx
+        .delete(costsTable)
+        .where(and(eq(costsTable.date, date), eq(costsTable.createdBy, userId), eq(costsTable.movedToCosts, false)))
+        .returning({ id: costsTable.id });
+      const [transferredAfterDelete] = await tx
+        .select({ id: formworkEntriesTable.id })
+        .from(formworkEntriesTable)
+        .where(
+          and(
+            eq(formworkEntriesTable.date, date),
+            eq(formworkEntriesTable.createdBy, userId),
+            eq(formworkEntriesTable.movedToCosts, true),
+          ),
+        );
+      if (transferredAfterDelete) throw new Error(transferredDayError);
+      return { deletedEntries: deletedEntries.length, deletedCosts: deletedCosts.length };
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === transferredDayError) {
+      res.status(409).json({ message: "لا يمكن حذف يوم يحتوي على سجل تم نقله إلى المصاريف والفواتير" });
+      return;
+    }
+    throw error;
+  }
+  if (!result) {
+    res.status(409).json({ message: "لا يمكن حذف يوم يحتوي على سجل تم نقله إلى المصاريف والفواتير" });
+    return;
+  }
   await addLog(userId, "delete", "formwork_entry", 0, `حذف يومية طوبار كاملة بتاريخ ${date} (${result.deletedEntries} إدخال، ${result.deletedCosts} مبلغ)`);
   res.json({ ok: true, ...result });
 });
@@ -195,10 +245,16 @@ router.delete("/formwork-entries/:id", async (req: AuthedRequest, res: Response)
   }
   const [row] = await db
     .delete(formworkEntriesTable)
-    .where(eq(formworkEntriesTable.id, id))
+    .where(and(eq(formworkEntriesTable.id, id), eq(formworkEntriesTable.movedToCosts, false)))
     .returning();
   if (!row) {
-    res.status(404).json({ message: "غير موجود" });
+    const [existing] = await db
+      .select({ movedToCosts: formworkEntriesTable.movedToCosts })
+      .from(formworkEntriesTable)
+      .where(eq(formworkEntriesTable.id, id));
+    res.status(existing ? 409 : 404).json({
+      message: existing ? "لا يمكن حذف يومية تم نقلها إلى المصاريف والفواتير" : "غير موجود",
+    });
     return;
   }
   await addLog(req.user!.id, "delete", "formwork_entry", id, `حذف يوميات طوبار بتاريخ ${row.date}`);
@@ -260,10 +316,16 @@ router.patch("/pour-entries/:id", async (req: AuthedRequest, res: Response): Pro
   const [row] = await db
     .update(pourEntriesTable)
     .set(update)
-    .where(eq(pourEntriesTable.id, id))
+    .where(and(eq(pourEntriesTable.id, id), eq(pourEntriesTable.movedToCosts, false)))
     .returning();
   if (!row) {
-    res.status(404).json({ message: "غير موجود" });
+    const [existing] = await db
+      .select({ movedToCosts: pourEntriesTable.movedToCosts })
+      .from(pourEntriesTable)
+      .where(eq(pourEntriesTable.id, id));
+    res.status(existing ? 409 : 404).json({
+      message: existing ? "لا يمكن تعديل إدخال صب تم نقله إلى المصاريف والفواتير" : "غير موجود",
+    });
     return;
   }
   await addLog(req.user!.id, "update", "pour_entry", id, `تعديل أعمال صب بتاريخ ${row.date}`);
@@ -277,9 +339,18 @@ router.delete("/pour-entries/:id", async (req: AuthedRequest, res: Response): Pr
     res.status(400).json({ message: "معرف غير صالح" });
     return;
   }
-  const [row] = await db.delete(pourEntriesTable).where(eq(pourEntriesTable.id, id)).returning();
+  const [row] = await db
+    .delete(pourEntriesTable)
+    .where(and(eq(pourEntriesTable.id, id), eq(pourEntriesTable.movedToCosts, false)))
+    .returning();
   if (!row) {
-    res.status(404).json({ message: "غير موجود" });
+    const [existing] = await db
+      .select({ movedToCosts: pourEntriesTable.movedToCosts })
+      .from(pourEntriesTable)
+      .where(eq(pourEntriesTable.id, id));
+    res.status(existing ? 409 : 404).json({
+      message: existing ? "لا يمكن حذف إدخال صب تم نقله إلى المصاريف والفواتير" : "غير موجود",
+    });
     return;
   }
   await addLog(req.user!.id, "delete", "pour_entry", id, `حذف أعمال صب بتاريخ ${row.date}`);

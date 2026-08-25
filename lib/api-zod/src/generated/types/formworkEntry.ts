@@ -19,6 +19,7 @@ export interface FormworkEntry {
   extraAmount: number;
   notes?: string | null;
   status: FormworkEntryStatus;
+  movedToCosts: boolean;
   createdBy: number;
   createdByName: string;
   createdAt: string;

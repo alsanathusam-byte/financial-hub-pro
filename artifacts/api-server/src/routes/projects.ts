@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Response } from "express";
-import { eq, inArray, sum } from "drizzle-orm";
+import { and, eq, inArray, sum } from "drizzle-orm";
 import {
   db,
   projectsTable,
@@ -25,11 +25,12 @@ export async function projectTotals(): Promise<Map<number, number>> {
   const fw = await db
     .select()
     .from(formworkEntriesTable)
-    .where(eq(formworkEntriesTable.status, "submitted"));
+    .where(and(eq(formworkEntriesTable.status, "submitted"), eq(formworkEntriesTable.movedToCosts, false)));
   for (const e of fw) add(e.projectId, Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount));
   const pours = await db
     .select({ projectId: pourEntriesTable.projectId, total: sum(pourEntriesTable.cost) })
     .from(pourEntriesTable)
+    .where(eq(pourEntriesTable.movedToCosts, false))
     .groupBy(pourEntriesTable.projectId);
   for (const p of pours) add(p.projectId, Number(p.total ?? 0));
   return totals;

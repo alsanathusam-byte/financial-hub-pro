@@ -225,6 +225,32 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProjectSummary"
+  /projects/{id}/transfer-cost:
+    post:
+      operationId: transferProjectCost
+      tags: [projects, costs]
+      summary: Move a project work cost into the costs and invoices ledger
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransferProjectCostRequest"
+      responses:
+        "201":
+          description: Cost added to the ledger
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CostEntry"
+        "400":
+          description: Invalid source
+        "404":
+          description: Source not found
+        "409":
+          description: Source already transferred
   /craftsmen:
     get:
       operationId: listCraftsmen
@@ -1016,6 +1042,14 @@ components:
           items:
             $ref: "#/components/schemas/Payment"
       required: [project, totalCosts, totalFormwork, totalPours, totalMaterials, totalPayments, costs, formworkEntries, pourEntries, payments]
+    TransferProjectCostRequest:
+      type: object
+      properties:
+        sourceType:
+          type: string
+          enum: [formwork_entry, pour_entry, cost]
+        sourceId: { type: integer }
+      required: [sourceType, sourceId]
     Craftsman:
       type: object
       properties:
@@ -1061,10 +1095,11 @@ components:
         status:
           type: string
           enum: [draft, submitted]
+        movedToCosts: { type: boolean }
         createdBy: { type: integer }
         createdByName: { type: string }
         createdAt: { type: string }
-      required: [id, date, projectId, projectName, craftsmanId, craftsmanName, days, dailyWage, extraAmount, status, createdBy, createdByName, createdAt]
+      required: [id, date, projectId, projectName, craftsmanId, craftsmanName, days, dailyWage, extraAmount, status, movedToCosts, createdBy, createdByName, createdAt]
     CreateFormworkEntryRequest:
       type: object
       properties:
@@ -1106,10 +1141,11 @@ components:
         status:
           type: string
           enum: [draft, submitted]
+        movedToCosts: { type: boolean }
         createdBy: { type: integer }
         createdByName: { type: string }
         createdAt: { type: string }
-      required: [id, date, projectId, projectName, numDays, numWorkers, cost, description, status, createdBy, createdByName, createdAt]
+      required: [id, date, projectId, projectName, numDays, numWorkers, cost, description, status, movedToCosts, createdBy, createdByName, createdAt]
     CreatePourEntryRequest:
       type: object
       properties:
@@ -1150,10 +1186,13 @@ components:
         craftsmanId: { type: integer, nullable: true }
         craftsmanName: { type: string, nullable: true }
         invoicePhotoUrl: { type: string, nullable: true }
+        movedToCosts: { type: boolean }
+        transferSourceType: { type: string, nullable: true }
+        transferSourceId: { type: integer, nullable: true }
         createdBy: { type: integer }
         createdByName: { type: string }
         createdAt: { type: string }
-      required: [id, date, projectId, projectName, amount, description, category, createdBy, createdByName, createdAt]
+      required: [id, date, projectId, projectName, amount, description, category, movedToCosts, createdBy, createdByName, createdAt]
     CreateCostRequest:
       type: object
       properties:

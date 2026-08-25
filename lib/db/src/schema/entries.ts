@@ -13,6 +13,7 @@ export const formworkEntriesTable = pgTable("formwork_entries", {
   extraAmount: numeric("extra_amount", { precision: 12, scale: 3 }).notNull().default("0"),
   notes: text("notes"),
   status: text("status").notNull().default("submitted"), // draft | submitted
+  movedToCosts: boolean("moved_to_costs").notNull().default(false),
   createdBy: integer("created_by").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -27,6 +28,7 @@ export const pourEntriesTable = pgTable("pour_entries", {
   cost: numeric("cost", { precision: 12, scale: 3 }).notNull(),
   description: text("description").notNull(),
   status: text("status").notNull().default("submitted"),
+  movedToCosts: boolean("moved_to_costs").notNull().default(false),
   createdBy: integer("created_by").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -41,9 +43,14 @@ export const costsTable = pgTable("costs", {
   category: text("category").notNull(), // invoice | materials | wages | other | other_craftsman
   craftsmanId: integer("craftsman_id"), // nullable; set when category = 'other_craftsman'
   invoicePhotoUrl: text("invoice_photo_url"),
+  movedToCosts: boolean("moved_to_costs").notNull().default(false),
+  transferSourceType: text("transfer_source_type"),
+  transferSourceId: integer("transfer_source_id"),
   createdBy: integer("created_by").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  unique("costs_transfer_source_unique").on(table.transferSourceType, table.transferSourceId),
+]);
 
 // Budgets allocated by manager to accountant (ميزانيات المحاسب)
 export const budgetsTable = pgTable("budgets", {

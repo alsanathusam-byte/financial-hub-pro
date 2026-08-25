@@ -66,6 +66,8 @@ export * from './saveWhatsAppReportSettingsRequestScheduleType';
 export * from './supervisorReport';
 export * from './supervisorReportWorkerTotalsItem';
 export * from './toParamParameter';
+export * from './transferProjectCostRequest';
+export * from './transferProjectCostRequestSourceType';
 export * from './updateBudgetRequest';
 export * from './updateCostRequest';
 export * from './updateCraftsmanRequest';
