@@ -20,6 +20,19 @@ import { addLog } from "../lib/audit";
 
 const router: IRouter = Router();
 
+function formatEntryAmount(amount: number): string {
+  return `${amount.toFixed(2)} د.أ`;
+}
+
+function formworkAmount(days: number | string, dailyWage: number | string, extraAmount: number | string = 0): number {
+  return Number(days) * Number(dailyWage) + Number(extraAmount);
+}
+
+function entryLogDescription(label: string, amount: number, description?: string | null): string {
+  const trimmedDescription = description?.trim();
+  return `${label} (${formatEntryAmount(amount)})${trimmedDescription ? ` — الوصف: ${trimmedDescription}` : ""}`;
+}
+
 export async function lookupNames(): Promise<{
   projects: Map<number, string>;
   craftsmen: Map<number, string>;
@@ -130,7 +143,17 @@ router.post("/formwork-entries", async (req: AuthedRequest, res: Response): Prom
       createdBy: req.user!.id,
     })
     .returning();
-  await addLog(req.user!.id, "create", "formwork_entry", row!.id, `إدخال يوميات طوبار بتاريخ ${d.date}`);
+  await addLog(
+    req.user!.id,
+    "create",
+    "formwork_entry",
+    row!.id,
+    entryLogDescription(
+      `إدخال يوميات طوبار بتاريخ ${d.date}`,
+      formworkAmount(d.days, d.dailyWage, d.extraAmount ?? 0),
+      d.notes,
+    ),
+  );
   const names = await lookupNames();
   res.status(201).json(toApiFormwork(row!, names));
 });
@@ -167,7 +190,17 @@ router.patch("/formwork-entries/:id", async (req: AuthedRequest, res: Response):
     });
     return;
   }
-  await addLog(req.user!.id, "update", "formwork_entry", id, `تعديل يوميات طوبار بتاريخ ${row.date}`);
+  await addLog(
+    req.user!.id,
+    "update",
+    "formwork_entry",
+    id,
+    entryLogDescription(
+      `تعديل يوميات طوبار بتاريخ ${row.date}`,
+      formworkAmount(row.days, row.dailyWage, row.extraAmount),
+      row.notes,
+    ),
+  );
   const names = await lookupNames();
   res.json(toApiFormwork(row, names));
 });
@@ -257,7 +290,17 @@ router.delete("/formwork-entries/:id", async (req: AuthedRequest, res: Response)
     });
     return;
   }
-  await addLog(req.user!.id, "delete", "formwork_entry", id, `حذف يوميات طوبار بتاريخ ${row.date}`);
+  await addLog(
+    req.user!.id,
+    "delete",
+    "formwork_entry",
+    id,
+    entryLogDescription(
+      `حذف يوميات طوبار بتاريخ ${row.date}`,
+      formworkAmount(row.days, row.dailyWage, row.extraAmount),
+      row.notes,
+    ),
+  );
   res.json({ ok: true });
 });
 
@@ -292,7 +335,13 @@ router.post("/pour-entries", async (req: AuthedRequest, res: Response): Promise<
       createdBy: req.user!.id,
     })
     .returning();
-  await addLog(req.user!.id, "create", "pour_entry", row!.id, `إدخال أعمال صب بتاريخ ${d.date}`);
+  await addLog(
+    req.user!.id,
+    "create",
+    "pour_entry",
+    row!.id,
+    entryLogDescription(`إدخال أعمال صب بتاريخ ${d.date}`, Number(d.cost), d.description),
+  );
   const names = await lookupNames();
   res.status(201).json(toApiPour(row!, names));
 });
@@ -328,7 +377,13 @@ router.patch("/pour-entries/:id", async (req: AuthedRequest, res: Response): Pro
     });
     return;
   }
-  await addLog(req.user!.id, "update", "pour_entry", id, `تعديل أعمال صب بتاريخ ${row.date}`);
+  await addLog(
+    req.user!.id,
+    "update",
+    "pour_entry",
+    id,
+    entryLogDescription(`تعديل أعمال صب بتاريخ ${row.date}`, Number(row.cost), row.description),
+  );
   const names = await lookupNames();
   res.json(toApiPour(row, names));
 });
@@ -353,7 +408,13 @@ router.delete("/pour-entries/:id", async (req: AuthedRequest, res: Response): Pr
     });
     return;
   }
-  await addLog(req.user!.id, "delete", "pour_entry", id, `حذف أعمال صب بتاريخ ${row.date}`);
+  await addLog(
+    req.user!.id,
+    "delete",
+    "pour_entry",
+    id,
+    entryLogDescription(`حذف أعمال صب بتاريخ ${row.date}`, Number(row.cost), row.description),
+  );
   res.json({ ok: true });
 });
 
