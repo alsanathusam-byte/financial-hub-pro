@@ -25,6 +25,11 @@ import { requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
 import { addLog } from "../lib/audit";
 import { lookupNames } from "./entries";
 
+function appendNotes(description: string, notes?: string | null): string {
+  const trimmedNotes = notes?.trim();
+  return trimmedNotes ? `${description} — الوصف: ${trimmedNotes}` : description;
+}
+
 const router: IRouter = Router();
 
 type Names = Awaited<ReturnType<typeof lookupNames>>;
@@ -416,7 +421,13 @@ router.post(
         createdBy: req.user!.id,
       })
       .returning();
-    await addLog(req.user!.id, "create", "budget", row!.id, `تحويل ميزانية للمحاسب (${d.amount} د.أ)`);
+    await addLog(
+      req.user!.id,
+      "create",
+      "budget",
+      row!.id,
+      appendNotes(`تحويل ميزانية للمحاسب (${d.amount} د.أ)`, d.notes),
+    );
     const names = await lookupNames();
     res.status(201).json(toApiBudget(row!, names));
   },
@@ -554,7 +565,10 @@ router.post("/accountant-payments", async (req: AuthedRequest, res: Response): P
     "create",
     "accountant_payment",
     row.id,
-    `${source === "manager_payment" ? "دفعة للـمحاسب" : "تسجيل مبلغ مستلم"} (${data.amount} د.أ)`,
+    appendNotes(
+      `${source === "manager_payment" ? "دفعة للـمحاسب" : "تسجيل مبلغ مستلم"} (${data.amount} د.أ)`,
+      data.notes,
+    ),
   );
   const names = await lookupNames();
   res.status(201).json(toApiAccountantPayment(row, names));
@@ -597,7 +611,13 @@ router.post("/payments", async (req: AuthedRequest, res: Response): Promise<void
       createdBy: req.user!.id,
     })
     .returning();
-  await addLog(req.user!.id, "create", "payment", row!.id, `دفعة بقيمة ${d.amount} د.أ`);
+  await addLog(
+    req.user!.id,
+    "create",
+    "payment",
+    row!.id,
+    appendNotes(`دفعة بقيمة ${d.amount} د.أ`, d.notes),
+  );
   const names = await lookupNames();
   res.status(201).json(toApiPayment(row!, names));
 });
