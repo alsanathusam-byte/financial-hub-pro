@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Pressable, TextInput, ActivityIndicator, Alert, FlatList, Modal } from 'react-native';
+import { View, Text, StyleSheet, Pressable, TextInput, ActivityIndicator, Alert, FlatList, Modal, Image } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
@@ -39,6 +39,8 @@ export default function CostsScreen() {
   const [editingCost, setEditingCost] = useState<CostEntry | null>(null);
   const [editAmount, setEditAmount] = useState('');
   const [editDescription, setEditDescription] = useState('');
+  const [viewingInvoiceImages, setViewingInvoiceImages] = useState<string[] | null>(null);
+  const [invoiceImageIndex, setInvoiceImageIndex] = useState(0);
 
   const categories = [
     { id: 'materials', label: 'مواد بناء' },
@@ -216,7 +218,21 @@ export default function CostsScreen() {
                 )}
               </View>
               <View style={{ flexDirection: 'row', gap: 8 }}>
-                {item.invoicePhotoUrl && <Feather name="image" size={14} color={colors.accent} />}
+                {(item.invoicePhotoUrls?.length || item.invoicePhotoUrl) ? (
+                  <Pressable
+                    accessibilityLabel="عرض صور الفاتورة"
+                    onPress={() => {
+                      const urls = item.invoicePhotoUrls?.length
+                        ? item.invoicePhotoUrls
+                        : item.invoicePhotoUrl ? [item.invoicePhotoUrl] : [];
+                      setInvoiceImageIndex(0);
+                      setViewingInvoiceImages(urls);
+                    }}
+                    style={[styles.actionBtn, { backgroundColor: colors.primary + '1A' }]}
+                  >
+                    <Feather name="image" size={14} color={colors.primary} />
+                  </Pressable>
+                ) : null}
                 <Pressable onPress={() => openEdit(item)} style={[styles.actionBtn, { backgroundColor: colors.accent + '1A' }]}>
                   <Feather name="edit-2" size={14} color={colors.accent} />
                 </Pressable>
@@ -263,6 +279,55 @@ export default function CostsScreen() {
           </View>
         </View>
       </Modal>
+
+      <Modal
+        visible={viewingInvoiceImages !== null}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setViewingInvoiceImages(null)}
+      >
+        <View style={styles.invoiceViewerOverlay}>
+          <View style={[styles.invoiceViewer, { backgroundColor: colors.card }]}>
+            <View style={styles.editHeader}>
+              <Text style={[styles.editTitle, { color: colors.foreground }]}>
+                صور الفاتورة {viewingInvoiceImages && viewingInvoiceImages.length > 1 ? `(${invoiceImageIndex + 1}/${viewingInvoiceImages.length})` : ''}
+              </Text>
+              <Pressable onPress={() => setViewingInvoiceImages(null)}>
+                <Feather name="x" size={22} color={colors.foreground} />
+              </Pressable>
+            </View>
+            {viewingInvoiceImages && viewingInvoiceImages[invoiceImageIndex] && (
+              <Image
+                source={{ uri: viewingInvoiceImages[invoiceImageIndex] }}
+                style={styles.invoiceViewerImage}
+                resizeMode="contain"
+              />
+            )}
+            {viewingInvoiceImages && viewingInvoiceImages.length > 1 && (
+              <View style={styles.invoiceViewerActions}>
+                <Pressable
+                  accessibilityLabel="الصورة السابقة"
+                  style={[styles.invoiceViewerButton, { backgroundColor: colors.primary + '1A' }]}
+                  onPress={() => setInvoiceImageIndex((index) => (
+                    index === 0 ? viewingInvoiceImages.length - 1 : index - 1
+                  ))}
+                >
+                  <Feather name="chevron-right" size={22} color={colors.primary} />
+                </Pressable>
+                <Pressable
+                  accessibilityLabel="الصورة التالية"
+                  style={[styles.invoiceViewerButton, { backgroundColor: colors.primary + '1A' }]}
+                  onPress={() => setInvoiceImageIndex((index) => (
+                    index === viewingInvoiceImages.length - 1 ? 0 : index + 1
+                  ))}
+                >
+                  <Feather name="chevron-left" size={22} color={colors.primary} />
+                </Pressable>
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -294,4 +359,9 @@ const styles = StyleSheet.create({
   editModal: { width: '100%', maxWidth: 480, borderRadius: 16, padding: 20 },
   editHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   editTitle: { fontFamily: 'Cairo_700Bold', fontSize: 17 },
+  invoiceViewerOverlay: { flex: 1, backgroundColor: '#000000B8', justifyContent: 'center', alignItems: 'center', padding: 14 },
+  invoiceViewer: { width: '100%', maxWidth: 560, borderRadius: 16, padding: 14 },
+  invoiceViewerImage: { width: '100%', height: 460, borderRadius: 10, backgroundColor: '#00000012' },
+  invoiceViewerActions: { flexDirection: 'row', justifyContent: 'center', gap: 14, marginTop: 14 },
+  invoiceViewerButton: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center' },
 });

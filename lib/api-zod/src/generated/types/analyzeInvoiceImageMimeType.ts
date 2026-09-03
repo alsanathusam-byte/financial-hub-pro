@@ -6,10 +6,10 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type AnalyzeInvoiceRequestMimeType = typeof AnalyzeInvoiceRequestMimeType[keyof typeof AnalyzeInvoiceRequestMimeType];
+export type AnalyzeInvoiceImageMimeType = typeof AnalyzeInvoiceImageMimeType[keyof typeof AnalyzeInvoiceImageMimeType];
 
 
-export const AnalyzeInvoiceRequestMimeType = {
+export const AnalyzeInvoiceImageMimeType = {
   'image/jpeg': 'image/jpeg',
   'image/jpg': 'image/jpg',
   'image/png': 'image/png',

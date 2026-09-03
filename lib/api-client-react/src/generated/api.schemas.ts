@@ -125,6 +125,7 @@ export interface CostEntry {
   craftsmanId?: number | null;
   craftsmanName?: string | null;
   invoicePhotoUrl?: string | null;
+  invoicePhotoUrls?: string[];
   movedToCosts: boolean;
   transferSourceType?: string | null;
   transferSourceId?: number | null;
@@ -334,6 +335,7 @@ export interface CreateCostRequest {
   category: string;
   craftsmanId?: number;
   invoicePhotoUrl?: string;
+  invoicePhotoUrls?: string[];
 }
 
 export interface UpdateCostRequest {
@@ -344,6 +346,7 @@ export interface UpdateCostRequest {
   category?: string;
   craftsmanId?: number;
   invoicePhotoUrl?: string;
+  invoicePhotoUrls?: string[];
 }
 
 export interface Budget {
@@ -525,26 +528,39 @@ export interface UploadInvoiceResponse {
   url: string;
 }
 
-export type AnalyzeInvoiceRequestMimeType = typeof AnalyzeInvoiceRequestMimeType[keyof typeof AnalyzeInvoiceRequestMimeType];
+export type AnalyzeInvoiceImageMimeType = typeof AnalyzeInvoiceImageMimeType[keyof typeof AnalyzeInvoiceImageMimeType];
 
 
-export const AnalyzeInvoiceRequestMimeType = {
+export const AnalyzeInvoiceImageMimeType = {
   'image/jpeg': 'image/jpeg',
   'image/jpg': 'image/jpg',
   'image/png': 'image/png',
   'image/webp': 'image/webp',
 } as const;
 
-export interface AnalyzeInvoiceRequest {
+export interface AnalyzeInvoiceImage {
   imageBase64: string;
-  mimeType: AnalyzeInvoiceRequestMimeType;
+  mimeType: AnalyzeInvoiceImageMimeType;
 }
 
-export interface AnalyzeInvoiceResponse {
+export interface AnalyzeInvoiceRequest {
+  /**
+     * @minItems 1
+     * @maxItems 10
+     */
+  images: AnalyzeInvoiceImage[];
+}
+
+export interface AnalyzeInvoiceItem {
   itemName: string;
   quantity: number | null;
   unitPrice: number | null;
   totalPrice: number | null;
+}
+
+export interface AnalyzeInvoiceResponse {
+  /** @minItems 1 */
+  items: AnalyzeInvoiceItem[];
 }
 
 export interface ExportResponse {

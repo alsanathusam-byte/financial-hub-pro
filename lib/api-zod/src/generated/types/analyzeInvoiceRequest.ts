@@ -5,9 +5,12 @@
  * Al-Doctor Housing engineering project management API
  * OpenAPI spec version: 0.1.0
  */
-import type { AnalyzeInvoiceRequestMimeType } from './analyzeInvoiceRequestMimeType';
+import type { AnalyzeInvoiceImage } from './analyzeInvoiceImage';
 
 export interface AnalyzeInvoiceRequest {
-  imageBase64: string;
-  mimeType: AnalyzeInvoiceRequestMimeType;
+  /**
+     * @minItems 1
+     * @maxItems 10
+     */
+  images: AnalyzeInvoiceImage[];
 }

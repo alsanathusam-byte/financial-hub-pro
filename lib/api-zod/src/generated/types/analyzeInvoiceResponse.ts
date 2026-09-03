@@ -5,10 +5,9 @@
  * Al-Doctor Housing engineering project management API
  * OpenAPI spec version: 0.1.0
  */
+import type { AnalyzeInvoiceItem } from './analyzeInvoiceItem';
 
 export interface AnalyzeInvoiceResponse {
-  itemName: string;
-  quantity: number | null;
-  unitPrice: number | null;
-  totalPrice: number | null;
+  /** @minItems 1 */
+  items: AnalyzeInvoiceItem[];
 }

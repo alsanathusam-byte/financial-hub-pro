@@ -268,6 +268,7 @@ export const GetProjectSummaryResponse = zod.object({
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
@@ -348,6 +349,7 @@ export const TransferProjectCostResponse = zod.object({
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
@@ -669,6 +671,7 @@ export const ListCostsResponseItem = zod.object({
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
@@ -689,7 +692,8 @@ export const CreateCostBody = zod.object({
   "description": zod.string(),
   "category": zod.string(),
   "craftsmanId": zod.int().optional(),
-  "invoicePhotoUrl": zod.string().optional()
+  "invoicePhotoUrl": zod.string().optional(),
+  "invoicePhotoUrls": zod.array(zod.string()).optional()
 })
 
 export const CreateCostResponse = zod.object({
@@ -703,6 +707,7 @@ export const CreateCostResponse = zod.object({
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
@@ -726,7 +731,8 @@ export const UpdateCostBody = zod.object({
   "description": zod.string().optional(),
   "category": zod.string().optional(),
   "craftsmanId": zod.int().optional(),
-  "invoicePhotoUrl": zod.string().optional()
+  "invoicePhotoUrl": zod.string().optional(),
+  "invoicePhotoUrls": zod.array(zod.string()).optional()
 })
 
 export const UpdateCostResponse = zod.object({
@@ -740,6 +746,7 @@ export const UpdateCostResponse = zod.object({
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
@@ -1094,6 +1101,7 @@ export const GetSupervisorReportResponse = zod.object({
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
@@ -1171,6 +1179,7 @@ export const GetAccountantReportResponse = zod.object({
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
@@ -1232,6 +1241,7 @@ export const GetCraftsmanReportResponse = zod.object({
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
@@ -1436,16 +1446,27 @@ export const UploadInvoicePhotoResponse = zod.object({
 /**
  * @summary Analyze an invoice photo with Gemini and extract expense fields
  */
+export const analyzeInvoicePhotoBodyImagesMax = 10;
+
+
+
 export const AnalyzeInvoicePhotoBody = zod.object({
+  "images": zod.array(zod.object({
   "imageBase64": zod.string(),
   "mimeType": zod.enum(['image/jpeg', 'image/jpg', 'image/png', 'image/webp'])
+})).min(1).max(analyzeInvoicePhotoBodyImagesMax)
 })
 
+
+
+
 export const AnalyzeInvoicePhotoResponse = zod.object({
+  "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable()
+})).min(1)
 })
 
 

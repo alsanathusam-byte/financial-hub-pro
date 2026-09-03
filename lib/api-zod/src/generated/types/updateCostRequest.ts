@@ -14,4 +14,5 @@ export interface UpdateCostRequest {
   category?: string;
   craftsmanId?: number;
   invoicePhotoUrl?: string;
+  invoicePhotoUrls?: string[];
 }

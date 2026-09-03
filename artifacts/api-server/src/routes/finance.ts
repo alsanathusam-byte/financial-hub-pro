@@ -34,7 +34,26 @@ const router: IRouter = Router();
 
 type Names = Awaited<ReturnType<typeof lookupNames>>;
 
+function parseInvoicePhotoUrls(value: string | null): string[] {
+  if (!value) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (Array.isArray(parsed) && parsed.every((url): url is string => typeof url === "string" && url.length > 0)) {
+      return parsed;
+    }
+  } catch {
+    // Older records store one URL directly rather than as JSON.
+  }
+  return [value];
+}
+
+function serializeInvoicePhotoUrls(urls: string[] | undefined): string | null {
+  if (!urls || urls.length === 0) return null;
+  return urls.length === 1 ? urls[0] : JSON.stringify(urls);
+}
+
 export function toApiCost(c: typeof costsTable.$inferSelect, names: Names): Record<string, unknown> {
+  const invoicePhotoUrls = parseInvoicePhotoUrls(c.invoicePhotoUrl);
   return {
     id: c.id,
     date: c.date,
@@ -45,7 +64,8 @@ export function toApiCost(c: typeof costsTable.$inferSelect, names: Names): Reco
     category: c.category,
     craftsmanId: c.craftsmanId ?? null,
     craftsmanName: c.craftsmanId == null ? null : (names.craftsmen.get(c.craftsmanId) ?? null),
-    invoicePhotoUrl: c.invoicePhotoUrl,
+    invoicePhotoUrl: invoicePhotoUrls[0] ?? null,
+    invoicePhotoUrls,
     movedToCosts: c.movedToCosts,
     transferSourceType: c.transferSourceType,
     transferSourceId: c.transferSourceId,
@@ -315,7 +335,9 @@ router.post("/costs", async (req: AuthedRequest, res: Response): Promise<void> =
       description: d.description,
       category: d.category,
       craftsmanId: d.craftsmanId ?? null,
-      invoicePhotoUrl: d.invoicePhotoUrl ?? null,
+      invoicePhotoUrl: serializeInvoicePhotoUrls(
+        d.invoicePhotoUrls ?? (d.invoicePhotoUrl ? [d.invoicePhotoUrl] : undefined),
+      ),
       createdBy: req.user!.id,
     })
     .returning();
@@ -353,7 +375,11 @@ router.patch("/costs/:id", async (req: AuthedRequest, res: Response): Promise<vo
   if (d.description !== undefined) update["description"] = d.description;
   if (d.category !== undefined) update["category"] = d.category;
   if (d.craftsmanId !== undefined) update["craftsmanId"] = d.craftsmanId;
-  if (d.invoicePhotoUrl !== undefined) update["invoicePhotoUrl"] = d.invoicePhotoUrl;
+  if (d.invoicePhotoUrls !== undefined) {
+    update["invoicePhotoUrl"] = serializeInvoicePhotoUrls(d.invoicePhotoUrls);
+  } else if (d.invoicePhotoUrl !== undefined) {
+    update["invoicePhotoUrl"] = d.invoicePhotoUrl;
+  }
   const [row] = await db.update(costsTable).set(update).where(eq(costsTable.id, id)).returning();
   if (!row) {
     res.status(404).json({ message: "غير موجود" });
