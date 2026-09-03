@@ -5,11 +5,17 @@
  * Al-Doctor Housing engineering project management API
  * OpenAPI spec version: 0.1.0
  */
+import type { AnalyzeInvoice } from './analyzeInvoice';
 import type { AnalyzeInvoiceGroup } from './analyzeInvoiceGroup';
 import type { AnalyzeInvoiceItem } from './analyzeInvoiceItem';
 
 export interface AnalyzeInvoiceResponse {
-  items: AnalyzeInvoiceItem[];
+  /**
+     * Items grouped by the input image, in the same order
+     * @minItems 1
+     */
+  invoices: AnalyzeInvoice[];
+  items?: AnalyzeInvoiceItem[];
   /** @minItems 1 */
-  invoiceGroups: AnalyzeInvoiceGroup[];
+  invoiceGroups?: AnalyzeInvoiceGroup[];
 }

@@ -276,6 +276,7 @@ export const GetProjectSummaryResponse = zod.object({
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
+  "invoicePhotoUrl": zod.string().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -283,7 +284,7 @@ export const GetProjectSummaryResponse = zod.object({
   "totalPrice": zod.number().nullable()
 })),
   "subtotal": zod.number()
-})).optional(),
+}).describe('One invoice photo and the line items belonging to that invoice')).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
@@ -374,6 +375,7 @@ export const TransferProjectCostResponse = zod.object({
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
+  "invoicePhotoUrl": zod.string().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -381,7 +383,7 @@ export const TransferProjectCostResponse = zod.object({
   "totalPrice": zod.number().nullable()
 })),
   "subtotal": zod.number()
-})).optional(),
+}).describe('One invoice photo and the line items belonging to that invoice')).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
@@ -713,6 +715,7 @@ export const ListCostsResponseItem = zod.object({
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
+  "invoicePhotoUrl": zod.string().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -720,7 +723,7 @@ export const ListCostsResponseItem = zod.object({
   "totalPrice": zod.number().nullable()
 })),
   "subtotal": zod.number()
-})).optional(),
+}).describe('One invoice photo and the line items belonging to that invoice')).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
@@ -752,6 +755,7 @@ export const CreateCostBody = zod.object({
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
+  "invoicePhotoUrl": zod.string().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -759,7 +763,7 @@ export const CreateCostBody = zod.object({
   "totalPrice": zod.number().nullable()
 })),
   "subtotal": zod.number()
-})).optional(),
+}).describe('One invoice photo and the line items belonging to that invoice')).optional(),
   "invoicePhotoUrl": zod.string().optional(),
   "invoicePhotoUrls": zod.array(zod.string()).optional()
 })
@@ -783,6 +787,7 @@ export const CreateCostResponse = zod.object({
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
+  "invoicePhotoUrl": zod.string().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -790,7 +795,7 @@ export const CreateCostResponse = zod.object({
   "totalPrice": zod.number().nullable()
 })),
   "subtotal": zod.number()
-})).optional(),
+}).describe('One invoice photo and the line items belonging to that invoice')).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
@@ -825,6 +830,7 @@ export const UpdateCostBody = zod.object({
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
+  "invoicePhotoUrl": zod.string().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -832,7 +838,7 @@ export const UpdateCostBody = zod.object({
   "totalPrice": zod.number().nullable()
 })),
   "subtotal": zod.number()
-})).optional(),
+}).describe('One invoice photo and the line items belonging to that invoice')).optional(),
   "invoicePhotoUrl": zod.string().optional(),
   "invoicePhotoUrls": zod.array(zod.string()).optional()
 })
@@ -856,6 +862,7 @@ export const UpdateCostResponse = zod.object({
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
+  "invoicePhotoUrl": zod.string().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -863,7 +870,7 @@ export const UpdateCostResponse = zod.object({
   "totalPrice": zod.number().nullable()
 })),
   "subtotal": zod.number()
-})).optional(),
+}).describe('One invoice photo and the line items belonging to that invoice')).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
@@ -1228,6 +1235,7 @@ export const GetSupervisorReportResponse = zod.object({
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
+  "invoicePhotoUrl": zod.string().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -1235,7 +1243,7 @@ export const GetSupervisorReportResponse = zod.object({
   "totalPrice": zod.number().nullable()
 })),
   "subtotal": zod.number()
-})).optional(),
+}).describe('One invoice photo and the line items belonging to that invoice')).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
@@ -1323,6 +1331,7 @@ export const GetAccountantReportResponse = zod.object({
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
+  "invoicePhotoUrl": zod.string().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -1330,7 +1339,7 @@ export const GetAccountantReportResponse = zod.object({
   "totalPrice": zod.number().nullable()
 })),
   "subtotal": zod.number()
-})).optional(),
+}).describe('One invoice photo and the line items belonging to that invoice')).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
@@ -1402,6 +1411,7 @@ export const GetCraftsmanReportResponse = zod.object({
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
+  "invoicePhotoUrl": zod.string().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -1409,7 +1419,7 @@ export const GetCraftsmanReportResponse = zod.object({
   "totalPrice": zod.number().nullable()
 })),
   "subtotal": zod.number()
-})).optional(),
+}).describe('One invoice photo and the line items belonging to that invoice')).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
@@ -1627,16 +1637,28 @@ export const AnalyzeInvoicePhotoBody = zod.object({
 })).min(1).max(analyzeInvoicePhotoBodyImagesMax)
 })
 
+export const analyzeInvoicePhotoResponseInvoicesItemImageIndexMin = 0;
+
+
 
 
 
 export const AnalyzeInvoicePhotoResponse = zod.object({
+  "invoices": zod.array(zod.object({
+  "imageIndex": zod.int().min(analyzeInvoicePhotoResponseInvoicesItemImageIndexMin),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable()
-})),
+}))
+})).min(1).describe('Items grouped by the input image, in the same order'),
+  "items": zod.array(zod.object({
+  "itemName": zod.string(),
+  "quantity": zod.number().nullable(),
+  "unitPrice": zod.number().nullable(),
+  "totalPrice": zod.number().nullable()
+})).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
   "items": zod.array(zod.object({
@@ -1645,7 +1667,7 @@ export const AnalyzeInvoicePhotoResponse = zod.object({
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable()
 }))
-})).min(1)
+})).min(1).optional()
 })
 
 

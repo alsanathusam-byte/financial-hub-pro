@@ -45,6 +45,15 @@ function toNumericInput(value: number): string {
   return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(3)));
 }
 
+function getLineItemTotal(item: Pick<InvoiceLineItem, 'quantity' | 'unitPrice' | 'totalPrice'>): number | null {
+  const explicitTotal = parseFloat(item.totalPrice);
+  const quantity = parseFloat(item.quantity);
+  const unitPrice = parseFloat(item.unitPrice);
+  if (!isNaN(explicitTotal) && explicitTotal > 0) return explicitTotal;
+  if (!isNaN(quantity) && quantity > 0 && !isNaN(unitPrice) && unitPrice > 0) return quantity * unitPrice;
+  return null;
+}
+
 const ROLE_LABELS: Record<string, string> = {
   formwork_supervisor: 'مسؤول الطوبار',
   pour_supervisor:     'مسؤول الصب',
@@ -331,9 +340,15 @@ export default function ManagerProjectDetails() {
           })),
         },
       });
-      const lineItems = result.invoiceGroups.flatMap((group) => group.items.map((item) => ({
-        id: `${Date.now()}_${group.invoiceIndex}_${group.items.indexOf(item)}`,
-        invoiceIndex: group.invoiceIndex,
+      const analyzedInvoices = result.invoices?.length
+        ? result.invoices
+        : (result.invoiceGroups ?? []).map((group) => ({
+            imageIndex: group.invoiceIndex,
+            items: group.items,
+          }));
+      const lineItems = analyzedInvoices.flatMap((invoice) => invoice.items.map((item, index) => ({
+        id: `${Date.now()}_${invoice.imageIndex}_${index}`,
+        invoiceIndex: invoice.imageIndex,
         itemName: item.itemName,
         quantity: item.quantity !== null ? toNumericInput(item.quantity) : '',
         unitPrice: item.unitPrice !== null ? toNumericInput(item.unitPrice) : '',
@@ -365,17 +380,14 @@ export default function ManagerProjectDetails() {
   };
 
   const addEmptyInvoiceLineItem = () => {
-    setInvoiceAnalysis((items) => {
-      const invoiceIndex = items.length > 0 ? items[items.length - 1]!.invoiceIndex : 0;
-      return [...items, {
-        id: `${Date.now()}_${items.length}`,
-        invoiceIndex,
-        itemName: '',
-        quantity: '',
-        unitPrice: '',
-        totalPrice: '',
-      }];
-    });
+    setInvoiceAnalysis((items) => [...items, {
+      id: `${Date.now()}_${items.length}`,
+      invoiceIndex: 0,
+      itemName: '',
+      quantity: '',
+      unitPrice: '',
+      totalPrice: '',
+    }]);
   };
 
   const invoiceItemsTotal = useMemo(() => {
@@ -383,14 +395,7 @@ export default function ManagerProjectDetails() {
     let total = 0;
     let hasValue = false;
     for (const item of invoiceAnalysis) {
-      const explicitTotal = parseFloat(item.totalPrice);
-      const quantity = parseFloat(item.quantity);
-      const unitPrice = parseFloat(item.unitPrice);
-      const itemTotal = !isNaN(explicitTotal) && explicitTotal > 0
-        ? explicitTotal
-        : !isNaN(quantity) && quantity > 0 && !isNaN(unitPrice) && unitPrice > 0
-          ? quantity * unitPrice
-          : null;
+      const itemTotal = getLineItemTotal(item);
       if (itemTotal !== null) {
         total += itemTotal;
         hasValue = true;
@@ -443,64 +448,48 @@ export default function ManagerProjectDetails() {
     const desc = costCategory === 'craftsman' && selectedCraftsmanId
       ? `${otherCraftsmen.find(c => c.id === selectedCraftsmanId)?.name ?? ''} — ${baseDesc}`
       : baseDesc;
-    const normalizedInvoiceItems = validInvoiceItems.length > 0
+    const costItems = validInvoiceItems.length > 0
       ? validInvoiceItems.map((item) => {
           const quantity = parseFloat(item.quantity);
           const unitPrice = parseFloat(item.unitPrice);
-          const explicitTotal = parseFloat(item.totalPrice);
-          const totalPrice = !isNaN(explicitTotal) && explicitTotal > 0
-            ? explicitTotal
-            : !isNaN(quantity) && quantity > 0 && !isNaN(unitPrice) && unitPrice > 0
-              ? quantity * unitPrice
-              : null;
+          const totalPrice = getLineItemTotal(item);
           return {
             itemName: item.itemName.trim(),
-            invoiceIndex: item.invoiceIndex,
             quantity: !isNaN(quantity) && quantity > 0 ? quantity : null,
             unitPrice: !isNaN(unitPrice) && unitPrice > 0 ? unitPrice : null,
             totalPrice,
+            invoiceIndex: item.invoiceIndex,
           };
         })
       : costHasQty && computedCostTotal !== null
         ? [{
-            invoiceIndex: 0,
             itemName: costDesc.trim(),
             quantity: parseFloat(costQty),
             unitPrice: parseFloat(costUnitPrice),
             totalPrice: computedCostTotal,
+            invoiceIndex: 0,
           }]
         : [];
-    const costItems = normalizedInvoiceItems.map(({ invoiceIndex: _invoiceIndex, ...item }) => item);
-    const invoiceGroups = invoiceImages.length > 0 && validInvoiceItems.length > 0
-      ? invoiceImages.map((_, invoiceIndex) => {
-          const groupItems = normalizedInvoiceItems
+    const invoiceGroups = (invoiceImages.length > 0 || costItems.length > 0)
+      ? (invoiceImages.length > 0 ? invoiceImages.map((_, invoiceIndex) => {
+          const items = costItems
             .filter((item) => item.invoiceIndex === invoiceIndex)
-            .map(({ invoiceIndex: _itemInvoiceIndex, ...item }) => item);
+            .map(({ invoiceIndex: _index, ...item }) => item);
           return {
             invoiceIndex,
-            items: groupItems,
-            subtotal: groupItems.reduce((sum, item) => sum + (
-              item.totalPrice ?? (
-                item.quantity !== null && item.unitPrice !== null
-                  ? item.quantity * item.unitPrice
-                  : 0
-              )
-            ), 0),
+            invoicePhotoUrl: photoUrls[invoiceIndex] ?? null,
+            items,
+            subtotal: items.reduce((sum, item) => sum + (item.totalPrice ?? (
+              item.quantity !== null && item.unitPrice !== null ? item.quantity * item.unitPrice : 0
+            )), 0),
           };
-        })
-      : costItems.length > 0
-        ? [{
-            invoiceIndex: 0,
-            items: costItems,
-            subtotal: costItems.reduce((sum, item) => sum + (
-              item.totalPrice ?? (
-                item.quantity !== null && item.unitPrice !== null
-                  ? item.quantity * item.unitPrice
-                  : 0
-              )
-            ), 0),
-          }]
-        : undefined;
+        }) : [{
+          invoiceIndex: 0,
+          invoicePhotoUrl: null,
+          items: costItems.map(({ invoiceIndex: _index, ...item }) => item),
+          subtotal: finalCostAmount,
+        }])
+      : undefined;
 
     createCostMutation.mutate(
       { data: {
@@ -510,8 +499,8 @@ export default function ManagerProjectDetails() {
         category: costCategory === 'craftsman' ? 'other_craftsman' : 'materials',
         date: todayDateOnly(),
         supplierName: costSupplierName.trim() || undefined,
-        items: costItems.length > 0 ? costItems : undefined,
-         invoiceGroups,
+        items: costItems.length > 0 ? costItems.map(({ invoiceIndex: _index, ...item }) => item) : undefined,
+        invoiceGroups,
         invoicePhotoUrls: photoUrls.length > 0 ? photoUrls : undefined,
       } },
       {
@@ -916,9 +905,9 @@ export default function ManagerProjectDetails() {
                 <Text style={[s.analysisResultTitle, { color: colors.foreground }]}>نتيجة تحليل Gemini</Text>
                 {invoiceAnalysis.map((item, index) => (
                   <React.Fragment key={item.id}>
-                    {(index === 0 || invoiceAnalysis[index - 1]!.invoiceIndex !== item.invoiceIndex) && (
-                      <Text style={[s.invoiceGroupTitle, { color: colors.primary }]}>
-                        الفاتورة {item.invoiceIndex + 1}
+                    {(index === 0 || invoiceAnalysis[index - 1].invoiceIndex !== item.invoiceIndex) && (
+                      <Text style={[s.invoiceGroupLabel, { color: colors.primary }]}>
+                        فاتورة {item.invoiceIndex + 1}
                       </Text>
                     )}
                     <View style={[s.invoiceLineItem, { borderColor: colors.border }]}>
@@ -1425,6 +1414,10 @@ function transferSourceLabel(sourceType?: string | null): string | null {
   }
 }
 
+function costDisplayName(cost: CostEntry): string {
+  return cost.supplierName?.trim() || cost.items?.find((item) => item.itemName.trim())?.itemName || cost.description;
+}
+
 function CostCard({ cost, colors, formatJOD, onPress, onEdit, onDelete, onTransfer, onViewInvoice, editable = true }: {
   cost: CostEntry; colors: any; formatJOD: (n: number) => string;
   onPress?: () => void; onEdit?: () => void; onDelete?: () => void; onTransfer?: () => void; onViewInvoice?: () => void; editable?: boolean;
@@ -1438,7 +1431,7 @@ function CostCard({ cost, colors, formatJOD, onPress, onEdit, onDelete, onTransf
       accessibilityLabel="عرض تفاصيل المصروف"
     >
       <View style={s.listItemHeader}>
-        <Text style={[s.listItemTitle, { color: colors.foreground }]}>{cost.supplierName?.trim() || cost.description}</Text>
+        <Text style={[s.listItemTitle, { color: colors.foreground }]} numberOfLines={1}>{costDisplayName(cost)}</Text>
         <Text style={[s.listItemAmount, { color: colors.primary }]}>{formatJOD(cost.amount)}</Text>
       </View>
       <View style={s.listItemFooter}>
@@ -1632,8 +1625,8 @@ const s = StyleSheet.create({
   analysisResult:  { borderWidth: 1, borderRadius: 10, padding: 12, marginTop: 10, gap: 4 },
   analysisResultTitle: { fontFamily: 'Cairo_700Bold', fontSize: 14, marginBottom: 2 },
   analysisResultText: { fontFamily: 'Cairo_600SemiBold', fontSize: 12, textAlign: 'left' },
+  invoiceGroupLabel: { fontFamily: 'Cairo_700Bold', fontSize: 13, marginTop: 8, marginBottom: 2 },
   analysisHint:    { fontFamily: 'Cairo_400Regular', fontSize: 11, marginTop: 3, textAlign: 'left' },
-  invoiceGroupTitle: { fontFamily: 'Cairo_700Bold', fontSize: 13, marginTop: 10, marginBottom: 6 },
   invoiceLineItem: { borderBottomWidth: 1, paddingBottom: 10, marginBottom: 8, gap: 8 },
   invoiceLineItemHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   invoiceLineItemNumber: { fontFamily: 'Cairo_700Bold', fontSize: 12 },

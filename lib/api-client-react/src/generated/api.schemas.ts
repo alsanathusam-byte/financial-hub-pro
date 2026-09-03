@@ -120,8 +120,12 @@ export interface CostItem {
   totalPrice: number | null;
 }
 
+/**
+ * One invoice photo and the line items belonging to that invoice
+ */
 export interface CostInvoiceGroup {
   invoiceIndex: number;
+  invoicePhotoUrl?: string | null;
   items: CostItem[];
   subtotal: number;
 }
@@ -580,15 +584,26 @@ export interface AnalyzeInvoiceItem {
   totalPrice: number | null;
 }
 
+export interface AnalyzeInvoice {
+  /** @minimum 0 */
+  imageIndex: number;
+  items: AnalyzeInvoiceItem[];
+}
+
 export interface AnalyzeInvoiceGroup {
   invoiceIndex: number;
   items: AnalyzeInvoiceItem[];
 }
 
 export interface AnalyzeInvoiceResponse {
-  items: AnalyzeInvoiceItem[];
+  /**
+     * Items grouped by the input image, in the same order
+     * @minItems 1
+     */
+  invoices: AnalyzeInvoice[];
+  items?: AnalyzeInvoiceItem[];
   /** @minItems 1 */
-  invoiceGroups: AnalyzeInvoiceGroup[];
+  invoiceGroups?: AnalyzeInvoiceGroup[];
 }
 
 export interface ExportResponse {

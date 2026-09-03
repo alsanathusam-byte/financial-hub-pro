@@ -14,6 +14,10 @@ import { CostDetailsModal } from '@/components/CostDetailsModal';
 
 const todayDateOnly = () => format(new Date(), 'yyyy-MM-dd');
 
+function costDisplayName(cost: CostEntry): string {
+  return cost.supplierName?.trim() || cost.items?.find((item) => item.itemName.trim())?.itemName || cost.description;
+}
+
 export default function CostsScreen() {
   const colors = useColors();
   const router = useRouter();
@@ -261,7 +265,7 @@ export default function CostsScreen() {
             style={[styles.costCard, { backgroundColor: colors.card, borderColor: colors.border }]}
           >
             <View style={styles.costHeader}>
-              <Text style={[styles.costTitle, { color: colors.foreground }]} numberOfLines={1}>{item.supplierName?.trim() || item.description}</Text>
+              <Text style={[styles.costTitle, { color: colors.foreground }]} numberOfLines={1}>{costDisplayName(item)}</Text>
               <Text style={[styles.costAmount, { color: colors.primary }]}>{formatJOD(item.amount)}</Text>
             </View>
             <View style={styles.costFooter}>

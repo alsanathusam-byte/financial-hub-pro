@@ -7,8 +7,12 @@
  */
 import type { CostItem } from './costItem';
 
+/**
+ * One invoice photo and the line items belonging to that invoice
+ */
 export interface CostInvoiceGroup {
   invoiceIndex: number;
+  invoicePhotoUrl?: string | null;
   items: CostItem[];
   subtotal: number;
 }

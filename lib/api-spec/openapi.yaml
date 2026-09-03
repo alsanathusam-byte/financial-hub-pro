@@ -1309,8 +1309,10 @@ components:
       required: [itemName, quantity, unitPrice, totalPrice]
     CostInvoiceGroup:
       type: object
+      description: One invoice photo and the line items belonging to that invoice
       properties:
         invoiceIndex: { type: integer }
+        invoicePhotoUrl: { type: string, nullable: true }
         items:
           type: array
           items:
@@ -1552,6 +1554,12 @@ components:
     AnalyzeInvoiceResponse:
       type: object
       properties:
+        invoices:
+          type: array
+          minItems: 1
+          description: Items grouped by the input image, in the same order
+          items:
+            $ref: "#/components/schemas/AnalyzeInvoice"
         items:
           type: array
           items:
@@ -1561,7 +1569,16 @@ components:
           minItems: 1
           items:
             $ref: "#/components/schemas/AnalyzeInvoiceGroup"
-      required: [items, invoiceGroups]
+      required: [invoices]
+    AnalyzeInvoice:
+      type: object
+      properties:
+        imageIndex: { type: integer, minimum: 0 }
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnalyzeInvoiceItem"
+      required: [imageIndex, items]
     AnalyzeInvoiceItem:
       type: object
       properties:

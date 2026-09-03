@@ -9,6 +9,7 @@
 export * from './accountantPayment';
 export * from './accountantPaymentSource';
 export * from './accountantReport';
+export * from './analyzeInvoice';
 export * from './analyzeInvoiceGroup';
 export * from './analyzeInvoiceImage';
 export * from './analyzeInvoiceImageMimeType';
