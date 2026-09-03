@@ -59,23 +59,62 @@ type ApiCostItem = {
   totalPrice: number | null;
 };
 
+type ApiCostInvoiceGroup = {
+  invoiceIndex: number;
+  items: ApiCostItem[];
+  subtotal: number;
+};
+
+function normalizeCostItem(value: unknown): ApiCostItem | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  if (typeof raw.itemName !== "string" || !raw.itemName.trim()) return null;
+  const asNumberOrNull = (candidate: unknown): number | null =>
+    typeof candidate === "number" && Number.isFinite(candidate) ? candidate : null;
+  return {
+    itemName: raw.itemName.trim(),
+    quantity: asNumberOrNull(raw.quantity),
+    unitPrice: asNumberOrNull(raw.unitPrice),
+    totalPrice: asNumberOrNull(raw.totalPrice),
+  };
+}
+
 function parseCostItems(value: string | null): ApiCostItem[] {
   if (!value) return [];
   try {
     const parsed: unknown = JSON.parse(value);
     if (!Array.isArray(parsed)) return [];
-    return parsed.flatMap((item): ApiCostItem[] => {
-      if (!item || typeof item !== "object") return [];
-      const raw = item as Record<string, unknown>;
-      if (typeof raw.itemName !== "string" || !raw.itemName.trim()) return [];
-      const asNumberOrNull = (candidate: unknown): number | null =>
-        typeof candidate === "number" && Number.isFinite(candidate) ? candidate : null;
-      return [{
-        itemName: raw.itemName.trim(),
-        quantity: asNumberOrNull(raw.quantity),
-        unitPrice: asNumberOrNull(raw.unitPrice),
-        totalPrice: asNumberOrNull(raw.totalPrice),
-      }];
+    return parsed.flatMap((item) => {
+      const normalized = normalizeCostItem(item);
+      return normalized ? [normalized] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+function parseCostInvoiceGroups(value: string | null): ApiCostInvoiceGroup[] {
+  if (!value) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((group): ApiCostInvoiceGroup[] => {
+      if (!group || typeof group !== "object") return [];
+      const raw = group as Record<string, unknown>;
+      if (
+        typeof raw.invoiceIndex !== "number" ||
+        !Number.isInteger(raw.invoiceIndex) ||
+        raw.invoiceIndex < 0 ||
+        !Array.isArray(raw.items)
+      ) return [];
+      const items = raw.items.flatMap((item) => {
+        const normalized = normalizeCostItem(item);
+        return normalized ? [normalized] : [];
+      });
+      const subtotal = typeof raw.subtotal === "number" && Number.isFinite(raw.subtotal)
+        ? raw.subtotal
+        : items.reduce((sum, item) => sum + (item.totalPrice ?? 0), 0);
+      return [{ invoiceIndex: raw.invoiceIndex, items, subtotal }];
     });
   } catch {
     return [];
@@ -92,8 +131,35 @@ function serializeCostItems(items: ApiCostItem[] | undefined): string | null {
   })));
 }
 
+function serializeCostInvoiceGroups(groups: ApiCostInvoiceGroup[] | undefined): string | null {
+  if (!groups || groups.length === 0) return null;
+  return JSON.stringify(groups.map((group) => ({
+    invoiceIndex: group.invoiceIndex,
+    items: group.items.map((item) => ({
+      itemName: item.itemName.trim(),
+      quantity: item.quantity ?? null,
+      unitPrice: item.unitPrice ?? null,
+      totalPrice: item.totalPrice ?? null,
+    })),
+    subtotal: (() => {
+      const calculated = group.items.reduce((sum, item) => sum + (
+        item.totalPrice ?? (
+          item.quantity !== null && item.unitPrice !== null
+            ? item.quantity * item.unitPrice
+            : 0
+        )
+      ), 0);
+      return calculated > 0 ? calculated : group.subtotal;
+    })(),
+  })));
+}
+
 export function toApiCost(c: typeof costsTable.$inferSelect, names: Names): Record<string, unknown> {
   const invoicePhotoUrls = parseInvoicePhotoUrls(c.invoicePhotoUrl);
+  const invoiceGroups = parseCostInvoiceGroups(c.invoiceGroups);
+  const items = invoiceGroups.length > 0
+    ? invoiceGroups.flatMap((group) => group.items)
+    : parseCostItems(c.invoiceItems);
   return {
     id: c.id,
     date: c.date,
@@ -105,7 +171,8 @@ export function toApiCost(c: typeof costsTable.$inferSelect, names: Names): Reco
     craftsmanId: c.craftsmanId ?? null,
     craftsmanName: c.craftsmanId == null ? null : (names.craftsmen.get(c.craftsmanId) ?? null),
     supplierName: c.supplierName ?? null,
-    items: parseCostItems(c.invoiceItems),
+    items,
+    invoiceGroups,
     invoicePhotoUrl: invoicePhotoUrls[0] ?? null,
     invoicePhotoUrls,
     movedToCosts: c.movedToCosts,
@@ -379,6 +446,7 @@ router.post("/costs", async (req: AuthedRequest, res: Response): Promise<void> =
       craftsmanId: d.craftsmanId ?? null,
       supplierName: d.supplierName?.trim() || null,
       invoiceItems: serializeCostItems(d.items),
+      invoiceGroups: serializeCostInvoiceGroups(d.invoiceGroups),
       invoicePhotoUrl: serializeInvoicePhotoUrls(
         d.invoicePhotoUrls ?? (d.invoicePhotoUrl ? [d.invoicePhotoUrl] : undefined),
       ),
@@ -421,6 +489,7 @@ router.patch("/costs/:id", async (req: AuthedRequest, res: Response): Promise<vo
   if (d.craftsmanId !== undefined) update["craftsmanId"] = d.craftsmanId;
   if (d.supplierName !== undefined) update["supplierName"] = d.supplierName.trim() || null;
   if (d.items !== undefined) update["invoiceItems"] = serializeCostItems(d.items);
+  if (d.invoiceGroups !== undefined) update["invoiceGroups"] = serializeCostInvoiceGroups(d.invoiceGroups);
   if (d.invoicePhotoUrls !== undefined) {
     update["invoicePhotoUrl"] = serializeInvoicePhotoUrls(d.invoicePhotoUrls);
   } else if (d.invoicePhotoUrl !== undefined) {

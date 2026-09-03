@@ -32,6 +32,7 @@ type InvoiceImage = {
 
 type InvoiceLineItem = {
   id: string;
+  invoiceIndex: number;
   itemName: string;
   quantity: string;
   unitPrice: string;
@@ -330,13 +331,14 @@ export default function ManagerProjectDetails() {
           })),
         },
       });
-      const lineItems = result.items.map((item, index) => ({
-        id: `${Date.now()}_${index}`,
+      const lineItems = result.invoiceGroups.flatMap((group) => group.items.map((item) => ({
+        id: `${Date.now()}_${group.invoiceIndex}_${group.items.indexOf(item)}`,
+        invoiceIndex: group.invoiceIndex,
         itemName: item.itemName,
         quantity: item.quantity !== null ? toNumericInput(item.quantity) : '',
         unitPrice: item.unitPrice !== null ? toNumericInput(item.unitPrice) : '',
         totalPrice: item.totalPrice !== null ? toNumericInput(item.totalPrice) : '',
-      }));
+      })));
       setInvoiceAnalysis(lineItems);
       setCostHasQty(false);
       setCostQty('');
@@ -363,13 +365,17 @@ export default function ManagerProjectDetails() {
   };
 
   const addEmptyInvoiceLineItem = () => {
-    setInvoiceAnalysis((items) => [...items, {
-      id: `${Date.now()}_${items.length}`,
-      itemName: '',
-      quantity: '',
-      unitPrice: '',
-      totalPrice: '',
-    }]);
+    setInvoiceAnalysis((items) => {
+      const invoiceIndex = items.length > 0 ? items[items.length - 1]!.invoiceIndex : 0;
+      return [...items, {
+        id: `${Date.now()}_${items.length}`,
+        invoiceIndex,
+        itemName: '',
+        quantity: '',
+        unitPrice: '',
+        totalPrice: '',
+      }];
+    });
   };
 
   const invoiceItemsTotal = useMemo(() => {
@@ -437,7 +443,7 @@ export default function ManagerProjectDetails() {
     const desc = costCategory === 'craftsman' && selectedCraftsmanId
       ? `${otherCraftsmen.find(c => c.id === selectedCraftsmanId)?.name ?? ''} — ${baseDesc}`
       : baseDesc;
-    const costItems = validInvoiceItems.length > 0
+    const normalizedInvoiceItems = validInvoiceItems.length > 0
       ? validInvoiceItems.map((item) => {
           const quantity = parseFloat(item.quantity);
           const unitPrice = parseFloat(item.unitPrice);
@@ -449,6 +455,7 @@ export default function ManagerProjectDetails() {
               : null;
           return {
             itemName: item.itemName.trim(),
+            invoiceIndex: item.invoiceIndex,
             quantity: !isNaN(quantity) && quantity > 0 ? quantity : null,
             unitPrice: !isNaN(unitPrice) && unitPrice > 0 ? unitPrice : null,
             totalPrice,
@@ -456,12 +463,44 @@ export default function ManagerProjectDetails() {
         })
       : costHasQty && computedCostTotal !== null
         ? [{
+            invoiceIndex: 0,
             itemName: costDesc.trim(),
             quantity: parseFloat(costQty),
             unitPrice: parseFloat(costUnitPrice),
             totalPrice: computedCostTotal,
           }]
         : [];
+    const costItems = normalizedInvoiceItems.map(({ invoiceIndex: _invoiceIndex, ...item }) => item);
+    const invoiceGroups = invoiceImages.length > 0 && validInvoiceItems.length > 0
+      ? invoiceImages.map((_, invoiceIndex) => {
+          const groupItems = normalizedInvoiceItems
+            .filter((item) => item.invoiceIndex === invoiceIndex)
+            .map(({ invoiceIndex: _itemInvoiceIndex, ...item }) => item);
+          return {
+            invoiceIndex,
+            items: groupItems,
+            subtotal: groupItems.reduce((sum, item) => sum + (
+              item.totalPrice ?? (
+                item.quantity !== null && item.unitPrice !== null
+                  ? item.quantity * item.unitPrice
+                  : 0
+              )
+            ), 0),
+          };
+        })
+      : costItems.length > 0
+        ? [{
+            invoiceIndex: 0,
+            items: costItems,
+            subtotal: costItems.reduce((sum, item) => sum + (
+              item.totalPrice ?? (
+                item.quantity !== null && item.unitPrice !== null
+                  ? item.quantity * item.unitPrice
+                  : 0
+              )
+            ), 0),
+          }]
+        : undefined;
 
     createCostMutation.mutate(
       { data: {
@@ -472,6 +511,7 @@ export default function ManagerProjectDetails() {
         date: todayDateOnly(),
         supplierName: costSupplierName.trim() || undefined,
         items: costItems.length > 0 ? costItems : undefined,
+         invoiceGroups,
         invoicePhotoUrls: photoUrls.length > 0 ? photoUrls : undefined,
       } },
       {
@@ -875,51 +915,58 @@ export default function ManagerProjectDetails() {
               <View style={[s.analysisResult, { backgroundColor: colors.background, borderColor: colors.border }]}>
                 <Text style={[s.analysisResultTitle, { color: colors.foreground }]}>نتيجة تحليل Gemini</Text>
                 {invoiceAnalysis.map((item, index) => (
-                  <View key={item.id} style={[s.invoiceLineItem, { borderColor: colors.border }]}>
-                    <View style={s.invoiceLineItemHeader}>
-                      <Text style={[s.invoiceLineItemNumber, { color: colors.primary }]}>البند {index + 1}</Text>
-                      <Pressable onPress={() => removeInvoiceLineItem(item.id)}>
-                        <Feather name="trash-2" size={16} color={colors.destructive} />
-                      </Pressable>
+                  <React.Fragment key={item.id}>
+                    {(index === 0 || invoiceAnalysis[index - 1]!.invoiceIndex !== item.invoiceIndex) && (
+                      <Text style={[s.invoiceGroupTitle, { color: colors.primary }]}>
+                        الفاتورة {item.invoiceIndex + 1}
+                      </Text>
+                    )}
+                    <View style={[s.invoiceLineItem, { borderColor: colors.border }]}>
+                      <View style={s.invoiceLineItemHeader}>
+                        <Text style={[s.invoiceLineItemNumber, { color: colors.primary }]}>البند {index + 1}</Text>
+                        <Pressable onPress={() => removeInvoiceLineItem(item.id)}>
+                          <Feather name="trash-2" size={16} color={colors.destructive} />
+                        </Pressable>
+                      </View>
+                      <TextInput
+                        style={[s.input, s.invoiceLineItemName, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                        value={item.itemName}
+                        onChangeText={(value) => updateInvoiceLineItem(item.id, 'itemName', value)}
+                        placeholder="وصف البند"
+                        placeholderTextColor={colors.mutedForeground}
+                        textAlign="right"
+                      />
+                      <View style={s.invoiceLineItemFields}>
+                        <TextInput
+                          style={[s.input, s.invoiceLineItemField, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                          value={item.quantity}
+                          onChangeText={(value) => updateInvoiceLineItem(item.id, 'quantity', value)}
+                          placeholder="الكمية"
+                          placeholderTextColor={colors.mutedForeground}
+                          keyboardType="decimal-pad"
+                          textAlign="right"
+                        />
+                        <TextInput
+                          style={[s.input, s.invoiceLineItemField, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                          value={item.unitPrice}
+                          onChangeText={(value) => updateInvoiceLineItem(item.id, 'unitPrice', value)}
+                          placeholder="السعر الإفرادي"
+                          placeholderTextColor={colors.mutedForeground}
+                          keyboardType="decimal-pad"
+                          textAlign="right"
+                        />
+                        <TextInput
+                          style={[s.input, s.invoiceLineItemField, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                          value={item.totalPrice}
+                          onChangeText={(value) => updateInvoiceLineItem(item.id, 'totalPrice', value)}
+                          placeholder="الإجمالي"
+                          placeholderTextColor={colors.mutedForeground}
+                          keyboardType="decimal-pad"
+                          textAlign="right"
+                        />
+                      </View>
                     </View>
-                    <TextInput
-                      style={[s.input, s.invoiceLineItemName, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                      value={item.itemName}
-                      onChangeText={(value) => updateInvoiceLineItem(item.id, 'itemName', value)}
-                      placeholder="وصف البند"
-                      placeholderTextColor={colors.mutedForeground}
-                      textAlign="right"
-                    />
-                    <View style={s.invoiceLineItemFields}>
-                      <TextInput
-                        style={[s.input, s.invoiceLineItemField, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                        value={item.quantity}
-                        onChangeText={(value) => updateInvoiceLineItem(item.id, 'quantity', value)}
-                        placeholder="الكمية"
-                        placeholderTextColor={colors.mutedForeground}
-                        keyboardType="decimal-pad"
-                        textAlign="right"
-                      />
-                      <TextInput
-                        style={[s.input, s.invoiceLineItemField, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                        value={item.unitPrice}
-                        onChangeText={(value) => updateInvoiceLineItem(item.id, 'unitPrice', value)}
-                        placeholder="السعر الإفرادي"
-                        placeholderTextColor={colors.mutedForeground}
-                        keyboardType="decimal-pad"
-                        textAlign="right"
-                      />
-                      <TextInput
-                        style={[s.input, s.invoiceLineItemField, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                        value={item.totalPrice}
-                        onChangeText={(value) => updateInvoiceLineItem(item.id, 'totalPrice', value)}
-                        placeholder="الإجمالي"
-                        placeholderTextColor={colors.mutedForeground}
-                        keyboardType="decimal-pad"
-                        textAlign="right"
-                      />
-                    </View>
-                  </View>
+                  </React.Fragment>
                 ))}
                 <Pressable style={[s.addInvoiceItemButton, { borderColor: colors.primary }]} onPress={addEmptyInvoiceLineItem}>
                   <Feather name="plus" size={16} color={colors.primary} />
@@ -1586,6 +1633,7 @@ const s = StyleSheet.create({
   analysisResultTitle: { fontFamily: 'Cairo_700Bold', fontSize: 14, marginBottom: 2 },
   analysisResultText: { fontFamily: 'Cairo_600SemiBold', fontSize: 12, textAlign: 'left' },
   analysisHint:    { fontFamily: 'Cairo_400Regular', fontSize: 11, marginTop: 3, textAlign: 'left' },
+  invoiceGroupTitle: { fontFamily: 'Cairo_700Bold', fontSize: 13, marginTop: 10, marginBottom: 6 },
   invoiceLineItem: { borderBottomWidth: 1, paddingBottom: 10, marginBottom: 8, gap: 8 },
   invoiceLineItemHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   invoiceLineItemNumber: { fontFamily: 'Cairo_700Bold', fontSize: 12 },
