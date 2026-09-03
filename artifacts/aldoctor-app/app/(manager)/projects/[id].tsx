@@ -20,6 +20,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useQueryClient } from '@tanstack/react-query';
 import { getGetProjectSummaryQueryKey, getListProjectsQueryKey, getListUsersQueryKey } from '@workspace/api-client-react';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
+import { CostDetailsModal } from '@/components/CostDetailsModal';
 
 const todayDateOnly = () => format(new Date(), 'yyyy-MM-dd');
 
@@ -96,12 +97,14 @@ export default function ManagerProjectDetails() {
   // ── Add cost form ──────────────────────────────────────────
   const [costAmount, setCostAmount]   = useState('');
   const [costDesc, setCostDesc]       = useState('');
+  const [costSupplierName, setCostSupplierName] = useState('');
   const [costCategory, setCostCategory] = useState<'materials' | 'craftsman'>('materials');
   const [selectedCraftsmanId, setSelectedCraftsmanId] = useState<number | null>(null);
   const [invoiceImages, setInvoiceImages] = useState<InvoiceImage[]>([]);
   const [invoiceAnalysis, setInvoiceAnalysis] = useState<InvoiceLineItem[]>([]);
   const [invoiceAnalysisError, setInvoiceAnalysisError] = useState<string | null>(null);
   const [viewingInvoiceImages, setViewingInvoiceImages] = useState<string[] | null>(null);
+  const [viewingCostDetails, setViewingCostDetails] = useState<CostEntry | null>(null);
   const [invoiceImageIndex, setInvoiceImageIndex] = useState(0);
   // qty × unit price for cost form
   const [costHasQty, setCostHasQty]       = useState(false);
@@ -423,13 +426,47 @@ export default function ManagerProjectDetails() {
     const desc = costCategory === 'craftsman' && selectedCraftsmanId
       ? `${otherCraftsmen.find(c => c.id === selectedCraftsmanId)?.name ?? ''} — ${baseDesc}`
       : baseDesc;
+    const costItems = validInvoiceItems.length > 0
+      ? validInvoiceItems.map((item) => {
+          const quantity = parseFloat(item.quantity);
+          const unitPrice = parseFloat(item.unitPrice);
+          const explicitTotal = parseFloat(item.totalPrice);
+          const totalPrice = !isNaN(explicitTotal) && explicitTotal > 0
+            ? explicitTotal
+            : !isNaN(quantity) && quantity > 0 && !isNaN(unitPrice) && unitPrice > 0
+              ? quantity * unitPrice
+              : null;
+          return {
+            itemName: item.itemName.trim(),
+            quantity: !isNaN(quantity) && quantity > 0 ? quantity : null,
+            unitPrice: !isNaN(unitPrice) && unitPrice > 0 ? unitPrice : null,
+            totalPrice,
+          };
+        })
+      : costHasQty && computedCostTotal !== null
+        ? [{
+            itemName: costDesc.trim(),
+            quantity: parseFloat(costQty),
+            unitPrice: parseFloat(costUnitPrice),
+            totalPrice: computedCostTotal,
+          }]
+        : [];
 
     createCostMutation.mutate(
-      { data: { projectId, amount: finalCostAmount, description: desc, category: costCategory === 'craftsman' ? 'other_craftsman' : 'materials', date: todayDateOnly(), invoicePhotoUrls: photoUrls.length > 0 ? photoUrls : undefined } },
+      { data: {
+        projectId,
+        amount: finalCostAmount,
+        description: desc,
+        category: costCategory === 'craftsman' ? 'other_craftsman' : 'materials',
+        date: todayDateOnly(),
+        supplierName: costSupplierName.trim() || undefined,
+        items: costItems.length > 0 ? costItems : undefined,
+        invoicePhotoUrls: photoUrls.length > 0 ? photoUrls : undefined,
+      } },
       {
         onSuccess: () => {
           setIsAddCostMode(false);
-          setCostAmount(''); setCostDesc(''); setCostHasQty(false);
+          setCostAmount(''); setCostDesc(''); setCostSupplierName(''); setCostHasQty(false);
           setCostQty(''); setCostUnitPrice('');
           setInvoiceImages([]); setInvoiceAnalysis([]); setInvoiceAnalysisError(null);
           setSelectedCraftsmanId(null);
@@ -680,6 +717,18 @@ export default function ManagerProjectDetails() {
               </ScrollView>
             </View>
           )}
+
+          <View style={s.inputGroup}>
+            <Text style={[s.label, { color: colors.foreground }]}>اسم المورد (اختياري)</Text>
+            <TextInput
+              style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+              value={costSupplierName}
+              onChangeText={setCostSupplierName}
+              placeholder="مثال: مؤسسة الأمان لمواد البناء"
+              placeholderTextColor={colors.mutedForeground}
+              textAlign="right"
+            />
+          </View>
 
           {/* Quantity toggle */}
           <View style={[s.inputGroup, s.row]}>
@@ -960,6 +1009,7 @@ export default function ManagerProjectDetails() {
             </View>
             {otherCosts.map(cost => (
               <CostCard key={cost.id} cost={cost} colors={colors} formatJOD={formatJOD}
+                onPress={() => setViewingCostDetails(cost)}
                 onEdit={() => openEditCost(cost)} onDelete={() => handleDeleteCost(cost)}
                 onViewInvoice={() => { setInvoiceImageIndex(0); setViewingInvoiceImages(invoiceUrlsForCost(cost)); }}
                 editable={cost.transferSourceType !== 'formwork_entry' && cost.transferSourceType !== 'pour_entry'} />
@@ -1019,6 +1069,7 @@ export default function ManagerProjectDetails() {
                 cost={cost}
                 colors={colors}
                 formatJOD={formatJOD}
+                onPress={() => setViewingCostDetails(cost)}
                 editable={false}
                 onTransfer={() => handleTransferCost('cost', cost.id, 'مصروف مسؤول الطوبار')}
                 onViewInvoice={() => { setInvoiceImageIndex(0); setViewingInvoiceImages(invoiceUrlsForCost(cost)); }}
@@ -1045,6 +1096,7 @@ export default function ManagerProjectDetails() {
             <Text style={[s.laborSectionTitle, { color: colors.foreground }]}>بنود يدوية أضافها المدير</Text>
             {manualLaborCosts.map(cost => (
               <CostCard key={`manual_labor_${cost.id}`} cost={cost} colors={colors} formatJOD={formatJOD}
+                onPress={() => setViewingCostDetails(cost)}
                 onEdit={() => openEditCost(cost)} onDelete={() => handleDeleteCost(cost)}
                 onViewInvoice={() => { setInvoiceImageIndex(0); setViewingInvoiceImages(invoiceUrlsForCost(cost)); }}
                 onTransfer={() => handleTransferCost('cost', cost.id, 'بند يدوي')} />
@@ -1081,6 +1133,14 @@ export default function ManagerProjectDetails() {
           </View>
         </View>
       </Modal>
+
+      <CostDetailsModal
+        cost={viewingCostDetails}
+        colors={colors}
+        formatJOD={formatJOD}
+        visible={viewingCostDetails !== null}
+        onClose={() => setViewingCostDetails(null)}
+      />
 
       <Modal
         visible={viewingInvoiceImages !== null}
@@ -1237,15 +1297,20 @@ function transferSourceLabel(sourceType?: string | null): string | null {
   }
 }
 
-function CostCard({ cost, colors, formatJOD, onEdit, onDelete, onTransfer, onViewInvoice, editable = true }: {
+function CostCard({ cost, colors, formatJOD, onPress, onEdit, onDelete, onTransfer, onViewInvoice, editable = true }: {
   cost: CostEntry; colors: any; formatJOD: (n: number) => string;
-  onEdit?: () => void; onDelete?: () => void; onTransfer?: () => void; onViewInvoice?: () => void; editable?: boolean;
+  onPress?: () => void; onEdit?: () => void; onDelete?: () => void; onTransfer?: () => void; onViewInvoice?: () => void; editable?: boolean;
 }) {
   const sourceLabel = cost.movedToCosts ? transferSourceLabel(cost.transferSourceType) : null;
   return (
-    <View style={[s.listItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      style={[s.listItem, { backgroundColor: colors.card, borderColor: colors.border }]}
+      accessibilityLabel="عرض تفاصيل المصروف"
+    >
       <View style={s.listItemHeader}>
-        <Text style={[s.listItemTitle, { color: colors.foreground }]}>{cost.description}</Text>
+        <Text style={[s.listItemTitle, { color: colors.foreground }]}>{cost.supplierName?.trim() || cost.description}</Text>
         <Text style={[s.listItemAmount, { color: colors.primary }]}>{formatJOD(cost.amount)}</Text>
       </View>
       <View style={s.listItemFooter}>
@@ -1286,7 +1351,7 @@ function CostCard({ cost, colors, formatJOD, onEdit, onDelete, onTransfer, onVie
           )}
         </View>
       </View>
-    </View>
+    </Pressable>
   );
 }
 

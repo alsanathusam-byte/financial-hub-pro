@@ -10,6 +10,7 @@ import { getGetAccountantReportQueryKey, getListCostsQueryKey } from '@workspace
 import * as ImagePicker from 'expo-image-picker';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
+import { CostDetailsModal } from '@/components/CostDetailsModal';
 
 const todayDateOnly = () => format(new Date(), 'yyyy-MM-dd');
 
@@ -30,6 +31,7 @@ export default function CostsScreen() {
   // Create form
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
+  const [supplierName, setSupplierName] = useState('');
   const [projectId, setProjectId] = useState<number | null>(null);
   const [category, setCategory] = useState('materials');
   const [invoiceImage, setInvoiceImage] = useState<{ uri: string, base64: string, type: string } | null>(null);
@@ -41,6 +43,7 @@ export default function CostsScreen() {
   const [editDescription, setEditDescription] = useState('');
   const [viewingInvoiceImages, setViewingInvoiceImages] = useState<string[] | null>(null);
   const [invoiceImageIndex, setInvoiceImageIndex] = useState(0);
+  const [viewingCostDetails, setViewingCostDetails] = useState<CostEntry | null>(null);
 
   const categories = [
     { id: 'materials', label: 'مواد بناء' },
@@ -72,6 +75,7 @@ export default function CostsScreen() {
   const resetCreateForm = () => {
     setAmount('');
     setDescription('');
+    setSupplierName('');
     setProjectId(null);
     setCategory('materials');
     setInvoiceImage(null);
@@ -93,7 +97,15 @@ export default function CostsScreen() {
     }
 
     createCostMutation.mutate(
-      { data: { amount: parseFloat(amount), date: todayDateOnly(), projectId, description: description.trim(), category, invoicePhotoUrl: photoUrl } },
+      { data: {
+        amount: parseFloat(amount),
+        date: todayDateOnly(),
+        projectId,
+        description: description.trim(),
+        category,
+        supplierName: supplierName.trim() || undefined,
+        invoicePhotoUrl: photoUrl,
+      } },
       {
         onSuccess: () => { invalidate(); resetCreateForm(); setIsAddMode(false); },
         onError: (err) => setError(err.message || 'فشل تسجيل المصروف')
@@ -151,6 +163,17 @@ export default function CostsScreen() {
             <TextInput style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.input }]} value={description} onChangeText={setDescription} placeholder="مثال: شراء حديد تسليح" placeholderTextColor={colors.mutedForeground} textAlign="right" />
           </View>
           <View style={styles.inputGroup}>
+            <Text style={[styles.label, { color: colors.foreground }]}>اسم المورد (اختياري)</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.input }]}
+              value={supplierName}
+              onChangeText={setSupplierName}
+              placeholder="مثال: مؤسسة الأمان لمواد البناء"
+              placeholderTextColor={colors.mutedForeground}
+              textAlign="right"
+            />
+          </View>
+          <View style={styles.inputGroup}>
             <Text style={[styles.label, { color: colors.foreground }]}>المشروع *</Text>
             <View style={styles.chipContainer}>
               {projects?.filter(p => p.status === 'active').map(project => (
@@ -203,9 +226,13 @@ export default function CostsScreen() {
           </Pressable>
         }
         renderItem={({ item }) => (
-          <View style={[styles.costCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Pressable
+            onPress={() => setViewingCostDetails(item)}
+            accessibilityLabel="عرض تفاصيل المصروف"
+            style={[styles.costCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+          >
             <View style={styles.costHeader}>
-              <Text style={[styles.costTitle, { color: colors.foreground }]} numberOfLines={1}>{item.description}</Text>
+              <Text style={[styles.costTitle, { color: colors.foreground }]} numberOfLines={1}>{item.supplierName?.trim() || item.description}</Text>
               <Text style={[styles.costAmount, { color: colors.primary }]}>{formatJOD(item.amount)}</Text>
             </View>
             <View style={styles.costFooter}>
@@ -241,7 +268,7 @@ export default function CostsScreen() {
                 </Pressable>
               </View>
             </View>
-          </View>
+          </Pressable>
         )}
         ListEmptyComponent={
           isLoadingReport ? (
@@ -279,6 +306,14 @@ export default function CostsScreen() {
           </View>
         </View>
       </Modal>
+
+      <CostDetailsModal
+        cost={viewingCostDetails}
+        colors={colors}
+        formatJOD={formatJOD}
+        visible={viewingCostDetails !== null}
+        onClose={() => setViewingCostDetails(null)}
+      />
 
       <Modal
         visible={viewingInvoiceImages !== null}

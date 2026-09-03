@@ -267,6 +267,13 @@ export const GetProjectSummaryResponse = zod.object({
   "category": zod.string().describe('e.g. invoice, materials, wages, other, other_craftsman'),
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
+  "supplierName": zod.string().nullish(),
+  "items": zod.array(zod.object({
+  "itemName": zod.string(),
+  "quantity": zod.number().nullable(),
+  "unitPrice": zod.number().nullable(),
+  "totalPrice": zod.number().nullable()
+})).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
@@ -348,6 +355,13 @@ export const TransferProjectCostResponse = zod.object({
   "category": zod.string().describe('e.g. invoice, materials, wages, other, other_craftsman'),
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
+  "supplierName": zod.string().nullish(),
+  "items": zod.array(zod.object({
+  "itemName": zod.string(),
+  "quantity": zod.number().nullable(),
+  "unitPrice": zod.number().nullable(),
+  "totalPrice": zod.number().nullable()
+})).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
@@ -670,6 +684,13 @@ export const ListCostsResponseItem = zod.object({
   "category": zod.string().describe('e.g. invoice, materials, wages, other, other_craftsman'),
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
+  "supplierName": zod.string().nullish(),
+  "items": zod.array(zod.object({
+  "itemName": zod.string(),
+  "quantity": zod.number().nullable(),
+  "unitPrice": zod.number().nullable(),
+  "totalPrice": zod.number().nullable()
+})).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
@@ -692,6 +713,13 @@ export const CreateCostBody = zod.object({
   "description": zod.string(),
   "category": zod.string(),
   "craftsmanId": zod.int().optional(),
+  "supplierName": zod.string().optional(),
+  "items": zod.array(zod.object({
+  "itemName": zod.string(),
+  "quantity": zod.number().nullable(),
+  "unitPrice": zod.number().nullable(),
+  "totalPrice": zod.number().nullable()
+})).optional(),
   "invoicePhotoUrl": zod.string().optional(),
   "invoicePhotoUrls": zod.array(zod.string()).optional()
 })
@@ -706,6 +734,13 @@ export const CreateCostResponse = zod.object({
   "category": zod.string().describe('e.g. invoice, materials, wages, other, other_craftsman'),
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
+  "supplierName": zod.string().nullish(),
+  "items": zod.array(zod.object({
+  "itemName": zod.string(),
+  "quantity": zod.number().nullable(),
+  "unitPrice": zod.number().nullable(),
+  "totalPrice": zod.number().nullable()
+})).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
@@ -731,6 +766,13 @@ export const UpdateCostBody = zod.object({
   "description": zod.string().optional(),
   "category": zod.string().optional(),
   "craftsmanId": zod.int().optional(),
+  "supplierName": zod.string().optional(),
+  "items": zod.array(zod.object({
+  "itemName": zod.string(),
+  "quantity": zod.number().nullable(),
+  "unitPrice": zod.number().nullable(),
+  "totalPrice": zod.number().nullable()
+})).optional(),
   "invoicePhotoUrl": zod.string().optional(),
   "invoicePhotoUrls": zod.array(zod.string()).optional()
 })
@@ -745,6 +787,13 @@ export const UpdateCostResponse = zod.object({
   "category": zod.string().describe('e.g. invoice, materials, wages, other, other_craftsman'),
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
+  "supplierName": zod.string().nullish(),
+  "items": zod.array(zod.object({
+  "itemName": zod.string(),
+  "quantity": zod.number().nullable(),
+  "unitPrice": zod.number().nullable(),
+  "totalPrice": zod.number().nullable()
+})).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
@@ -1100,6 +1149,13 @@ export const GetSupervisorReportResponse = zod.object({
   "category": zod.string().describe('e.g. invoice, materials, wages, other, other_craftsman'),
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
+  "supplierName": zod.string().nullish(),
+  "items": zod.array(zod.object({
+  "itemName": zod.string(),
+  "quantity": zod.number().nullable(),
+  "unitPrice": zod.number().nullable(),
+  "totalPrice": zod.number().nullable()
+})).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
@@ -1178,6 +1234,13 @@ export const GetAccountantReportResponse = zod.object({
   "category": zod.string().describe('e.g. invoice, materials, wages, other, other_craftsman'),
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
+  "supplierName": zod.string().nullish(),
+  "items": zod.array(zod.object({
+  "itemName": zod.string(),
+  "quantity": zod.number().nullable(),
+  "unitPrice": zod.number().nullable(),
+  "totalPrice": zod.number().nullable()
+})).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),
@@ -1240,6 +1303,13 @@ export const GetCraftsmanReportResponse = zod.object({
   "category": zod.string().describe('e.g. invoice, materials, wages, other, other_craftsman'),
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
+  "supplierName": zod.string().nullish(),
+  "items": zod.array(zod.object({
+  "itemName": zod.string(),
+  "quantity": zod.number().nullable(),
+  "unitPrice": zod.number().nullable(),
+  "totalPrice": zod.number().nullable()
+})).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
   "movedToCosts": zod.boolean(),

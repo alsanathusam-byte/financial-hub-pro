@@ -42,6 +42,8 @@ export const costsTable = pgTable("costs", {
   description: text("description").notNull(),
   category: text("category").notNull(), // invoice | materials | wages | other | other_craftsman
   craftsmanId: integer("craftsman_id"), // nullable; set when category = 'other_craftsman'
+  supplierName: text("supplier_name"),
+  invoiceItems: text("invoice_items"),
   invoicePhotoUrl: text("invoice_photo_url"),
   movedToCosts: boolean("moved_to_costs").notNull().default(false),
   transferSourceType: text("transfer_source_type"),

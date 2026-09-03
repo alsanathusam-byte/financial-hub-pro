@@ -52,6 +52,46 @@ function serializeInvoicePhotoUrls(urls: string[] | undefined): string | null {
   return urls.length === 1 ? urls[0] : JSON.stringify(urls);
 }
 
+type ApiCostItem = {
+  itemName: string;
+  quantity: number | null;
+  unitPrice: number | null;
+  totalPrice: number | null;
+};
+
+function parseCostItems(value: string | null): ApiCostItem[] {
+  if (!value) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((item): ApiCostItem[] => {
+      if (!item || typeof item !== "object") return [];
+      const raw = item as Record<string, unknown>;
+      if (typeof raw.itemName !== "string" || !raw.itemName.trim()) return [];
+      const asNumberOrNull = (candidate: unknown): number | null =>
+        typeof candidate === "number" && Number.isFinite(candidate) ? candidate : null;
+      return [{
+        itemName: raw.itemName.trim(),
+        quantity: asNumberOrNull(raw.quantity),
+        unitPrice: asNumberOrNull(raw.unitPrice),
+        totalPrice: asNumberOrNull(raw.totalPrice),
+      }];
+    });
+  } catch {
+    return [];
+  }
+}
+
+function serializeCostItems(items: ApiCostItem[] | undefined): string | null {
+  if (!items || items.length === 0) return null;
+  return JSON.stringify(items.map((item) => ({
+    itemName: item.itemName.trim(),
+    quantity: item.quantity ?? null,
+    unitPrice: item.unitPrice ?? null,
+    totalPrice: item.totalPrice ?? null,
+  })));
+}
+
 export function toApiCost(c: typeof costsTable.$inferSelect, names: Names): Record<string, unknown> {
   const invoicePhotoUrls = parseInvoicePhotoUrls(c.invoicePhotoUrl);
   return {
@@ -64,6 +104,8 @@ export function toApiCost(c: typeof costsTable.$inferSelect, names: Names): Reco
     category: c.category,
     craftsmanId: c.craftsmanId ?? null,
     craftsmanName: c.craftsmanId == null ? null : (names.craftsmen.get(c.craftsmanId) ?? null),
+    supplierName: c.supplierName ?? null,
+    items: parseCostItems(c.invoiceItems),
     invoicePhotoUrl: invoicePhotoUrls[0] ?? null,
     invoicePhotoUrls,
     movedToCosts: c.movedToCosts,
@@ -335,6 +377,8 @@ router.post("/costs", async (req: AuthedRequest, res: Response): Promise<void> =
       description: d.description,
       category: d.category,
       craftsmanId: d.craftsmanId ?? null,
+      supplierName: d.supplierName?.trim() || null,
+      invoiceItems: serializeCostItems(d.items),
       invoicePhotoUrl: serializeInvoicePhotoUrls(
         d.invoicePhotoUrls ?? (d.invoicePhotoUrl ? [d.invoicePhotoUrl] : undefined),
       ),
@@ -375,6 +419,8 @@ router.patch("/costs/:id", async (req: AuthedRequest, res: Response): Promise<vo
   if (d.description !== undefined) update["description"] = d.description;
   if (d.category !== undefined) update["category"] = d.category;
   if (d.craftsmanId !== undefined) update["craftsmanId"] = d.craftsmanId;
+  if (d.supplierName !== undefined) update["supplierName"] = d.supplierName.trim() || null;
+  if (d.items !== undefined) update["invoiceItems"] = serializeCostItems(d.items);
   if (d.invoicePhotoUrls !== undefined) {
     update["invoicePhotoUrl"] = serializeInvoicePhotoUrls(d.invoicePhotoUrls);
   } else if (d.invoicePhotoUrl !== undefined) {

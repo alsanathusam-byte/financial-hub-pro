@@ -18,6 +18,7 @@ export * from './apiError';
 export * from './budget';
 export * from './changePasswordBody';
 export * from './costEntry';
+export * from './costItem';
 export * from './craftsman';
 export * from './craftsmanReport';
 export * from './createAccountantPaymentRequest';

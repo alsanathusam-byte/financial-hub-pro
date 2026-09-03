@@ -1234,6 +1234,11 @@ components:
           description: e.g. invoice, materials, wages, other, other_craftsman
         craftsmanId: { type: integer, nullable: true }
         craftsmanName: { type: string, nullable: true }
+        supplierName: { type: string, nullable: true }
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CostItem"
         invoicePhotoUrl: { type: string, nullable: true }
         invoicePhotoUrls:
           type: array
@@ -1254,6 +1259,11 @@ components:
         description: { type: string }
         category: { type: string }
         craftsmanId: { type: integer }
+        supplierName: { type: string }
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CostItem"
         invoicePhotoUrl: { type: string }
         invoicePhotoUrls:
           type: array
@@ -1268,10 +1278,23 @@ components:
         description: { type: string }
         category: { type: string }
         craftsmanId: { type: integer }
+        supplierName: { type: string }
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CostItem"
         invoicePhotoUrl: { type: string }
         invoicePhotoUrls:
           type: array
           items: { type: string }
+    CostItem:
+      type: object
+      properties:
+        itemName: { type: string }
+        quantity: { type: number, nullable: true }
+        unitPrice: { type: number, nullable: true }
+        totalPrice: { type: number, nullable: true }
+      required: [itemName, quantity, unitPrice, totalPrice]
     Budget:
       type: object
       properties:

@@ -113,6 +113,13 @@ export interface ReorderProjectsRequest {
   projectIds: number[];
 }
 
+export interface CostItem {
+  itemName: string;
+  quantity: number | null;
+  unitPrice: number | null;
+  totalPrice: number | null;
+}
+
 export interface CostEntry {
   id: number;
   date: string;
@@ -124,6 +131,8 @@ export interface CostEntry {
   category: string;
   craftsmanId?: number | null;
   craftsmanName?: string | null;
+  supplierName?: string | null;
+  items?: CostItem[];
   invoicePhotoUrl?: string | null;
   invoicePhotoUrls?: string[];
   movedToCosts: boolean;
@@ -334,6 +343,8 @@ export interface CreateCostRequest {
   description: string;
   category: string;
   craftsmanId?: number;
+  supplierName?: string;
+  items?: CostItem[];
   invoicePhotoUrl?: string;
   invoicePhotoUrls?: string[];
 }
@@ -345,6 +356,8 @@ export interface UpdateCostRequest {
   description?: string;
   category?: string;
   craftsmanId?: number;
+  supplierName?: string;
+  items?: CostItem[];
   invoicePhotoUrl?: string;
   invoicePhotoUrls?: string[];
 }
