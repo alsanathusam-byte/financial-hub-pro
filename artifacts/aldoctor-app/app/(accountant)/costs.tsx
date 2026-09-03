@@ -4,7 +4,16 @@ import { useColors } from '@/hooks/useColors';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
-import { useCreateCost, useUpdateCost, useDeleteCost, useListProjects, useGetAccountantReport, useUploadInvoicePhoto, CostEntry } from '@workspace/api-client-react';
+import {
+  useCreateCost,
+  useUpdateCost,
+  useDeleteCost,
+  useListProjects,
+  useGetAccountantReport,
+  useUploadInvoicePhoto,
+  useAnalyzeInvoicePhoto,
+  CostEntry,
+} from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getGetAccountantReportQueryKey, getListCostsQueryKey } from '@workspace/api-client-react';
 import * as ImagePicker from 'expo-image-picker';
@@ -13,6 +22,27 @@ import { ar } from 'date-fns/locale';
 import { CostDetailsModal } from '@/components/CostDetailsModal';
 
 const todayDateOnly = () => format(new Date(), 'yyyy-MM-dd');
+
+type InvoiceLineItem = {
+  itemName: string;
+  quantity: number | null;
+  unitPrice: number | null;
+  totalPrice: number | null;
+};
+
+const ANALYZABLE_IMAGE_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+
+function toNumericInput(value: number): string {
+  return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(3)));
+}
+
+function getLineItemTotal(item: InvoiceLineItem): number | null {
+  if (item.totalPrice !== null && item.totalPrice > 0) return item.totalPrice;
+  if (item.quantity !== null && item.quantity > 0 && item.unitPrice !== null && item.unitPrice > 0) {
+    return item.quantity * item.unitPrice;
+  }
+  return null;
+}
 
 function costDisplayName(cost: CostEntry): string {
   return cost.supplierName?.trim() || cost.items?.find((item) => item.itemName.trim())?.itemName || cost.description;
@@ -27,6 +57,7 @@ export default function CostsScreen() {
   const updateCostMutation = useUpdateCost();
   const deleteCostMutation = useDeleteCost();
   const uploadPhotoMutation = useUploadInvoicePhoto();
+  const analyzePhotoMutation = useAnalyzeInvoicePhoto();
   const { data: projects } = useListProjects();
   const { data: report, isLoading: isLoadingReport, refetch, isRefetching } = useGetAccountantReport();
 
@@ -39,6 +70,8 @@ export default function CostsScreen() {
   const [projectId, setProjectId] = useState<number | null>(null);
   const [category, setCategory] = useState('materials');
   const [invoiceImage, setInvoiceImage] = useState<{ uri: string, base64: string, type: string } | null>(null);
+  const [invoiceAnalysis, setInvoiceAnalysis] = useState<InvoiceLineItem[]>([]);
+  const [invoiceAnalysisError, setInvoiceAnalysisError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Edit modal
@@ -75,6 +108,11 @@ export default function CostsScreen() {
     `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
 
   const handlePickImage = async () => {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert('إذن الكاميرا مطلوب', 'اسمح للتطبيق باستخدام الكاميرا لالتقاط صورة الفاتورة.');
+      return;
+    }
     const result = await ImagePicker.launchCameraAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
@@ -82,7 +120,74 @@ export default function CostsScreen() {
       base64: true,
     });
     if (!result.canceled && result.assets[0].base64) {
-      setInvoiceImage({ uri: result.assets[0].uri, base64: result.assets[0].base64, type: 'image/jpeg' });
+      setInvoiceImage({
+        uri: result.assets[0].uri,
+        base64: result.assets[0].base64,
+        type: result.assets[0].mimeType ?? 'image/jpeg',
+      });
+      setInvoiceAnalysis([]);
+      setInvoiceAnalysisError(null);
+    }
+  };
+
+  const handleChooseImage = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert('إذن الصور مطلوب', 'اسمح للتطبيق بالوصول إلى الصور لاختيار صورة الفاتورة.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: false,
+      quality: 0.7,
+      base64: true,
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+    });
+    if (!result.canceled && result.assets[0].base64) {
+      setInvoiceImage({
+        uri: result.assets[0].uri,
+        base64: result.assets[0].base64,
+        type: result.assets[0].mimeType ?? 'image/jpeg',
+      });
+      setInvoiceAnalysis([]);
+      setInvoiceAnalysisError(null);
+    }
+  };
+
+  const handleAnalyzeInvoice = async () => {
+    if (!invoiceImage) return;
+    if (!ANALYZABLE_IMAGE_TYPES.has(invoiceImage.type)) {
+      setInvoiceAnalysisError('صيغة الصورة غير مدعومة للتحليل. اختر صورة بصيغة JPG أو PNG أو WEBP.');
+      return;
+    }
+    setInvoiceAnalysisError(null);
+    try {
+      const result = await analyzePhotoMutation.mutateAsync({
+        data: {
+          images: [{
+            imageBase64: invoiceImage.base64,
+            mimeType: invoiceImage.type as 'image/jpeg' | 'image/jpg' | 'image/png' | 'image/webp',
+          }],
+        },
+      });
+      const analyzedItems = result.invoiceGroups?.flatMap((invoice) => invoice.items) ?? result.items ?? [];
+      const validItems = analyzedItems.filter((item) => item.itemName.trim());
+      if (validItems.length === 0) {
+        setInvoiceAnalysisError('لم يتم العثور على بنود واضحة في الصورة. جرّب صورة أوضح.');
+        return;
+      }
+
+      setInvoiceAnalysis(validItems);
+      setDescription(validItems.map((item) => item.itemName).join('، '));
+      const total = validItems.reduce((sum, item) => {
+        const itemTotal = getLineItemTotal(item);
+        return itemTotal === null ? sum : sum + itemTotal;
+      }, 0);
+      const hasTotal = validItems.some((item) => getLineItemTotal(item) !== null);
+      if (hasTotal) setAmount(toNumericInput(total));
+    } catch {
+      setInvoiceAnalysis([]);
+      setInvoiceAnalysisError('تعذر تحليل الفاتورة. تأكد من وضوح الصورة وحاول مرة أخرى.');
     }
   };
 
@@ -93,6 +198,8 @@ export default function CostsScreen() {
     setProjectId(null);
     setCategory('materials');
     setInvoiceImage(null);
+    setInvoiceAnalysis([]);
+    setInvoiceAnalysisError(null);
     setError(null);
   };
 
@@ -173,7 +280,7 @@ export default function CostsScreen() {
     ]);
   };
 
-  const isPending = createCostMutation.isPending || uploadPhotoMutation.isPending;
+  const isPending = createCostMutation.isPending || uploadPhotoMutation.isPending || analyzePhotoMutation.isPending;
   const costs = report?.costs || [];
 
   if (isAddMode) {
@@ -228,12 +335,95 @@ export default function CostsScreen() {
           </View>
           <View style={styles.inputGroup}>
             <Text style={[styles.label, { color: colors.foreground }]}>صورة الفاتورة (اختياري)</Text>
-            <Pressable style={[styles.photoButton, { backgroundColor: colors.background, borderColor: colors.border }]} onPress={handlePickImage}>
-              <Feather name={invoiceImage ? "check-circle" : "camera"} size={32} color={invoiceImage ? colors.primary : colors.mutedForeground} />
-              <Text style={{ fontFamily: 'Cairo_600SemiBold', color: invoiceImage ? colors.primary : colors.mutedForeground, marginTop: 8 }}>
-                {invoiceImage ? 'تم التقاط الصورة' : 'التقاط صورة'}
-              </Text>
-            </Pressable>
+            <View style={styles.photoActions}>
+              <Pressable
+                style={[styles.photoActionButton, { backgroundColor: colors.background, borderColor: colors.border }]}
+                onPress={handlePickImage}
+                disabled={isPending}
+              >
+                <Feather name="camera" size={22} color={colors.primary} />
+                <Text style={[styles.photoActionText, { color: colors.foreground }]}>التقاط صورة</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.photoActionButton, { backgroundColor: colors.background, borderColor: colors.border }]}
+                onPress={handleChooseImage}
+                disabled={isPending}
+              >
+                <Feather name="image" size={22} color={colors.primary} />
+                <Text style={[styles.photoActionText, { color: colors.foreground }]}>اختيار من المعرض</Text>
+              </Pressable>
+            </View>
+            {invoiceImage && (
+              <View style={styles.selectedPhoto}>
+                <Image source={{ uri: invoiceImage.uri }} style={styles.selectedPhotoImage} resizeMode="cover" />
+                <View style={styles.selectedPhotoInfo}>
+                  <Text style={[styles.selectedPhotoText, { color: colors.primary }]}>تم اختيار صورة الفاتورة</Text>
+                  <Pressable
+                    style={[styles.analyzeButton, { backgroundColor: colors.primary }]}
+                    onPress={handleAnalyzeInvoice}
+                    disabled={isPending}
+                  >
+                    {analyzePhotoMutation.isPending ? (
+                      <ActivityIndicator size="small" color={colors.primaryForeground} />
+                    ) : (
+                      <Feather name="search" size={17} color={colors.primaryForeground} />
+                    )}
+                    <Text style={[styles.analyzeButtonText, { color: colors.primaryForeground }]}>
+                      {analyzePhotoMutation.isPending ? 'جارٍ تحليل الفاتورة...' : 'تحليل الفاتورة'}
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
+            {invoiceAnalysisError && (
+              <Text style={[styles.analysisMessage, { color: colors.destructive }]}>{invoiceAnalysisError}</Text>
+            )}
+            {invoiceAnalysis.length > 0 && (
+              <View style={[styles.analysisResult, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                <View style={styles.analysisResultHeader}>
+                  <Feather name="check-circle" size={18} color={colors.primary} />
+                  <Text style={[styles.analysisResultTitle, { color: colors.foreground }]}>نتيجة تحليل الفاتورة</Text>
+                </View>
+                {invoiceAnalysis.map((item, index) => {
+                  const itemTotal = getLineItemTotal(item);
+                  return (
+                    <View key={`${item.itemName}-${index}`} style={[styles.analysisItem, { borderBottomColor: colors.border }]}>
+                      <Text style={[styles.analysisItemName, { color: colors.foreground }]}>{item.itemName}</Text>
+                      <View style={styles.analysisItemDetails}>
+                        {item.quantity !== null && (
+                          <Text style={[styles.analysisItemValue, { color: colors.mutedForeground }]}>
+                            الكمية: {toNumericInput(item.quantity)}
+                          </Text>
+                        )}
+                        {item.unitPrice !== null && (
+                          <Text style={[styles.analysisItemValue, { color: colors.mutedForeground }]}>
+                            السعر الإفرادي: {formatJOD(item.unitPrice)}
+                          </Text>
+                        )}
+                        <Text style={[styles.analysisItemTotal, { color: colors.primary }]}>
+                          {itemTotal !== null ? formatJOD(itemTotal) : 'المبلغ غير واضح'}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })}
+                <View style={[styles.analysisTotalRow, { borderTopColor: colors.border }]}>
+                  <Text style={[styles.analysisTotalLabel, { color: colors.mutedForeground }]}>إجمالي البنود</Text>
+                  <Text style={[styles.analysisTotalValue, { color: colors.primary }]}>
+                    {(() => {
+                      const total = invoiceAnalysis.reduce((sum, item) => {
+                        const itemTotal = getLineItemTotal(item);
+                        return itemTotal === null ? sum : sum + itemTotal;
+                      }, 0);
+                      return invoiceAnalysis.some((item) => getLineItemTotal(item) !== null) ? formatJOD(total) : 'غير واضح';
+                    })()}
+                  </Text>
+                </View>
+                <Text style={[styles.analysisHint, { color: colors.mutedForeground }]}>
+                  راجع المبلغ والوصف وعدّلهما يدويًا قبل تسجيل المصروف.
+                </Text>
+              </View>
+            )}
           </View>
           {error && <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>}
           <Pressable style={[styles.button, { backgroundColor: isPending ? colors.muted : colors.primary }]} onPress={handleCreate} disabled={isPending}>
@@ -471,7 +661,28 @@ const styles = StyleSheet.create({
   inputGroup: { marginBottom: 20 },
   label: { fontFamily: 'Cairo_600SemiBold', fontSize: 15, marginBottom: 12, textAlign: 'left' },
   input: { fontFamily: 'Cairo_400Regular', height: 52, borderWidth: 1, borderRadius: 8, paddingHorizontal: 16, fontSize: 16 },
-  photoButton: { borderWidth: 1, borderRadius: 8, height: 120, justifyContent: 'center', alignItems: 'center', borderStyle: 'dashed' },
+  photoActions: { flexDirection: 'row', gap: 10 },
+  photoActionButton: { flex: 1, minHeight: 86, borderWidth: 1, borderRadius: 10, justifyContent: 'center', alignItems: 'center', gap: 6 },
+  photoActionText: { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
+  selectedPhoto: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 },
+  selectedPhotoImage: { width: 72, height: 72, borderRadius: 8 },
+  selectedPhotoInfo: { flex: 1, gap: 8 },
+  selectedPhotoText: { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
+  analyzeButton: { minHeight: 42, borderRadius: 8, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
+  analyzeButtonText: { fontFamily: 'Cairo_700Bold', fontSize: 13 },
+  analysisMessage: { fontFamily: 'Cairo_400Regular', fontSize: 13, marginTop: 10, textAlign: 'right' },
+  analysisResult: { borderWidth: 1, borderRadius: 10, padding: 12, marginTop: 12, gap: 8 },
+  analysisResultHeader: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  analysisResultTitle: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
+  analysisItem: { paddingVertical: 8, borderBottomWidth: 1, gap: 4 },
+  analysisItemName: { fontFamily: 'Cairo_600SemiBold', fontSize: 14, textAlign: 'right' },
+  analysisItemDetails: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
+  analysisItemValue: { fontFamily: 'Cairo_400Regular', fontSize: 12 },
+  analysisItemTotal: { fontFamily: 'Cairo_700Bold', fontSize: 12 },
+  analysisTotalRow: { borderTopWidth: 1, paddingTop: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  analysisTotalLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
+  analysisTotalValue: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
+  analysisHint: { fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'right' },
   chipContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { borderWidth: 1, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20 },
   chipText: { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
