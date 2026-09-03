@@ -9,6 +9,7 @@ import { Feather } from '@expo/vector-icons';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { DayPickerDropdown } from '@/components/DayPickerDropdown';
 import { ProjectPickerDropdown } from '@/components/ProjectPickerDropdown';
+import { SupplierPicker } from '@/components/SupplierPicker';
 import {
   createFormworkEntry,
   deleteFormworkEntry,
@@ -46,9 +47,10 @@ export default function NewFormworkEntry() {
   const [selected, setSelected]       = useState<Record<number, SelectedWorker>>({});
 
   // Supervisor expenses
-  const [expenses, setExpenses]               = useState<{ amount: string; description: string }[]>([]);
+  const [expenses, setExpenses]               = useState<{ amount: string; description: string; supplierId: number | null }[]>([]);
   const [expenseAmount, setExpenseAmount]     = useState('');
   const [expenseDesc, setExpenseDesc]         = useState('');
+  const [expenseSupplierId, setExpenseSupplierId] = useState<number | null>(null);
   const [showExpenseInput, setShowExpenseInput] = useState(false);
 
   const craftsmen = useMemo(
@@ -83,9 +85,10 @@ export default function NewFormworkEntry() {
   const addExpense = () => {
     const amt = parseFloat(expenseAmount);
     if (!expenseAmount || isNaN(amt) || amt <= 0 || !expenseDesc.trim()) return;
-    setExpenses(prev => [...prev, { amount: expenseAmount, description: expenseDesc.trim() }]);
+    setExpenses(prev => [...prev, { amount: expenseAmount, description: expenseDesc.trim(), supplierId: expenseSupplierId }]);
     setExpenseAmount('');
     setExpenseDesc('');
+    setExpenseSupplierId(null);
     setShowExpenseInput(false);
   };
 
@@ -121,6 +124,7 @@ export default function NewFormworkEntry() {
           amount: parseFloat(exp.amount),
           description: exp.description,
           category: 'materials',
+          supplierId: exp.supplierId ?? undefined,
         });
       }
       queryClient.invalidateQueries({ queryKey: getListFormworkEntriesQueryKey() });
@@ -278,6 +282,7 @@ export default function NewFormworkEntry() {
                 placeholder="وصف المبلغ (مثال: وقود، أدوات...)"
                 placeholderTextColor={colors.mutedForeground} textAlign="right"
               />
+              <SupplierPicker value={expenseSupplierId} onChange={setExpenseSupplierId} />
               <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                 <TextInput
                   style={[styles.fieldInput, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border, flex: 1 }]}

@@ -267,6 +267,7 @@ export const GetProjectSummaryResponse = zod.object({
   "category": zod.string().describe('e.g. invoice, materials, wages, other, other_craftsman'),
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
+  "supplierId": zod.int().nullish(),
   "supplierName": zod.string().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
@@ -366,6 +367,7 @@ export const TransferProjectCostResponse = zod.object({
   "category": zod.string().describe('e.g. invoice, materials, wages, other, other_craftsman'),
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
+  "supplierId": zod.int().nullish(),
   "supplierName": zod.string().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
@@ -469,6 +471,259 @@ export const DeleteCraftsmanParams = zod.object({
 })
 
 export const DeleteCraftsmanResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+/**
+ * @summary List suppliers (manager and accountant)
+ */
+export const ListSuppliersResponseItem = zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "phone": zod.string().nullish(),
+  "email": zod.string().nullish(),
+  "notes": zod.string().nullish(),
+  "active": zod.boolean(),
+  "purchaseTotal": zod.number(),
+  "paidTotal": zod.number(),
+  "balance": zod.number(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+export const ListSuppliersResponse = zod.array(ListSuppliersResponseItem)
+
+
+/**
+ * @summary Create supplier (manager only)
+ */
+
+
+
+export const CreateSupplierBody = zod.object({
+  "name": zod.string().min(1),
+  "phone": zod.string().optional(),
+  "email": zod.string().optional(),
+  "notes": zod.string().optional()
+})
+
+export const CreateSupplierResponse = zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "phone": zod.string().nullish(),
+  "email": zod.string().nullish(),
+  "notes": zod.string().nullish(),
+  "active": zod.boolean(),
+  "purchaseTotal": zod.number(),
+  "paidTotal": zod.number(),
+  "balance": zod.number(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary Get supplier details (manager only)
+ */
+export const GetSupplierParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const GetSupplierResponse = zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "phone": zod.string().nullish(),
+  "email": zod.string().nullish(),
+  "notes": zod.string().nullish(),
+  "active": zod.boolean(),
+  "purchaseTotal": zod.number(),
+  "paidTotal": zod.number(),
+  "balance": zod.number(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+}).and(zod.object({
+  "costs": zod.array(zod.object({
+  "id": zod.int(),
+  "date": zod.string(),
+  "projectId": zod.int(),
+  "projectName": zod.string(),
+  "amount": zod.number(),
+  "description": zod.string(),
+  "category": zod.string().describe('e.g. invoice, materials, wages, other, other_craftsman'),
+  "craftsmanId": zod.int().nullish(),
+  "craftsmanName": zod.string().nullish(),
+  "supplierId": zod.int().nullish(),
+  "supplierName": zod.string().nullish(),
+  "items": zod.array(zod.object({
+  "itemName": zod.string(),
+  "quantity": zod.number().nullable(),
+  "unitPrice": zod.number().nullable(),
+  "totalPrice": zod.number().nullable()
+})).optional(),
+  "invoiceGroups": zod.array(zod.object({
+  "invoiceIndex": zod.int(),
+  "invoicePhotoUrl": zod.string().nullish(),
+  "items": zod.array(zod.object({
+  "itemName": zod.string(),
+  "quantity": zod.number().nullable(),
+  "unitPrice": zod.number().nullable(),
+  "totalPrice": zod.number().nullable()
+})),
+  "subtotal": zod.number()
+}).describe('One invoice photo and the line items belonging to that invoice')).optional(),
+  "invoicePhotoUrl": zod.string().nullish(),
+  "invoicePhotoUrls": zod.array(zod.string()).optional(),
+  "movedToCosts": zod.boolean(),
+  "transferSourceType": zod.string().nullish(),
+  "transferSourceId": zod.int().nullish(),
+  "createdBy": zod.int(),
+  "createdByName": zod.string(),
+  "createdAt": zod.string()
+})),
+  "payments": zod.array(zod.object({
+  "id": zod.int(),
+  "supplierId": zod.int(),
+  "date": zod.string(),
+  "amount": zod.number(),
+  "notes": zod.string().nullish(),
+  "createdBy": zod.int(),
+  "createdByName": zod.string(),
+  "createdAt": zod.string()
+}))
+}))
+
+
+/**
+ * @summary Update or deactivate supplier (manager only)
+ */
+export const UpdateSupplierParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+
+
+
+export const UpdateSupplierBody = zod.object({
+  "name": zod.string().min(1).optional(),
+  "phone": zod.string().optional(),
+  "email": zod.string().optional(),
+  "notes": zod.string().optional(),
+  "active": zod.boolean().optional()
+})
+
+export const UpdateSupplierResponse = zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "phone": zod.string().nullish(),
+  "email": zod.string().nullish(),
+  "notes": zod.string().nullish(),
+  "active": zod.boolean(),
+  "purchaseTotal": zod.number(),
+  "paidTotal": zod.number(),
+  "balance": zod.number(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary Delete an unreferenced supplier (manager only)
+ */
+export const DeleteSupplierParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const DeleteSupplierResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+/**
+ * @summary List supplier payments (manager only)
+ */
+export const ListSupplierPaymentsParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const ListSupplierPaymentsResponseItem = zod.object({
+  "id": zod.int(),
+  "supplierId": zod.int(),
+  "date": zod.string(),
+  "amount": zod.number(),
+  "notes": zod.string().nullish(),
+  "createdBy": zod.int(),
+  "createdByName": zod.string(),
+  "createdAt": zod.string()
+})
+export const ListSupplierPaymentsResponse = zod.array(ListSupplierPaymentsResponseItem)
+
+
+/**
+ * @summary Record supplier payment (manager only)
+ */
+export const CreateSupplierPaymentParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const createSupplierPaymentBodyAmountExclusiveMin = 0;
+
+
+
+export const CreateSupplierPaymentBody = zod.object({
+  "date": zod.string(),
+  "amount": zod.number().gt(createSupplierPaymentBodyAmountExclusiveMin),
+  "notes": zod.string().optional()
+})
+
+export const CreateSupplierPaymentResponse = zod.object({
+  "id": zod.int(),
+  "supplierId": zod.int(),
+  "date": zod.string(),
+  "amount": zod.number(),
+  "notes": zod.string().nullish(),
+  "createdBy": zod.int(),
+  "createdByName": zod.string(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Update supplier payment (manager only)
+ */
+export const UpdateSupplierPaymentParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const updateSupplierPaymentBodyAmountExclusiveMin = 0;
+
+
+
+export const UpdateSupplierPaymentBody = zod.object({
+  "date": zod.string().optional(),
+  "amount": zod.number().gt(updateSupplierPaymentBodyAmountExclusiveMin).optional(),
+  "notes": zod.string().optional()
+})
+
+export const UpdateSupplierPaymentResponse = zod.object({
+  "id": zod.int(),
+  "supplierId": zod.int(),
+  "date": zod.string(),
+  "amount": zod.number(),
+  "notes": zod.string().nullish(),
+  "createdBy": zod.int(),
+  "createdByName": zod.string(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Delete supplier payment (manager only)
+ */
+export const DeleteSupplierPaymentParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const DeleteSupplierPaymentResponse = zod.object({
   "ok": zod.boolean()
 })
 
@@ -706,6 +961,7 @@ export const ListCostsResponseItem = zod.object({
   "category": zod.string().describe('e.g. invoice, materials, wages, other, other_craftsman'),
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
+  "supplierId": zod.int().nullish(),
   "supplierName": zod.string().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
@@ -746,6 +1002,7 @@ export const CreateCostBody = zod.object({
   "description": zod.string(),
   "category": zod.string(),
   "craftsmanId": zod.int().optional(),
+  "supplierId": zod.int().optional(),
   "supplierName": zod.string().optional(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
@@ -778,6 +1035,7 @@ export const CreateCostResponse = zod.object({
   "category": zod.string().describe('e.g. invoice, materials, wages, other, other_craftsman'),
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
+  "supplierId": zod.int().nullish(),
   "supplierName": zod.string().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
@@ -821,6 +1079,7 @@ export const UpdateCostBody = zod.object({
   "description": zod.string().optional(),
   "category": zod.string().optional(),
   "craftsmanId": zod.int().optional(),
+  "supplierId": zod.int().optional(),
   "supplierName": zod.string().optional(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
@@ -853,6 +1112,7 @@ export const UpdateCostResponse = zod.object({
   "category": zod.string().describe('e.g. invoice, materials, wages, other, other_craftsman'),
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
+  "supplierId": zod.int().nullish(),
   "supplierName": zod.string().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
@@ -1226,6 +1486,7 @@ export const GetSupervisorReportResponse = zod.object({
   "category": zod.string().describe('e.g. invoice, materials, wages, other, other_craftsman'),
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
+  "supplierId": zod.int().nullish(),
   "supplierName": zod.string().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
@@ -1322,6 +1583,7 @@ export const GetAccountantReportResponse = zod.object({
   "category": zod.string().describe('e.g. invoice, materials, wages, other, other_craftsman'),
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
+  "supplierId": zod.int().nullish(),
   "supplierName": zod.string().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
@@ -1402,6 +1664,7 @@ export const GetCraftsmanReportResponse = zod.object({
   "category": zod.string().describe('e.g. invoice, materials, wages, other, other_craftsman'),
   "craftsmanId": zod.int().nullish(),
   "craftsmanName": zod.string().nullish(),
+  "supplierId": zod.int().nullish(),
   "supplierName": zod.string().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),

@@ -72,6 +72,24 @@ export default function ManagerHome() {
       </View>
 
       {/* ── زر المحاسبة ── */}
+      {/* ── زر الموردين ── */}
+      <View style={{ paddingHorizontal: 16, marginBottom: 12 }}>
+        <Pressable
+          style={({ pressed }) => [styles.bigBtn, { backgroundColor: colors.card, borderColor: '#8B5CF6', opacity: pressed ? 0.85 : 1 }]}
+          onPress={() => router.push('/(manager)/suppliers')}
+        >
+          <View style={[styles.bigBtnIcon, { backgroundColor: '#8B5CF61A' }]}>
+            <Feather name="truck" size={24} color="#8B5CF6" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.bigBtnTitle, { color: colors.foreground }]}>الموردون</Text>
+            <Text style={[styles.bigBtnSub, { color: colors.mutedForeground }]}>الفواتير • الدفعات • الأرصدة</Text>
+          </View>
+          <Feather name="chevron-left" size={20} color={colors.mutedForeground} />
+        </Pressable>
+      </View>
+
+      {/* ── زر المحاسبة ── */}
       <View style={{ paddingHorizontal: 16, marginBottom: 20 }}>
         <Pressable
           style={({ pressed }) => [styles.bigBtn, { backgroundColor: colors.card, borderColor: '#10B981', opacity: pressed ? 0.85 : 1 }]}

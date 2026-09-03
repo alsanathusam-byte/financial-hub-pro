@@ -8,6 +8,7 @@ import {
   budgetsTable,
   formworkEntriesTable,
   paymentsTable,
+  suppliersTable,
   pourEntriesTable,
   usersTable,
 } from "@workspace/db";
@@ -226,6 +227,7 @@ export function toApiCost(c: typeof costsTable.$inferSelect, names: Names): Reco
     category: c.category,
     craftsmanId: c.craftsmanId ?? null,
     craftsmanName: c.craftsmanId == null ? null : (names.craftsmen.get(c.craftsmanId) ?? null),
+    supplierId: c.supplierId ?? null,
     supplierName: c.supplierName ?? null,
     items: parseCostItems(c.invoiceItems),
     invoiceGroups,
@@ -491,6 +493,18 @@ router.post("/costs", async (req: AuthedRequest, res: Response): Promise<void> =
     return;
   }
   const d = parsed.data;
+  let supplierName = d.supplierName?.trim() || null;
+  if (d.supplierId !== undefined) {
+    const [supplier] = await db
+      .select({ id: suppliersTable.id, name: suppliersTable.name })
+      .from(suppliersTable)
+      .where(and(eq(suppliersTable.id, d.supplierId), eq(suppliersTable.active, true)));
+    if (!supplier) {
+      res.status(400).json({ message: "المورد المحدد غير موجود أو غير نشط" });
+      return;
+    }
+    supplierName = supplier.name;
+  }
   const invoicePhotoUrls = d.invoicePhotoUrls ?? (d.invoicePhotoUrl ? [d.invoicePhotoUrl] : undefined);
   const invoiceGroups = d.invoiceGroups?.map((group) => ({
     invoiceIndex: group.invoiceIndex,
@@ -507,7 +521,8 @@ router.post("/costs", async (req: AuthedRequest, res: Response): Promise<void> =
       description: d.description,
       category: d.category,
       craftsmanId: d.craftsmanId ?? null,
-      supplierName: d.supplierName?.trim() || null,
+      supplierId: d.supplierId ?? null,
+      supplierName,
       invoiceGroups: invoiceGroups !== undefined
         ? serializeCostInvoiceGroups(invoiceGroups)
         : null,
@@ -563,7 +578,21 @@ router.patch("/costs/:id", async (req: AuthedRequest, res: Response): Promise<vo
   if (d.description !== undefined) update["description"] = d.description;
   if (d.category !== undefined) update["category"] = d.category;
   if (d.craftsmanId !== undefined) update["craftsmanId"] = d.craftsmanId;
-  if (d.supplierName !== undefined) update["supplierName"] = d.supplierName.trim() || null;
+  if (d.supplierId !== undefined) {
+    const [supplier] = await db
+      .select({ id: suppliersTable.id, name: suppliersTable.name })
+      .from(suppliersTable)
+      .where(and(eq(suppliersTable.id, d.supplierId), eq(suppliersTable.active, true)));
+    if (!supplier) {
+      res.status(400).json({ message: "المورد المحدد غير موجود أو غير نشط" });
+      return;
+    }
+    update["supplierId"] = supplier.id;
+    update["supplierName"] = supplier.name;
+  }
+  if (d.supplierName !== undefined && d.supplierId === undefined) {
+    update["supplierName"] = d.supplierName.trim() || null;
+  }
   if (d.invoiceGroups !== undefined) {
     const invoiceGroups = d.invoiceGroups.map((group) => ({
       invoiceIndex: group.invoiceIndex,

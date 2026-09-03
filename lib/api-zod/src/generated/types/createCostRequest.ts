@@ -15,6 +15,7 @@ export interface CreateCostRequest {
   description: string;
   category: string;
   craftsmanId?: number;
+  supplierId?: number;
   supplierName?: string;
   items?: CostItem[];
   invoiceGroups?: CostInvoiceGroup[];

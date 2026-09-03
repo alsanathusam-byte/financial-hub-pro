@@ -44,6 +44,8 @@ export default function ManagerLayout() {
       <Stack.Screen name="projects/[id]" options={{ title: 'تفاصيل المشروع' }} />
       <Stack.Screen name="users" options={{ title: 'المستخدمين' }} />
       <Stack.Screen name="craftsmen" options={{ title: 'الصنايعية' }} />
+      <Stack.Screen name="suppliers" options={{ title: 'الموردون' }} />
+      <Stack.Screen name="supplier-detail" options={{ title: 'حساب المورد' }} />
       <Stack.Screen name="budgets" options={{ title: 'الميزانيات' }} />
       <Stack.Screen name="accounting" options={{ title: 'المحاسبة' }} />
       <Stack.Screen name="accountant-detail" options={{ title: 'حساب المحاسب' }} />

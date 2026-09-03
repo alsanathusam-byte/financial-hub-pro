@@ -20,6 +20,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { CostDetailsModal } from '@/components/CostDetailsModal';
+import { SupplierPicker } from '@/components/SupplierPicker';
 
 const todayDateOnly = () => format(new Date(), 'yyyy-MM-dd');
 
@@ -66,7 +67,7 @@ export default function CostsScreen() {
   // Create form
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
-  const [supplierName, setSupplierName] = useState('');
+  const [supplierId, setSupplierId] = useState<number | null>(null);
   const [projectId, setProjectId] = useState<number | null>(null);
   const [category, setCategory] = useState('materials');
   const [invoiceImage, setInvoiceImage] = useState<{ uri: string, base64: string, type: string } | null>(null);
@@ -194,7 +195,7 @@ export default function CostsScreen() {
   const resetCreateForm = () => {
     setAmount('');
     setDescription('');
-    setSupplierName('');
+    setSupplierId(null);
     setProjectId(null);
     setCategory('materials');
     setInvoiceImage(null);
@@ -224,7 +225,7 @@ export default function CostsScreen() {
         projectId,
         description: description.trim(),
         category,
-        supplierName: supplierName.trim() || undefined,
+        supplierId: supplierId ?? undefined,
         invoicePhotoUrl: photoUrl,
       } },
       {
@@ -302,17 +303,7 @@ export default function CostsScreen() {
             <Text style={[styles.label, { color: colors.foreground }]}>وصف المصروف *</Text>
             <TextInput style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.input }]} value={description} onChangeText={setDescription} placeholder="مثال: شراء حديد تسليح" placeholderTextColor={colors.mutedForeground} textAlign="right" />
           </View>
-          <View style={styles.inputGroup}>
-            <Text style={[styles.label, { color: colors.foreground }]}>اسم المورد (اختياري)</Text>
-            <TextInput
-              style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.input }]}
-              value={supplierName}
-              onChangeText={setSupplierName}
-              placeholder="مثال: مؤسسة الأمان لمواد البناء"
-              placeholderTextColor={colors.mutedForeground}
-              textAlign="right"
-            />
-          </View>
+          <SupplierPicker value={supplierId} onChange={setSupplierId} />
           <View style={styles.inputGroup}>
             <Text style={[styles.label, { color: colors.foreground }]}>المشروع *</Text>
             <View style={styles.chipContainer}>

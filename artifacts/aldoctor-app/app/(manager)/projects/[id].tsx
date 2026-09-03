@@ -21,6 +21,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { getGetProjectSummaryQueryKey, getListProjectsQueryKey, getListUsersQueryKey } from '@workspace/api-client-react';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { CostDetailsModal } from '@/components/CostDetailsModal';
+import { SupplierPicker } from '@/components/SupplierPicker';
 
 const todayDateOnly = () => format(new Date(), 'yyyy-MM-dd');
 
@@ -107,7 +108,7 @@ export default function ManagerProjectDetails() {
   // ── Add cost form ──────────────────────────────────────────
   const [costAmount, setCostAmount]   = useState('');
   const [costDesc, setCostDesc]       = useState('');
-  const [costSupplierName, setCostSupplierName] = useState('');
+  const [costSupplierId, setCostSupplierId] = useState<number | null>(null);
   const [costCategory, setCostCategory] = useState<'materials' | 'craftsman'>('materials');
   const [selectedCraftsmanId, setSelectedCraftsmanId] = useState<number | null>(null);
   const [invoiceImages, setInvoiceImages] = useState<InvoiceImage[]>([]);
@@ -498,7 +499,7 @@ export default function ManagerProjectDetails() {
         description: desc,
         category: costCategory === 'craftsman' ? 'other_craftsman' : 'materials',
         date: todayDateOnly(),
-        supplierName: costSupplierName.trim() || undefined,
+        supplierId: costSupplierId ?? undefined,
         items: costItems.length > 0 ? costItems.map(({ invoiceIndex: _index, ...item }) => item) : undefined,
         invoiceGroups,
         invoicePhotoUrls: photoUrls.length > 0 ? photoUrls : undefined,
@@ -506,7 +507,7 @@ export default function ManagerProjectDetails() {
       {
         onSuccess: () => {
           setIsAddCostMode(false);
-          setCostAmount(''); setCostDesc(''); setCostSupplierName(''); setCostHasQty(false);
+          setCostAmount(''); setCostDesc(''); setCostSupplierId(null); setCostHasQty(false);
           setCostQty(''); setCostUnitPrice('');
           setInvoiceImages([]); setInvoiceAnalysis([]); setInvoiceAnalysisError(null);
           setSelectedCraftsmanId(null);
@@ -781,17 +782,7 @@ export default function ManagerProjectDetails() {
             </View>
           )}
 
-          <View style={s.inputGroup}>
-            <Text style={[s.label, { color: colors.foreground }]}>اسم المورد (اختياري)</Text>
-            <TextInput
-              style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
-              value={costSupplierName}
-              onChangeText={setCostSupplierName}
-              placeholder="مثال: مؤسسة الأمان لمواد البناء"
-              placeholderTextColor={colors.mutedForeground}
-              textAlign="right"
-            />
-          </View>
+          <SupplierPicker value={costSupplierId} onChange={setCostSupplierId} />
 
           {/* Quantity toggle */}
           <View style={[s.inputGroup, s.row]}>

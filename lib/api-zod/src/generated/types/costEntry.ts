@@ -19,6 +19,7 @@ export interface CostEntry {
   category: string;
   craftsmanId?: number | null;
   craftsmanName?: string | null;
+  supplierId?: number | null;
   supplierName?: string | null;
   items?: CostItem[];
   invoiceGroups?: CostInvoiceGroup[];

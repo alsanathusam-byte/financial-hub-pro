@@ -42,6 +42,7 @@ export const costsTable = pgTable("costs", {
   description: text("description").notNull(),
   category: text("category").notNull(), // invoice | materials | wages | other | other_craftsman
   craftsmanId: integer("craftsman_id"), // nullable; set when category = 'other_craftsman'
+  supplierId: integer("supplier_id"), // nullable; legacy records may only have supplierName
   supplierName: text("supplier_name"),
   invoiceItems: text("invoice_items"),
   invoiceGroups: text("invoice_groups"),

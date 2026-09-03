@@ -141,6 +141,7 @@ export interface CostEntry {
   category: string;
   craftsmanId?: number | null;
   craftsmanName?: string | null;
+  supplierId?: number | null;
   supplierName?: string | null;
   items?: CostItem[];
   invoiceGroups?: CostInvoiceGroup[];
@@ -354,6 +355,7 @@ export interface CreateCostRequest {
   description: string;
   category: string;
   craftsmanId?: number;
+  supplierId?: number;
   supplierName?: string;
   items?: CostItem[];
   invoiceGroups?: CostInvoiceGroup[];
@@ -368,12 +370,74 @@ export interface UpdateCostRequest {
   description?: string;
   category?: string;
   craftsmanId?: number;
+  supplierId?: number;
   supplierName?: string;
   items?: CostItem[];
   invoiceGroups?: CostInvoiceGroup[];
   invoicePhotoUrl?: string;
   invoicePhotoUrls?: string[];
 }
+
+export interface Supplier {
+  id: number;
+  name: string;
+  phone?: string | null;
+  email?: string | null;
+  notes?: string | null;
+  active: boolean;
+  purchaseTotal: number;
+  paidTotal: number;
+  balance: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SupplierInput {
+  /** @minLength 1 */
+  name: string;
+  phone?: string;
+  email?: string;
+  notes?: string;
+}
+
+export interface SupplierUpdate {
+  /** @minLength 1 */
+  name?: string;
+  phone?: string;
+  email?: string;
+  notes?: string;
+  active?: boolean;
+}
+
+export interface SupplierPayment {
+  id: number;
+  supplierId: number;
+  date: string;
+  amount: number;
+  notes?: string | null;
+  createdBy: number;
+  createdByName: string;
+  createdAt: string;
+}
+
+export interface SupplierPaymentInput {
+  date: string;
+  /** @exclusiveMinimum 0 */
+  amount: number;
+  notes?: string;
+}
+
+export interface SupplierPaymentUpdate {
+  date?: string;
+  /** @exclusiveMinimum 0 */
+  amount?: number;
+  notes?: string;
+}
+
+export type SupplierDetails = Supplier & {
+  costs: CostEntry[];
+  payments: SupplierPayment[];
+};
 
 export interface Budget {
   id: number;

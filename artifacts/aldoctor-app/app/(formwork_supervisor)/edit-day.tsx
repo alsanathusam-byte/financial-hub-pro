@@ -17,6 +17,7 @@ import { Feather } from '@expo/vector-icons';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { DayPickerDropdown } from '@/components/DayPickerDropdown';
 import { ProjectPickerDropdown } from '@/components/ProjectPickerDropdown';
+import { SupplierPicker } from '@/components/SupplierPicker';
 import {
   useGetSupervisorReport,
   useListCraftsmen,
@@ -72,7 +73,8 @@ export default function EditDayScreen() {
   const [newCostDesc, setNewCostDesc]     = useState('');
   const [newCostProject, setNewCostProject] = useState<number | null>(null);
   const [showNewCost, setShowNewCost]     = useState(false);
-  const [pendingCosts, setPendingCosts]   = useState<{ amount: string; description: string; projectId: number | null }[]>([]);
+  const [newCostSupplierId, setNewCostSupplierId] = useState<number | null>(null);
+  const [pendingCosts, setPendingCosts]   = useState<{ amount: string; description: string; projectId: number | null; supplierId: number | null }[]>([]);
 
   /* ── Saving ───────────────────────────────────────────────── */
   const [saving, setSaving] = useState(false);
@@ -156,8 +158,8 @@ export default function EditDayScreen() {
   const addPendingCost = () => {
     const amt = parseFloat(newCostAmount);
     if (!newCostAmount || isNaN(amt) || amt <= 0 || !newCostDesc.trim()) return;
-    setPendingCosts(p => [...p, { amount: newCostAmount, description: newCostDesc.trim(), projectId: newCostProject }]);
-    setNewCostAmount(''); setNewCostDesc(''); setShowNewCost(false);
+    setPendingCosts(p => [...p, { amount: newCostAmount, description: newCostDesc.trim(), projectId: newCostProject, supplierId: newCostSupplierId }]);
+    setNewCostAmount(''); setNewCostDesc(''); setNewCostSupplierId(null); setShowNewCost(false);
   };
 
   /* ── Save ────────────────────────────────────────────────── */
@@ -225,6 +227,7 @@ export default function EditDayScreen() {
             amount: parseFloat(c.amount),
             description: c.description,
             category: 'materials',
+            supplierId: c.supplierId ?? undefined,
           })
         )
       );
@@ -434,6 +437,7 @@ export default function EditDayScreen() {
               placeholder="وصف المبلغ (مثال: وقود، أدوات...)"
               placeholderTextColor={colors.mutedForeground} textAlign="right"
             />
+            <SupplierPicker value={newCostSupplierId} onChange={setNewCostSupplierId} />
             <View style={s.twoCol}>
               <TextInput
                 style={[s.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border, flex: 1 }]}

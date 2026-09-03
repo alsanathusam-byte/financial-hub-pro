@@ -13,6 +13,7 @@ tags:
   - name: users
   - name: projects
   - name: craftsmen
+  - name: suppliers
   - name: formwork
   - name: pours
   - name: costs
@@ -333,6 +334,157 @@ paths:
       operationId: deleteCraftsman
       tags: [craftsmen]
       summary: Remove craftsman/worker
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+  /suppliers:
+    get:
+      operationId: listSuppliers
+      tags: [suppliers]
+      summary: List suppliers (manager and accountant)
+      responses:
+        "200":
+          description: Suppliers with purchase totals
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Supplier"
+    post:
+      operationId: createSupplier
+      tags: [suppliers]
+      summary: Create supplier (manager only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupplierInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Supplier"
+  /suppliers/{id}:
+    get:
+      operationId: getSupplier
+      tags: [suppliers]
+      summary: Get supplier details (manager only)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Supplier details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupplierDetails"
+        "404":
+          description: Supplier not found
+    patch:
+      operationId: updateSupplier
+      tags: [suppliers]
+      summary: Update or deactivate supplier (manager only)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupplierUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Supplier"
+        "404":
+          description: Supplier not found
+    delete:
+      operationId: deleteSupplier
+      tags: [suppliers]
+      summary: Delete an unreferenced supplier (manager only)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "409":
+          description: Supplier has linked costs
+  /suppliers/{id}/payments:
+    get:
+      operationId: listSupplierPayments
+      tags: [suppliers]
+      summary: List supplier payments (manager only)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Supplier payments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SupplierPayment"
+    post:
+      operationId: createSupplierPayment
+      tags: [suppliers]
+      summary: Record supplier payment (manager only)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupplierPaymentInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupplierPayment"
+  /supplier-payments/{id}:
+    patch:
+      operationId: updateSupplierPayment
+      tags: [suppliers]
+      summary: Update supplier payment (manager only)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupplierPaymentUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupplierPayment"
+    delete:
+      operationId: deleteSupplierPayment
+      tags: [suppliers]
+      summary: Delete supplier payment (manager only)
       parameters:
         - $ref: "#/components/parameters/IdParam"
       responses:
@@ -1234,6 +1386,7 @@ components:
           description: e.g. invoice, materials, wages, other, other_craftsman
         craftsmanId: { type: integer, nullable: true }
         craftsmanName: { type: string, nullable: true }
+        supplierId: { type: integer, nullable: true }
         supplierName: { type: string, nullable: true }
         items:
           type: array
@@ -1263,6 +1416,7 @@ components:
         description: { type: string }
         category: { type: string }
         craftsmanId: { type: integer }
+        supplierId: { type: integer }
         supplierName: { type: string }
         items:
           type: array
@@ -1286,6 +1440,7 @@ components:
         description: { type: string }
         category: { type: string }
         craftsmanId: { type: integer }
+        supplierId: { type: integer }
         supplierName: { type: string }
         items:
           type: array
@@ -1299,6 +1454,76 @@ components:
         invoicePhotoUrls:
           type: array
           items: { type: string }
+    Supplier:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        phone: { type: string, nullable: true }
+        email: { type: string, nullable: true }
+        notes: { type: string, nullable: true }
+        active: { type: boolean }
+        purchaseTotal: { type: number }
+        paidTotal: { type: number }
+        balance: { type: number }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+      required: [id, name, active, purchaseTotal, paidTotal, balance, createdAt, updatedAt]
+    SupplierInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1 }
+        phone: { type: string }
+        email: { type: string }
+        notes: { type: string }
+      required: [name]
+    SupplierUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1 }
+        phone: { type: string }
+        email: { type: string }
+        notes: { type: string }
+        active: { type: boolean }
+    SupplierPayment:
+      type: object
+      properties:
+        id: { type: integer }
+        supplierId: { type: integer }
+        date: { type: string }
+        amount: { type: number }
+        notes: { type: string, nullable: true }
+        createdBy: { type: integer }
+        createdByName: { type: string }
+        createdAt: { type: string }
+      required: [id, supplierId, date, amount, createdBy, createdByName, createdAt]
+    SupplierPaymentInput:
+      type: object
+      properties:
+        date: { type: string }
+        amount: { type: number, exclusiveMinimum: 0 }
+        notes: { type: string }
+      required: [date, amount]
+    SupplierPaymentUpdate:
+      type: object
+      properties:
+        date: { type: string }
+        amount: { type: number, exclusiveMinimum: 0 }
+        notes: { type: string }
+    SupplierDetails:
+      allOf:
+        - $ref: "#/components/schemas/Supplier"
+        - type: object
+          properties:
+            costs:
+              type: array
+              items:
+                $ref: "#/components/schemas/CostEntry"
+            payments:
+              type: array
+              items:
+                $ref: "#/components/schemas/SupplierPayment"
+          required: [costs, payments]
     CostItem:
       type: object
       properties:

@@ -1,0 +1,256 @@
+import { Router, type IRouter, type Response } from "express";
+import { desc, eq } from "drizzle-orm";
+import {
+  db,
+  costsTable,
+  supplierPaymentsTable,
+  suppliersTable,
+} from "@workspace/db";
+import {
+  CreateSupplierBody,
+  CreateSupplierPaymentBody,
+  UpdateSupplierBody,
+  UpdateSupplierPaymentBody,
+} from "@workspace/api-zod";
+import { requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
+import { addLog } from "../lib/audit";
+import { lookupNames } from "./entries";
+import { toApiCost } from "./finance";
+
+type SupplierTotals = {
+  purchaseTotal: number;
+  paidTotal: number;
+};
+
+function supplierBalance(totals: SupplierTotals): number {
+  return totals.purchaseTotal - totals.paidTotal;
+}
+
+function toApiSupplier(
+  supplier: typeof suppliersTable.$inferSelect,
+  totals: SupplierTotals,
+): Record<string, unknown> {
+  return {
+    id: supplier.id,
+    name: supplier.name,
+    phone: supplier.phone,
+    email: supplier.email,
+    notes: supplier.notes,
+    active: supplier.active,
+    purchaseTotal: totals.purchaseTotal,
+    paidTotal: totals.paidTotal,
+    balance: supplierBalance(totals),
+    createdAt: supplier.createdAt.toISOString(),
+    updatedAt: supplier.updatedAt.toISOString(),
+  };
+}
+
+function toApiPayment(
+  payment: typeof supplierPaymentsTable.$inferSelect,
+  names: Awaited<ReturnType<typeof lookupNames>>,
+): Record<string, unknown> {
+  return {
+    id: payment.id,
+    supplierId: payment.supplierId,
+    date: payment.date,
+    amount: Number(payment.amount),
+    notes: payment.notes,
+    createdBy: payment.createdBy,
+    createdByName: names.users.get(payment.createdBy) ?? "",
+    createdAt: payment.createdAt.toISOString(),
+  };
+}
+
+async function getSupplierTotals(supplierId: number): Promise<SupplierTotals> {
+  const [costs, payments] = await Promise.all([
+    db.select({ amount: costsTable.amount }).from(costsTable).where(eq(costsTable.supplierId, supplierId)),
+    db.select({ amount: supplierPaymentsTable.amount }).from(supplierPaymentsTable).where(eq(supplierPaymentsTable.supplierId, supplierId)),
+  ]);
+  return {
+    purchaseTotal: costs.reduce((sum, cost) => sum + Number(cost.amount), 0),
+    paidTotal: payments.reduce((sum, payment) => sum + Number(payment.amount), 0),
+  };
+}
+
+async function findSupplier(id: number) {
+  const [supplier] = await db.select().from(suppliersTable).where(eq(suppliersTable.id, id));
+  return supplier;
+}
+
+const router: IRouter = Router();
+
+// Reading the directory is needed by accountants when recording an invoice.
+router.use("/suppliers", requireAuth, requireRole("manager", "accountant", "formwork_supervisor"));
+router.get("/suppliers", async (_req: AuthedRequest, res: Response): Promise<void> => {
+  const rows = await db.select().from(suppliersTable).orderBy(suppliersTable.name);
+  const result = await Promise.all(rows.map(async (supplier) => toApiSupplier(supplier, await getSupplierTotals(supplier.id))));
+  res.json(result);
+});
+
+router.post("/suppliers", requireRole("manager"), async (req: AuthedRequest, res: Response): Promise<void> => {
+  const parsed = CreateSupplierBody.safeParse(req.body);
+  if (!parsed.success || !parsed.data.name.trim()) {
+    res.status(400).json({ message: "اسم المورد مطلوب" });
+    return;
+  }
+  const data = parsed.data;
+  const [row] = await db.insert(suppliersTable).values({
+    name: data.name.trim(),
+    phone: data.phone?.trim() || null,
+    email: data.email?.trim() || null,
+    notes: data.notes?.trim() || null,
+    active: true,
+  }).returning();
+  await addLog(req.user!.id, "create", "supplier", row!.id, `إضافة مورد: ${row!.name}`);
+  res.status(201).json(toApiSupplier(row!, { purchaseTotal: 0, paidTotal: 0 }));
+});
+
+router.get("/suppliers/:id", requireRole("manager"), async (req: AuthedRequest, res: Response): Promise<void> => {
+  const id = parseInt(String(req.params["id"]), 10);
+  if (!Number.isInteger(id)) {
+    res.status(400).json({ message: "معرف غير صالح" });
+    return;
+  }
+  const supplier = await findSupplier(id);
+  if (!supplier) {
+    res.status(404).json({ message: "المورد غير موجود" });
+    return;
+  }
+  const [costs, payments, names] = await Promise.all([
+    db.select().from(costsTable).where(eq(costsTable.supplierId, id)).orderBy(desc(costsTable.date), desc(costsTable.id)),
+    db.select().from(supplierPaymentsTable).where(eq(supplierPaymentsTable.supplierId, id)).orderBy(desc(supplierPaymentsTable.date), desc(supplierPaymentsTable.id)),
+    lookupNames(),
+  ]);
+  const totals = {
+    purchaseTotal: costs.reduce((sum, cost) => sum + Number(cost.amount), 0),
+    paidTotal: payments.reduce((sum, payment) => sum + Number(payment.amount), 0),
+  };
+  res.json({
+    ...toApiSupplier(supplier, totals),
+    costs: costs.map((cost) => toApiCost(cost, names)),
+    payments: payments.map((payment) => toApiPayment(payment, names)),
+  });
+});
+
+router.patch("/suppliers/:id", requireRole("manager"), async (req: AuthedRequest, res: Response): Promise<void> => {
+  const id = parseInt(String(req.params["id"]), 10);
+  const parsed = UpdateSupplierBody.safeParse(req.body);
+  if (!Number.isInteger(id) || !parsed.success || (parsed.data.name !== undefined && !parsed.data.name.trim())) {
+    res.status(400).json({ message: "بيانات المورد غير صالحة" });
+    return;
+  }
+  const update: Record<string, unknown> = {};
+  const data = parsed.data;
+  if (data.name !== undefined) update["name"] = data.name.trim();
+  if (data.phone !== undefined) update["phone"] = data.phone.trim() || null;
+  if (data.email !== undefined) update["email"] = data.email.trim() || null;
+  if (data.notes !== undefined) update["notes"] = data.notes.trim() || null;
+  if (data.active !== undefined) update["active"] = data.active;
+  update["updatedAt"] = new Date();
+  const [row] = await db.update(suppliersTable).set(update).where(eq(suppliersTable.id, id)).returning();
+  if (!row) {
+    res.status(404).json({ message: "المورد غير موجود" });
+    return;
+  }
+  await addLog(req.user!.id, "update", "supplier", id, `تعديل مورد: ${row.name}`);
+  res.json(toApiSupplier(row, await getSupplierTotals(id)));
+});
+
+router.delete("/suppliers/:id", requireRole("manager"), async (req: AuthedRequest, res: Response): Promise<void> => {
+  const id = parseInt(String(req.params["id"]), 10);
+  if (!Number.isInteger(id)) {
+    res.status(400).json({ message: "معرف غير صالح" });
+    return;
+  }
+  const [linkedCost] = await db.select({ id: costsTable.id }).from(costsTable).where(eq(costsTable.supplierId, id)).limit(1);
+  const [linkedPayment] = await db.select({ id: supplierPaymentsTable.id }).from(supplierPaymentsTable).where(eq(supplierPaymentsTable.supplierId, id)).limit(1);
+  if (linkedCost || linkedPayment) {
+    res.status(409).json({ message: "لا يمكن حذف مورد لديه فواتير أو دفعات مرتبطة. عطّله بدلًا من حذفه." });
+    return;
+  }
+  const [row] = await db.delete(suppliersTable).where(eq(suppliersTable.id, id)).returning();
+  if (!row) {
+    res.status(404).json({ message: "المورد غير موجود" });
+    return;
+  }
+  await addLog(req.user!.id, "delete", "supplier", id, `حذف مورد: ${row.name}`);
+  res.json({ ok: true });
+});
+
+router.get("/suppliers/:id/payments", requireRole("manager"), async (req: AuthedRequest, res: Response): Promise<void> => {
+  const id = parseInt(String(req.params["id"]), 10);
+  if (!Number.isInteger(id)) {
+    res.status(400).json({ message: "معرف غير صالح" });
+    return;
+  }
+  if (!await findSupplier(id)) {
+    res.status(404).json({ message: "المورد غير موجود" });
+    return;
+  }
+  const [rows, names] = await Promise.all([
+    db.select().from(supplierPaymentsTable).where(eq(supplierPaymentsTable.supplierId, id)).orderBy(desc(supplierPaymentsTable.date), desc(supplierPaymentsTable.id)),
+    lookupNames(),
+  ]);
+  res.json(rows.map((payment) => toApiPayment(payment, names)));
+});
+
+router.post("/suppliers/:id/payments", requireRole("manager"), async (req: AuthedRequest, res: Response): Promise<void> => {
+  const supplierId = parseInt(String(req.params["id"]), 10);
+  const parsed = CreateSupplierPaymentBody.safeParse(req.body);
+  if (!Number.isInteger(supplierId) || !parsed.success || !Number.isFinite(parsed.data.amount) || parsed.data.amount <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(parsed.data.date)) {
+    res.status(400).json({ message: "بيانات الدفعة غير صالحة" });
+    return;
+  }
+  if (!await findSupplier(supplierId)) {
+    res.status(404).json({ message: "المورد غير موجود" });
+    return;
+  }
+  const [row] = await db.insert(supplierPaymentsTable).values({
+    supplierId,
+    date: parsed.data.date,
+    amount: String(parsed.data.amount),
+    notes: parsed.data.notes?.trim() || null,
+    createdBy: req.user!.id,
+  }).returning();
+  await addLog(req.user!.id, "create", "supplier_payment", row!.id, `دفعة للمورد (${parsed.data.amount} د.أ)`);
+  const names = await lookupNames();
+  res.status(201).json(toApiPayment(row!, names));
+});
+
+router.patch("/supplier-payments/:id", requireAuth, requireRole("manager"), async (req: AuthedRequest, res: Response): Promise<void> => {
+  const id = parseInt(String(req.params["id"]), 10);
+  const parsed = UpdateSupplierPaymentBody.safeParse(req.body);
+  if (!Number.isInteger(id) || !parsed.success || (parsed.data.amount !== undefined && (!Number.isFinite(parsed.data.amount) || parsed.data.amount <= 0)) || (parsed.data.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(parsed.data.date))) {
+    res.status(400).json({ message: "بيانات الدفعة غير صالحة" });
+    return;
+  }
+  const update: Record<string, unknown> = {};
+  if (parsed.data.date !== undefined) update["date"] = parsed.data.date;
+  if (parsed.data.amount !== undefined) update["amount"] = String(parsed.data.amount);
+  if (parsed.data.notes !== undefined) update["notes"] = parsed.data.notes.trim() || null;
+  const [row] = await db.update(supplierPaymentsTable).set(update).where(eq(supplierPaymentsTable.id, id)).returning();
+  if (!row) {
+    res.status(404).json({ message: "الدفعة غير موجودة" });
+    return;
+  }
+  await addLog(req.user!.id, "update", "supplier_payment", id, `تعديل دفعة المورد (${Number(row.amount)} د.أ)`);
+  const names = await lookupNames();
+  res.json(toApiPayment(row, names));
+});
+
+router.delete("/supplier-payments/:id", requireAuth, requireRole("manager"), async (req: AuthedRequest, res: Response): Promise<void> => {
+  const id = parseInt(String(req.params["id"]), 10);
+  if (!Number.isInteger(id)) {
+    res.status(400).json({ message: "معرف غير صالح" });
+    return;
+  }
+  const [row] = await db.delete(supplierPaymentsTable).where(eq(supplierPaymentsTable.id, id)).returning();
+  if (!row) {
+    res.status(404).json({ message: "الدفعة غير موجودة" });
+    return;
+  }
+  await addLog(req.user!.id, "delete", "supplier_payment", id, `حذف دفعة المورد (${Number(row.amount)} د.أ)`);
+  res.json({ ok: true });
+});
+
+export default router;
