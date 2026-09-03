@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, Pressable, TextInput, ActivityIndicator, Alert, FlatList, Modal, Image } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { View, Text, StyleSheet, Pressable, TextInput, ActivityIndicator, Alert, FlatList, Modal, Image, Switch } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
@@ -41,9 +41,19 @@ export default function CostsScreen() {
   const [editingCost, setEditingCost] = useState<CostEntry | null>(null);
   const [editAmount, setEditAmount] = useState('');
   const [editDescription, setEditDescription] = useState('');
+  const [editHasQty, setEditHasQty] = useState(false);
+  const [editQty, setEditQty] = useState('');
+  const [editUnitPrice, setEditUnitPrice] = useState('');
   const [viewingInvoiceImages, setViewingInvoiceImages] = useState<string[] | null>(null);
   const [invoiceImageIndex, setInvoiceImageIndex] = useState(0);
   const [viewingCostDetails, setViewingCostDetails] = useState<CostEntry | null>(null);
+
+  const computedEditTotal = useMemo(() => {
+    const quantity = parseFloat(editQty);
+    const unitPrice = parseFloat(editUnitPrice);
+    if (quantity > 0 && unitPrice > 0) return quantity * unitPrice;
+    return null;
+  }, [editQty, editUnitPrice]);
 
   const categories = [
     { id: 'materials', label: 'مواد بناء' },
@@ -116,13 +126,32 @@ export default function CostsScreen() {
   const openEdit = (cost: CostEntry) => {
     setEditingCost(cost);
     setEditAmount(cost.amount.toString());
-    setEditDescription(cost.description);
+    const quantityMatch = cost.description.match(/^(.*?)\s*\((\d+(?:\.\d+)?)\s*×\s*(\d+(?:\.\d+)?)\s*د\.أ\)\s*$/);
+    if (quantityMatch) {
+      setEditDescription(quantityMatch[1].trim());
+      setEditHasQty(true);
+      setEditQty(quantityMatch[2]);
+      setEditUnitPrice(quantityMatch[3]);
+    } else {
+      setEditDescription(cost.description);
+      setEditHasQty(false);
+      setEditQty('');
+      setEditUnitPrice('');
+    }
   };
 
   const handleSaveEdit = () => {
     if (!editingCost) return;
+    const finalAmount = editHasQty ? computedEditTotal : parseFloat(editAmount);
+    if (finalAmount === null || !Number.isFinite(finalAmount) || finalAmount <= 0) return;
+
+    const description = editDescription.trim();
+    const finalDescription = editHasQty
+      ? `${description} (${editQty} × ${editUnitPrice} د.أ)`
+      : description;
+
     updateCostMutation.mutate(
-      { id: editingCost.id, data: { amount: parseFloat(editAmount), description: editDescription.trim() } },
+      { id: editingCost.id, data: { amount: finalAmount, description: finalDescription } },
       {
         onSuccess: () => { setEditingCost(null); invalidate(); },
         onError: () => Alert.alert('خطأ', 'فشل تعديل المصروف')
@@ -292,10 +321,72 @@ export default function CostsScreen() {
               <Text style={[styles.editTitle, { color: colors.foreground }]}>تعديل المصروف</Text>
               <Pressable onPress={() => setEditingCost(null)}><Feather name="x" size={22} color={colors.foreground} /></Pressable>
             </View>
-            <View style={styles.inputGroup}>
-              <Text style={[styles.label, { color: colors.foreground }]}>المبلغ (د.أ)</Text>
-              <TextInput style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]} value={editAmount} onChangeText={setEditAmount} keyboardType="decimal-pad" textAlign="right" />
+
+            <View style={[styles.inputGroup, styles.quantityToggle]}>
+              <Text style={[styles.label, { color: colors.foreground, marginBottom: 0, flex: 1 }]}>يتضمن كمية وسعر إفرادي؟</Text>
+              <Switch
+                value={editHasQty}
+                onValueChange={(value) => {
+                  if (value) {
+                    setEditAmount('');
+                  } else if (computedEditTotal !== null) {
+                    setEditAmount(computedEditTotal.toString());
+                  }
+                  setEditHasQty(value);
+                  setEditQty('');
+                  setEditUnitPrice('');
+                }}
+                trackColor={{ false: colors.border, true: colors.primary }}
+                thumbColor={colors.primaryForeground}
+              />
             </View>
+
+            {editHasQty ? (
+              <>
+                <View style={styles.inputGroup}>
+                  <Text style={[styles.label, { color: colors.foreground }]}>الكمية</Text>
+                  <TextInput
+                    style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                    value={editQty}
+                    onChangeText={setEditQty}
+                    placeholder="مثال: 50"
+                    placeholderTextColor={colors.mutedForeground}
+                    keyboardType="decimal-pad"
+                    textAlign="right"
+                  />
+                </View>
+                <View style={styles.inputGroup}>
+                  <Text style={[styles.label, { color: colors.foreground }]}>السعر الإفرادي (د.أ)</Text>
+                  <TextInput
+                    style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                    value={editUnitPrice}
+                    onChangeText={setEditUnitPrice}
+                    placeholder="مثال: 12.5"
+                    placeholderTextColor={colors.mutedForeground}
+                    keyboardType="decimal-pad"
+                    textAlign="right"
+                  />
+                </View>
+                <View style={[styles.totalBox, { backgroundColor: colors.primary + '15', borderColor: colors.primary + '40' }]}>
+                  <Text style={[styles.totalLabel, { color: colors.mutedForeground }]}>السعر الإجمالي</Text>
+                  <Text style={[styles.totalValue, { color: colors.primary }]}>
+                    {computedEditTotal !== null ? formatJOD(computedEditTotal) : '—'}
+                  </Text>
+                </View>
+              </>
+            ) : (
+              <View style={styles.inputGroup}>
+                <Text style={[styles.label, { color: colors.foreground }]}>المبلغ (د.أ)</Text>
+                <TextInput
+                  style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                  value={editAmount}
+                  onChangeText={setEditAmount}
+                  keyboardType="decimal-pad"
+                  textAlign="right"
+                />
+              </View>
+            )}
+
             <View style={styles.inputGroup}>
               <Text style={[styles.label, { color: colors.foreground }]}>الوصف</Text>
               <TextInput style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]} value={editDescription} onChangeText={setEditDescription} textAlign="right" />
@@ -394,6 +485,10 @@ const styles = StyleSheet.create({
   editModal: { width: '100%', maxWidth: 480, borderRadius: 16, padding: 20 },
   editHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   editTitle: { fontFamily: 'Cairo_700Bold', fontSize: 17 },
+  quantityToggle: { flexDirection: 'row', alignItems: 'center' },
+  totalBox: { borderWidth: 1, borderRadius: 8, padding: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
+  totalLabel: { fontFamily: 'Cairo_400Regular', fontSize: 14 },
+  totalValue: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
   invoiceViewerOverlay: { flex: 1, backgroundColor: '#000000B8', justifyContent: 'center', alignItems: 'center', padding: 14 },
   invoiceViewer: { width: '100%', maxWidth: 560, borderRadius: 16, padding: 14 },
   invoiceViewerImage: { width: '100%', height: 460, borderRadius: 10, backgroundColor: '#00000012' },

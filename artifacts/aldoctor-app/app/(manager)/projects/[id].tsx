@@ -123,6 +123,9 @@ export default function ManagerProjectDetails() {
   const [editingCost, setEditingCost]       = useState<CostEntry | null>(null);
   const [editCostAmount, setEditCostAmount] = useState('');
   const [editCostDesc, setEditCostDesc]     = useState('');
+  const [editCostHasQty, setEditCostHasQty] = useState(false);
+  const [editCostQty, setEditCostQty]       = useState('');
+  const [editCostUnitPrice, setEditCostUnitPrice] = useState('');
 
   // ── Visibility modal ────────────────────────────────────────
   const [visModalOpen, setVisModalOpen]     = useState(false);
@@ -204,6 +207,14 @@ export default function ManagerProjectDetails() {
     if (!isNaN(q) && q > 0 && !isNaN(u) && u > 0) return q * u;
     return null;
   }, [costQty, costUnitPrice]);
+
+  // Computed edit cost total when edit quantity mode is on
+  const computedEditCostTotal = useMemo(() => {
+    const q = parseFloat(editCostQty);
+    const u = parseFloat(editCostUnitPrice);
+    if (!isNaN(q) && q > 0 && !isNaN(u) && u > 0) return q * u;
+    return null;
+  }, [editCostQty, editCostUnitPrice]);
 
   // ── Open visibility modal ───────────────────────────────────
   const openVisModal = () => {
@@ -514,12 +525,35 @@ export default function ManagerProjectDetails() {
   const openEditCost = (cost: CostEntry) => {
     setEditingCost(cost);
     setEditCostAmount(cost.amount.toString());
-    setEditCostDesc(cost.description);
+    // Try to parse "desc (X × Y د.أ)" pattern
+    const qtyMatch = cost.description.match(/^(.*?)\s*\((\d+(?:\.\d+)?)\s*×\s*(\d+(?:\.\d+)?)\s*د\.أ\)\s*$/);
+    if (qtyMatch) {
+      setEditCostDesc(qtyMatch[1].trim());
+      setEditCostHasQty(true);
+      setEditCostQty(qtyMatch[2]);
+      setEditCostUnitPrice(qtyMatch[3]);
+    } else {
+      setEditCostDesc(cost.description);
+      setEditCostHasQty(false);
+      setEditCostQty('');
+      setEditCostUnitPrice('');
+    }
   };
   const handleSaveCost = () => {
     if (!editingCost) return;
+    let finalAmount: number;
+    let finalDesc: string;
+    if (editCostHasQty) {
+      if (computedEditCostTotal === null) return;
+      finalAmount = computedEditCostTotal;
+      finalDesc = `${editCostDesc.trim()} (${editCostQty} × ${editCostUnitPrice} د.أ)`;
+    } else {
+      finalAmount = parseFloat(editCostAmount);
+      if (isNaN(finalAmount) || finalAmount <= 0) return;
+      finalDesc = editCostDesc.trim();
+    }
     updateCostMutation.mutate(
-      { id: editingCost.id, data: { amount: parseFloat(editCostAmount), description: editCostDesc.trim() } },
+      { id: editingCost.id, data: { amount: finalAmount, description: finalDesc } },
       { onSuccess: () => { setEditingCost(null); invalidate(); } }
     );
   };
@@ -1117,11 +1151,58 @@ export default function ManagerProjectDetails() {
               <Text style={[s.editModalTitle, { color: colors.foreground }]}>تعديل البند</Text>
               <Pressable onPress={() => setEditingCost(null)}><Feather name="x" size={22} color={colors.foreground} /></Pressable>
             </View>
-            <View style={s.inputGroup}>
-              <Text style={[s.label, { color: colors.foreground }]}>المبلغ (د.أ)</Text>
-              <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
-                value={editCostAmount} onChangeText={setEditCostAmount} keyboardType="decimal-pad" textAlign="right" />
+
+            {/* Quantity toggle */}
+            <View style={[s.inputGroup, s.row]}>
+              <Text style={[s.label, { color: colors.foreground, marginBottom: 0, flex: 1 }]}>يتضمن كمية وسعر إفرادي؟</Text>
+              <Switch
+                value={editCostHasQty}
+                onValueChange={v => {
+                  setEditCostHasQty(v);
+                  setEditCostQty('');
+                  setEditCostUnitPrice('');
+                  if (v) {
+                    setEditCostAmount(''); // entering qty mode → clear direct amount
+                  } else if (computedEditCostTotal !== null) {
+                    setEditCostAmount(computedEditCostTotal.toString()); // leaving qty mode → preserve computed total
+                  }
+                }}
+                trackColor={{ false: colors.border, true: colors.primary }}
+                thumbColor={colors.primaryForeground}
+              />
             </View>
+
+            {editCostHasQty ? (
+              <>
+                <View style={s.inputGroup}>
+                  <Text style={[s.label, { color: colors.foreground }]}>الكمية</Text>
+                  <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                    value={editCostQty} onChangeText={setEditCostQty}
+                    placeholder="مثال: 50" placeholderTextColor={colors.mutedForeground}
+                    keyboardType="decimal-pad" textAlign="right" />
+                </View>
+                <View style={s.inputGroup}>
+                  <Text style={[s.label, { color: colors.foreground }]}>السعر الإفرادي (د.أ)</Text>
+                  <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                    value={editCostUnitPrice} onChangeText={setEditCostUnitPrice}
+                    placeholder="مثال: 12.5" placeholderTextColor={colors.mutedForeground}
+                    keyboardType="decimal-pad" textAlign="right" />
+                </View>
+                <View style={[s.totalBox, { backgroundColor: colors.primary + '15', borderColor: colors.primary + '40' }]}>
+                  <Text style={[s.totalLabel, { color: colors.mutedForeground }]}>السعر الإجمالي</Text>
+                  <Text style={[s.totalValue, { color: colors.primary }]}>
+                    {computedEditCostTotal !== null ? formatJOD(computedEditCostTotal) : '—'}
+                  </Text>
+                </View>
+              </>
+            ) : (
+              <View style={s.inputGroup}>
+                <Text style={[s.label, { color: colors.foreground }]}>المبلغ (د.أ)</Text>
+                <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                  value={editCostAmount} onChangeText={setEditCostAmount} keyboardType="decimal-pad" textAlign="right" />
+              </View>
+            )}
+
             <View style={s.inputGroup}>
               <Text style={[s.label, { color: colors.foreground }]}>الوصف</Text>
               <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
