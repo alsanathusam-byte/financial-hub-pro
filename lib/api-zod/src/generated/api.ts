@@ -1433,3 +1433,19 @@ export const UploadInvoicePhotoResponse = zod.object({
 })
 
 
+/**
+ * @summary Analyze an invoice photo with Gemini and extract expense fields
+ */
+export const AnalyzeInvoicePhotoBody = zod.object({
+  "imageBase64": zod.string(),
+  "mimeType": zod.enum(['image/jpeg', 'image/jpg', 'image/png', 'image/webp'])
+})
+
+export const AnalyzeInvoicePhotoResponse = zod.object({
+  "itemName": zod.string(),
+  "quantity": zod.number().nullable(),
+  "unitPrice": zod.number().nullable(),
+  "totalPrice": zod.number().nullable()
+})
+
+

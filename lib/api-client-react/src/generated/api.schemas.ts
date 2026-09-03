@@ -525,6 +525,28 @@ export interface UploadInvoiceResponse {
   url: string;
 }
 
+export type AnalyzeInvoiceRequestMimeType = typeof AnalyzeInvoiceRequestMimeType[keyof typeof AnalyzeInvoiceRequestMimeType];
+
+
+export const AnalyzeInvoiceRequestMimeType = {
+  'image/jpeg': 'image/jpeg',
+  'image/jpg': 'image/jpg',
+  'image/png': 'image/png',
+  'image/webp': 'image/webp',
+} as const;
+
+export interface AnalyzeInvoiceRequest {
+  imageBase64: string;
+  mimeType: AnalyzeInvoiceRequestMimeType;
+}
+
+export interface AnalyzeInvoiceResponse {
+  itemName: string;
+  quantity: number | null;
+  unitPrice: number | null;
+  totalPrice: number | null;
+}
+
 export interface ExportResponse {
   url: string;
   filename: string;

@@ -918,6 +918,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UploadInvoiceResponse"
+  /uploads/invoice/analyze:
+    post:
+      operationId: analyzeInvoicePhoto
+      tags: [uploads]
+      summary: Analyze an invoice photo with Gemini and extract expense fields
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyzeInvoiceRequest"
+      responses:
+        "200":
+          description: Extracted invoice fields
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyzeInvoiceResponse"
 components:
   parameters:
     IdParam:
@@ -1459,6 +1477,22 @@ components:
       properties:
         url: { type: string }
       required: [url]
+    AnalyzeInvoiceRequest:
+      type: object
+      properties:
+        imageBase64: { type: string }
+        mimeType:
+          type: string
+          enum: [image/jpeg, image/jpg, image/png, image/webp]
+      required: [imageBase64, mimeType]
+    AnalyzeInvoiceResponse:
+      type: object
+      properties:
+        itemName: { type: string }
+        quantity: { type: number, nullable: true }
+        unitPrice: { type: number, nullable: true }
+        totalPrice: { type: number, nullable: true }
+      required: [itemName, quantity, unitPrice, totalPrice]
     ExportResponse:
       type: object
       properties:

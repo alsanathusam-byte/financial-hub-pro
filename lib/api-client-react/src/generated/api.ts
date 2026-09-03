@@ -22,6 +22,8 @@ import type {
 import type {
   AccountantPayment,
   AccountantReport,
+  AnalyzeInvoiceRequest,
+  AnalyzeInvoiceResponse,
   ApiError,
   Budget,
   ChangePasswordBody,
@@ -3945,5 +3947,76 @@ export const useUploadInvoicePhoto = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getUploadInvoicePhotoMutationOptions(options));
+    }
+
+export const getAnalyzeInvoicePhotoUrl = () => {
+
+
+
+
+  return `/api/uploads/invoice/analyze`
+}
+
+/**
+ * @summary Analyze an invoice photo with Gemini and extract expense fields
+ */
+export const analyzeInvoicePhoto = async (analyzeInvoiceRequest: AnalyzeInvoiceRequest, options?: Parameters<typeof customFetch>[1]): Promise<AnalyzeInvoiceResponse> => {
+
+  return customFetch<AnalyzeInvoiceResponse>(getAnalyzeInvoicePhotoUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(analyzeInvoiceRequest)
+  }
+);}
+
+
+
+
+
+export const getAnalyzeInvoicePhotoMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof analyzeInvoicePhoto>>, TError,{data: BodyType<AnalyzeInvoiceRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof analyzeInvoicePhoto>>, TError,{data: BodyType<AnalyzeInvoiceRequest>}, TContext> => {
+
+const mutationKey = ['analyzeInvoicePhoto'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof analyzeInvoicePhoto>>, {data: BodyType<AnalyzeInvoiceRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  analyzeInvoicePhoto(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AnalyzeInvoicePhotoMutationResult = NonNullable<Awaited<ReturnType<typeof analyzeInvoicePhoto>>>
+    export type AnalyzeInvoicePhotoMutationBody = BodyType<AnalyzeInvoiceRequest>
+    export type AnalyzeInvoicePhotoMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Analyze an invoice photo with Gemini and extract expense fields
+ */
+export const useAnalyzeInvoicePhoto = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof analyzeInvoicePhoto>>, TError,{data: BodyType<AnalyzeInvoiceRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof analyzeInvoicePhoto>>,
+        TError,
+        {data: BodyType<AnalyzeInvoiceRequest>},
+        TContext
+      > => {
+      return useMutation(getAnalyzeInvoicePhotoMutationOptions(options));
     }
 
