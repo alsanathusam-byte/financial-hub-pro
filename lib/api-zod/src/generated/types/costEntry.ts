@@ -5,6 +5,7 @@
  * Al-Doctor Housing engineering project management API
  * OpenAPI spec version: 0.1.0
  */
+import type { CostInvoiceGroup } from './costInvoiceGroup';
 import type { CostItem } from './costItem';
 
 export interface CostEntry {
@@ -20,6 +21,7 @@ export interface CostEntry {
   craftsmanName?: string | null;
   supplierName?: string | null;
   items?: CostItem[];
+  invoiceGroups?: CostInvoiceGroup[];
   invoicePhotoUrl?: string | null;
   invoicePhotoUrls?: string[];
   movedToCosts: boolean;

@@ -44,6 +44,7 @@ export const costsTable = pgTable("costs", {
   craftsmanId: integer("craftsman_id"), // nullable; set when category = 'other_craftsman'
   supplierName: text("supplier_name"),
   invoiceItems: text("invoice_items"),
+  invoiceGroups: text("invoice_groups"),
   invoicePhotoUrl: text("invoice_photo_url"),
   movedToCosts: boolean("moved_to_costs").notNull().default(false),
   transferSourceType: text("transfer_source_type"),

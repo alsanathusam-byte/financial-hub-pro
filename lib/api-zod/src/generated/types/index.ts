@@ -9,6 +9,7 @@
 export * from './accountantPayment';
 export * from './accountantPaymentSource';
 export * from './accountantReport';
+export * from './analyzeInvoiceGroup';
 export * from './analyzeInvoiceImage';
 export * from './analyzeInvoiceImageMimeType';
 export * from './analyzeInvoiceItem';
@@ -18,6 +19,7 @@ export * from './apiError';
 export * from './budget';
 export * from './changePasswordBody';
 export * from './costEntry';
+export * from './costInvoiceGroup';
 export * from './costItem';
 export * from './craftsman';
 export * from './craftsmanReport';

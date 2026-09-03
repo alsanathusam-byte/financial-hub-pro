@@ -1239,6 +1239,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CostItem"
+        invoiceGroups:
+          type: array
+          items:
+            $ref: "#/components/schemas/CostInvoiceGroup"
         invoicePhotoUrl: { type: string, nullable: true }
         invoicePhotoUrls:
           type: array
@@ -1264,6 +1268,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CostItem"
+        invoiceGroups:
+          type: array
+          items:
+            $ref: "#/components/schemas/CostInvoiceGroup"
         invoicePhotoUrl: { type: string }
         invoicePhotoUrls:
           type: array
@@ -1283,6 +1291,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CostItem"
+        invoiceGroups:
+          type: array
+          items:
+            $ref: "#/components/schemas/CostInvoiceGroup"
         invoicePhotoUrl: { type: string }
         invoicePhotoUrls:
           type: array
@@ -1295,6 +1307,16 @@ components:
         unitPrice: { type: number, nullable: true }
         totalPrice: { type: number, nullable: true }
       required: [itemName, quantity, unitPrice, totalPrice]
+    CostInvoiceGroup:
+      type: object
+      properties:
+        invoiceIndex: { type: integer }
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CostItem"
+        subtotal: { type: number }
+      required: [invoiceIndex, items, subtotal]
     Budget:
       type: object
       properties:
@@ -1532,10 +1554,14 @@ components:
       properties:
         items:
           type: array
-          minItems: 1
           items:
             $ref: "#/components/schemas/AnalyzeInvoiceItem"
-      required: [items]
+        invoiceGroups:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/AnalyzeInvoiceGroup"
+      required: [items, invoiceGroups]
     AnalyzeInvoiceItem:
       type: object
       properties:
@@ -1544,6 +1570,15 @@ components:
         unitPrice: { type: number, nullable: true }
         totalPrice: { type: number, nullable: true }
       required: [itemName, quantity, unitPrice, totalPrice]
+    AnalyzeInvoiceGroup:
+      type: object
+      properties:
+        invoiceIndex: { type: integer }
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnalyzeInvoiceItem"
+      required: [invoiceIndex, items]
     ExportResponse:
       type: object
       properties:

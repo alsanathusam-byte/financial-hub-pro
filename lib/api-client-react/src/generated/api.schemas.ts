@@ -120,6 +120,12 @@ export interface CostItem {
   totalPrice: number | null;
 }
 
+export interface CostInvoiceGroup {
+  invoiceIndex: number;
+  items: CostItem[];
+  subtotal: number;
+}
+
 export interface CostEntry {
   id: number;
   date: string;
@@ -133,6 +139,7 @@ export interface CostEntry {
   craftsmanName?: string | null;
   supplierName?: string | null;
   items?: CostItem[];
+  invoiceGroups?: CostInvoiceGroup[];
   invoicePhotoUrl?: string | null;
   invoicePhotoUrls?: string[];
   movedToCosts: boolean;
@@ -345,6 +352,7 @@ export interface CreateCostRequest {
   craftsmanId?: number;
   supplierName?: string;
   items?: CostItem[];
+  invoiceGroups?: CostInvoiceGroup[];
   invoicePhotoUrl?: string;
   invoicePhotoUrls?: string[];
 }
@@ -358,6 +366,7 @@ export interface UpdateCostRequest {
   craftsmanId?: number;
   supplierName?: string;
   items?: CostItem[];
+  invoiceGroups?: CostInvoiceGroup[];
   invoicePhotoUrl?: string;
   invoicePhotoUrls?: string[];
 }
@@ -571,9 +580,15 @@ export interface AnalyzeInvoiceItem {
   totalPrice: number | null;
 }
 
-export interface AnalyzeInvoiceResponse {
-  /** @minItems 1 */
+export interface AnalyzeInvoiceGroup {
+  invoiceIndex: number;
   items: AnalyzeInvoiceItem[];
+}
+
+export interface AnalyzeInvoiceResponse {
+  items: AnalyzeInvoiceItem[];
+  /** @minItems 1 */
+  invoiceGroups: AnalyzeInvoiceGroup[];
 }
 
 export interface ExportResponse {
