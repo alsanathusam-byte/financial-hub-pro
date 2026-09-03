@@ -94,46 +94,44 @@ export function CostDetailsModal({ cost, colors, formatJOD, visible, onClose }: 
                         <Text style={[styles.invoicePhotoLabel, { color: colors.mutedForeground }]}>صورة مرفقة</Text>
                       ) : null}
                     </View>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                      <View style={styles.table}>
-                        <View style={[styles.tableRow, styles.tableHeader, { backgroundColor: colors.primary + '14' }]}>
-                          <Text style={[styles.cell, styles.itemCell, styles.headerText, { color: colors.primary }]}>البند</Text>
-                          <Text style={[styles.cell, styles.quantityCell, styles.headerText, { color: colors.primary }]}>الكمية</Text>
-                          <Text style={[styles.cell, styles.priceCell, styles.headerText, { color: colors.primary }]}>السعر الإفرادي</Text>
-                          <Text style={[styles.cell, styles.totalCell, styles.headerText, { color: colors.primary }]}>السعر الإجمالي</Text>
-                        </View>
-                        {group.items.length > 0 ? group.items.map((item, index) => {
-                          const calculatedTotal = item.totalPrice ?? (
-                            item.quantity !== null && item.unitPrice !== null
-                              ? item.quantity * item.unitPrice
-                              : null
-                          );
-                          return (
-                            <View key={`${item.itemName}-${index}`} style={[styles.tableRow, { borderBottomColor: colors.border }]}>
-                              <Text style={[styles.cell, styles.itemCell, { color: colors.foreground }]} numberOfLines={3}>{item.itemName}</Text>
-                              <Text style={[styles.cell, styles.quantityCell, { color: colors.foreground }]}>{formatNumber(item.quantity)}</Text>
-                              <Text style={[styles.cell, styles.priceCell, { color: colors.foreground }]}>
-                                {item.unitPrice === null ? '—' : formatJOD(item.unitPrice)}
-                              </Text>
-                              <Text style={[styles.cell, styles.totalCell, { color: colors.primary }]}>
-                                {calculatedTotal === null ? '—' : formatJOD(calculatedTotal)}
-                              </Text>
-                            </View>
-                          );
-                        }) : (
-                          <View style={[styles.tableRow, { borderBottomColor: colors.border }]}>
-                            <Text style={[styles.cell, styles.itemCell, { color: colors.mutedForeground }]}>لا توجد بنود مفصلة</Text>
-                            <Text style={[styles.cell, styles.quantityCell, { color: colors.mutedForeground }]}>—</Text>
-                            <Text style={[styles.cell, styles.priceCell, { color: colors.mutedForeground }]}>—</Text>
-                            <Text style={[styles.cell, styles.totalCell, { color: colors.primary }]}>{formatJOD(group.subtotal)}</Text>
-                          </View>
-                        )}
-                        <View style={[styles.subtotalRow, { borderTopColor: colors.border }]}>
-                          <Text style={[styles.subtotalLabel, { color: colors.foreground }]}>مجموع الفاتورة</Text>
-                          <Text style={[styles.subtotalValue, { color: colors.primary }]}>{formatJOD(group.subtotal)}</Text>
-                        </View>
+                    <View style={styles.table}>
+                      <View style={[styles.tableRow, styles.tableHeader, { backgroundColor: colors.primary + '14' }]}>
+                        <Text style={[styles.cell, styles.itemCell, styles.headerText, { color: colors.primary }]}>البند</Text>
+                        <Text style={[styles.cell, styles.quantityCell, styles.headerText, { color: colors.primary }]}>الكمية</Text>
+                        <Text style={[styles.cell, styles.priceCell, styles.headerText, { color: colors.primary }]}>السعر الإفرادي</Text>
+                        <Text style={[styles.cell, styles.totalCell, styles.headerText, { color: colors.primary }]}>السعر الإجمالي</Text>
                       </View>
-                    </ScrollView>
+                      {group.items.length > 0 ? group.items.map((item, index) => {
+                        const calculatedTotal = item.totalPrice ?? (
+                          item.quantity !== null && item.unitPrice !== null
+                            ? item.quantity * item.unitPrice
+                            : null
+                        );
+                        return (
+                          <View key={`${item.itemName}-${index}`} style={[styles.tableRow, { borderBottomColor: colors.border }]}>
+                            <Text style={[styles.cell, styles.itemCell, { color: colors.foreground }]} numberOfLines={3}>{item.itemName}</Text>
+                            <Text style={[styles.cell, styles.quantityCell, { color: colors.foreground }]}>{formatNumber(item.quantity)}</Text>
+                            <Text style={[styles.cell, styles.priceCell, { color: colors.foreground }]}>
+                              {item.unitPrice === null ? '—' : formatJOD(item.unitPrice)}
+                            </Text>
+                            <Text style={[styles.cell, styles.totalCell, { color: colors.primary }]}>
+                              {calculatedTotal === null ? '—' : formatJOD(calculatedTotal)}
+                            </Text>
+                          </View>
+                        );
+                      }) : (
+                        <View style={[styles.tableRow, { borderBottomColor: colors.border }]}>
+                          <Text style={[styles.cell, styles.itemCell, { color: colors.mutedForeground }]}>لا توجد بنود مفصلة</Text>
+                          <Text style={[styles.cell, styles.quantityCell, { color: colors.mutedForeground }]}>—</Text>
+                          <Text style={[styles.cell, styles.priceCell, { color: colors.mutedForeground }]}>—</Text>
+                          <Text style={[styles.cell, styles.totalCell, { color: colors.primary }]}>{formatJOD(group.subtotal)}</Text>
+                        </View>
+                      )}
+                      <View style={[styles.subtotalRow, { borderTopColor: colors.border }]}>
+                        <Text style={[styles.subtotalLabel, { color: colors.foreground }]}>مجموع الفاتورة</Text>
+                        <Text style={[styles.subtotalValue, { color: colors.primary }]}>{formatJOD(group.subtotal)}</Text>
+                      </View>
+                    </View>
                   </View>
                 ))}
               </ScrollView>
@@ -178,14 +176,14 @@ const styles = StyleSheet.create({
   invoiceSectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, marginBottom: 6 },
   invoiceSectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 13 },
   invoicePhotoLabel: { fontFamily: 'Cairo_400Regular', fontSize: 11 },
-  table: { minWidth: 560, borderWidth: 1, borderColor: '#00000020', borderRadius: 8, overflow: 'hidden' },
+  table: { width: '100%', borderWidth: 1, borderColor: '#00000020', borderRadius: 8, overflow: 'hidden' },
   tableRow: { flexDirection: 'row', alignItems: 'center', minHeight: 54, borderBottomWidth: 1 },
   tableHeader: { minHeight: 46, borderBottomWidth: 0 },
-  cell: { fontFamily: 'Cairo_400Regular', fontSize: 12, paddingHorizontal: 8, textAlign: 'right' },
-  itemCell: { width: 190 },
-  quantityCell: { width: 82 },
-  priceCell: { width: 140 },
-  totalCell: { width: 140 },
+  cell: { fontFamily: 'Cairo_400Regular', fontSize: 12, paddingHorizontal: 6, textAlign: 'right', flexShrink: 1 },
+  itemCell: { flex: 1, minWidth: 0 },
+  quantityCell: { width: 54 },
+  priceCell: { width: 82 },
+  totalCell: { width: 82 },
   headerText: { fontFamily: 'Cairo_700Bold', fontSize: 11 },
   subtotalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 42, borderTopWidth: 1, paddingHorizontal: 10 },
   subtotalLabel: { fontFamily: 'Cairo_700Bold', fontSize: 12 },
