@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Linking } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Linking, Modal, Image } from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import { useGetProjectSummary, useExportReport, ExportRequestReportType, ExportRequestFormat } from '@workspace/api-client-react';
+import { useGetProjectSummary, useExportReport, ExportRequestReportType, ExportRequestFormat, CostEntry } from '@workspace/api-client-react';
 import { useLocalSearchParams } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
+import { CostDetailsModal } from '@/components/CostDetailsModal';
 
 export default function OwnerProjectDetails() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -13,7 +14,10 @@ export default function OwnerProjectDetails() {
   const { data: summary, isLoading, refetch } = useGetProjectSummary(Number(id));
   const exportMutation = useExportReport();
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'details'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'costs'>('overview');
+  const [viewingCostDetails, setViewingCostDetails] = useState<CostEntry | null>(null);
+  const [viewingInvoiceImages, setViewingInvoiceImages] = useState<string[] | null>(null);
+  const [invoiceImageIndex, setInvoiceImageIndex] = useState(0);
 
   const formatJOD = (amount: number) => {
     return `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
@@ -38,17 +42,16 @@ export default function OwnerProjectDetails() {
     );
   }
 
-  // Combine and sort details for details tab
-  const allDetails = [
-    ...summary.costs.map(c => ({ id: `c_${c.id}`, date: c.date, title: c.description, amount: c.amount, type: 'cost', icon: 'shopping-bag' })),
-    ...summary.formworkEntries.filter(e => e.status === 'submitted').map(e => ({ id: `fe_${e.id}`, date: e.date, title: `طوبار - ${e.craftsmanName}`, amount: (e.days * e.dailyWage) + e.extraAmount, type: 'formwork', icon: 'clock' })),
-    ...summary.pourEntries.filter(e => e.status === 'submitted').map(e => ({ id: `pe_${e.id}`, date: e.date, title: e.description, amount: e.cost, type: 'pour', icon: 'droplet' }))
-  ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  // Keep the owner view aligned with the manager's expenses/invoices list.
+  // Labor entries remain available to the manager in the separate labor tab,
+  // while transferred labor records are already part of the costs ledger.
+  const expenseCosts = summary.costs.filter((cost) => cost.category !== 'labor' || cost.movedToCosts);
+  const expenseTotal = expenseCosts.reduce((total, cost) => total + cost.amount, 0);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={[styles.header, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
-        <Text style={[styles.projectTitle, { color: colors.foreground }]}>{summary.project.name}</Text>
+         <Text style={[styles.projectTitle, { color: colors.foreground }]}>{summary.project.name}</Text>
         <Text style={[styles.projectLocation, { color: colors.mutedForeground }]}>{summary.project.location || 'لا يوجد موقع'}</Text>
         
         <View style={styles.exportRow}>
@@ -74,7 +77,7 @@ export default function OwnerProjectDetails() {
       <View style={styles.tabsRow}>
         {[
           { id: 'overview', label: 'ملخص التكاليف' },
-          { id: 'details', label: 'تفاصيل الحركات' },
+          { id: 'costs', label: 'المصاريف والفواتير' },
         ].map(tab => (
           <Pressable
             key={tab.id}
@@ -101,69 +104,170 @@ export default function OwnerProjectDetails() {
         {activeTab === 'overview' && (
           <View>
              <View style={[styles.mainSummaryCard, { backgroundColor: colors.primary }]}>
-                <Text style={[styles.mainSummaryLabel, { color: colors.primaryForeground }]}>إجمالي التكاليف المعتمدة</Text>
-                <Text style={[styles.mainSummaryValue, { color: colors.primaryForeground }]}>{formatJOD(summary.totalCosts)}</Text>
+                 <Text style={[styles.mainSummaryLabel, { color: colors.primaryForeground }]}>إجمالي المصاريف والفواتير</Text>
+                 <Text style={[styles.mainSummaryValue, { color: colors.primaryForeground }]}>{formatJOD(expenseTotal)}</Text>
              </View>
 
-             <Text style={[styles.sectionTitle, { color: colors.foreground }]}>تفصيل التكاليف</Text>
+              <Text style={[styles.sectionTitle, { color: colors.foreground }]}>المصاريف والفواتير</Text>
 
             <View style={styles.overviewGrid}>
               <View style={[styles.summaryCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                <View style={[styles.iconContainer, { backgroundColor: colors.accent + '1A', marginBottom: 12 }]}>
-                  <Feather name="clock" size={20} color={colors.accent} />
+                  <View style={[styles.iconContainer, { backgroundColor: colors.destructive + '1A', marginBottom: 12 }]}>
+                    <Feather name="shopping-bag" size={20} color={colors.destructive} />
                 </View>
-                <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>يوميات الطوبار</Text>
-                <Text style={[styles.summaryValue, { color: colors.foreground }]}>{formatJOD(summary.totalFormwork)}</Text>
+                  <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>عدد المصاريف والفواتير</Text>
+                  <Text style={[styles.summaryValue, { color: colors.foreground }]}>{expenseCosts.length}</Text>
               </View>
 
               <View style={[styles.summaryCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                <View style={[styles.iconContainer, { backgroundColor: colors.primary + '1A', marginBottom: 12 }]}>
-                  <Feather name="droplet" size={20} color={colors.primary} />
+                  <View style={[styles.iconContainer, { backgroundColor: colors.primary + '1A', marginBottom: 12 }]}>
+                    <Feather name="file-text" size={20} color={colors.primary} />
                 </View>
-                <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>تكاليف الصب</Text>
-                <Text style={[styles.summaryValue, { color: colors.foreground }]}>{formatJOD(summary.totalPours)}</Text>
-              </View>
-
-              <View style={[styles.summaryCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                <View style={[styles.iconContainer, { backgroundColor: colors.destructive + '1A', marginBottom: 12 }]}>
-                  <Feather name="shopping-bag" size={20} color={colors.destructive} />
-                </View>
-                <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>المواد المباشرة والمصاريف</Text>
-                <Text style={[styles.summaryValue, { color: colors.foreground }]}>{formatJOD(summary.totalMaterials)}</Text>
+                  <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>اضغط لعرض القائمة</Text>
+                  <Text style={[styles.summaryValue, { color: colors.foreground }]}>تفاصيل</Text>
               </View>
             </View>
           </View>
         )}
 
-        {activeTab === 'details' && (
+         {activeTab === 'costs' && (
           <View>
-            {allDetails.map(item => (
-              <View key={item.id} style={[styles.listItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                <View style={[styles.listItemIcon, { backgroundColor: colors.primary + '1A' }]}>
-                  <Feather name={item.icon as any} size={20} color={colors.primary} />
-                </View>
-                <View style={styles.listItemContent}>
-                  <View style={styles.listItemHeader}>
-                    <Text style={[styles.listItemTitle, { color: colors.foreground }]}>{item.title}</Text>
-                    <Text style={[styles.listItemAmount, { color: colors.foreground }]}>{formatJOD(item.amount)}</Text>
-                  </View>
-                  <Text style={[styles.listItemSubtitle, { color: colors.mutedForeground }]}>
-                    {format(new Date(item.date), 'dd MMM yyyy', { locale: ar })}
-                  </Text>
-                </View>
-              </View>
-            ))}
-
-            {allDetails.length === 0 && (
+             <View style={[styles.expensesTotal, { backgroundColor: colors.primary + '12', borderColor: colors.primary + '40' }]}>
+               <Text style={[styles.expensesTotalLabel, { color: colors.mutedForeground }]}>مجموع المصاريف والفواتير</Text>
+               <Text style={[styles.expensesTotalValue, { color: colors.primary }]}>{formatJOD(expenseTotal)}</Text>
+             </View>
+             {expenseCosts.map((cost) => (
+               <OwnerCostCard
+                 key={cost.id}
+                 cost={cost}
+                 colors={colors}
+                 formatJOD={formatJOD}
+                 onPress={() => setViewingCostDetails(cost)}
+                 onViewInvoice={() => {
+                   setInvoiceImageIndex(0);
+                   setViewingInvoiceImages(invoiceUrlsForCost(cost));
+                 }}
+               />
+             ))}
+             {expenseCosts.length === 0 && (
               <View style={styles.emptyState}>
                 <Feather name="file-text" size={48} color={colors.mutedForeground} style={{ marginBottom: 16 }} />
-                <Text style={[styles.emptyTitle, { color: colors.foreground }]}>لا يوجد حركات معتمدة</Text>
+                 <Text style={[styles.emptyTitle, { color: colors.foreground }]}>لا يوجد مصاريف أو فواتير</Text>
               </View>
             )}
           </View>
         )}
       </ScrollView>
+
+       <CostDetailsModal
+         cost={viewingCostDetails}
+         colors={colors}
+         formatJOD={formatJOD}
+         visible={viewingCostDetails !== null}
+         onClose={() => setViewingCostDetails(null)}
+       />
+
+       <Modal
+         visible={viewingInvoiceImages !== null}
+         animationType="fade"
+         transparent
+         onRequestClose={() => setViewingInvoiceImages(null)}
+       >
+         <View style={styles.invoiceViewerOverlay}>
+           <View style={[styles.invoiceViewer, { backgroundColor: colors.card }]}>
+             <View style={styles.invoiceViewerHeader}>
+               <Text style={[styles.invoiceViewerTitle, { color: colors.foreground }]}>
+                 صور الفاتورة {viewingInvoiceImages && viewingInvoiceImages.length > 1 ? `(${invoiceImageIndex + 1}/${viewingInvoiceImages.length})` : ''}
+               </Text>
+               <Pressable onPress={() => setViewingInvoiceImages(null)}>
+                 <Feather name="x" size={22} color={colors.foreground} />
+               </Pressable>
+             </View>
+             {viewingInvoiceImages && viewingInvoiceImages[invoiceImageIndex] && (
+               <Image
+                 source={{ uri: viewingInvoiceImages[invoiceImageIndex] }}
+                 style={styles.invoiceViewerImage}
+                 resizeMode="contain"
+               />
+             )}
+             {viewingInvoiceImages && viewingInvoiceImages.length > 1 && (
+               <View style={styles.invoiceViewerActions}>
+                 <Pressable
+                   accessibilityLabel="الصورة السابقة"
+                   style={[styles.invoiceViewerButton, { backgroundColor: colors.primary + '1A' }]}
+                   onPress={() => setInvoiceImageIndex((index) => (
+                     index === 0 ? viewingInvoiceImages.length - 1 : index - 1
+                   ))}
+                 >
+                   <Feather name="chevron-right" size={22} color={colors.primary} />
+                 </Pressable>
+                 <Pressable
+                   accessibilityLabel="الصورة التالية"
+                   style={[styles.invoiceViewerButton, { backgroundColor: colors.primary + '1A' }]}
+                   onPress={() => setInvoiceImageIndex((index) => (
+                     index === viewingInvoiceImages.length - 1 ? 0 : index + 1
+                   ))}
+                 >
+                   <Feather name="chevron-left" size={22} color={colors.primary} />
+                 </Pressable>
+               </View>
+             )}
+           </View>
+         </View>
+       </Modal>
     </View>
+  );
+}
+
+function invoiceUrlsForCost(cost: CostEntry): string[] {
+  if (cost.invoicePhotoUrls && cost.invoicePhotoUrls.length > 0) return cost.invoicePhotoUrls;
+  return cost.invoicePhotoUrl ? [cost.invoicePhotoUrl] : [];
+}
+
+function costDisplayName(cost: CostEntry): string {
+  return cost.supplierName?.trim() || cost.items?.find((item) => item.itemName.trim())?.itemName || cost.description;
+}
+
+function OwnerCostCard({
+  cost,
+  colors,
+  formatJOD,
+  onPress,
+  onViewInvoice,
+}: {
+  cost: CostEntry;
+  colors: any;
+  formatJOD: (amount: number) => string;
+  onPress: () => void;
+  onViewInvoice: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[styles.listItem, { backgroundColor: colors.card, borderColor: colors.border }]}
+      accessibilityLabel="عرض تفاصيل المصروف"
+    >
+      <View style={styles.listItemHeader}>
+        <Text style={[styles.listItemTitle, { color: colors.foreground }]} numberOfLines={1}>
+          {costDisplayName(cost)}
+        </Text>
+        <Text style={[styles.listItemAmount, { color: colors.primary }]}>{formatJOD(cost.amount)}</Text>
+      </View>
+      <View style={styles.listItemFooter}>
+        <Text style={[styles.listItemSubtitle, { color: colors.mutedForeground }]}>
+          {format(new Date(cost.date), 'dd MMM yyyy', { locale: ar })}
+        </Text>
+        {invoiceUrlsForCost(cost).length > 0 && (
+          <Pressable
+            accessibilityLabel="عرض صور الفاتورة"
+            onPress={onViewInvoice}
+            style={[styles.invoiceButton, { backgroundColor: colors.primary + '1A' }]}
+          >
+            <Feather name="image" size={14} color={colors.primary} />
+          </Pressable>
+        )}
+      </View>
+    </Pressable>
   );
 }
 
@@ -185,17 +289,27 @@ const styles = StyleSheet.create({
   mainSummaryValue: { fontFamily: 'Cairo_700Bold', fontSize: 32 },
   sectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18, marginBottom: 16 },
   overviewGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  summaryCard: { width: '48%', padding: 16, borderRadius: 12, borderWidth: 1 },
+  summaryCard: { flex: 1, minWidth: '45%', padding: 16, borderRadius: 12, borderWidth: 1 },
   iconContainer: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
   summaryLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 13, marginBottom: 8 },
   summaryValue: { fontFamily: 'Cairo_700Bold', fontSize: 18 },
-  listItem: { flexDirection: 'row', alignItems: 'center', padding: 16, borderWidth: 1, borderRadius: 12, marginBottom: 12 },
-  listItemIcon: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center', marginLeft: 12 },
-  listItemContent: { flex: 1 },
-  listItemHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
+  expensesTotal: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, borderRadius: 10, borderWidth: 1, marginBottom: 16 },
+  expensesTotalLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
+  expensesTotalValue: { fontFamily: 'Cairo_700Bold', fontSize: 18 },
+  listItem: { padding: 16, borderWidth: 1, borderRadius: 12, marginBottom: 12 },
+  listItemHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 8 },
   listItemTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15, flex: 1, textAlign: 'left' },
   listItemAmount: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
+  listItemFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   listItemSubtitle: { fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'left' },
+  invoiceButton: { width: 30, height: 30, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
+  invoiceViewerOverlay: { flex: 1, backgroundColor: '#00000070', justifyContent: 'center', alignItems: 'center', padding: 16 },
+  invoiceViewer: { width: '100%', maxWidth: 640, maxHeight: '82%', borderRadius: 16, padding: 16 },
+  invoiceViewerHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  invoiceViewerTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18 },
+  invoiceViewerImage: { width: '100%', height: 480 },
+  invoiceViewerActions: { flexDirection: 'row', justifyContent: 'center', gap: 12, marginTop: 12 },
+  invoiceViewerButton: { width: 42, height: 42, borderRadius: 21, justifyContent: 'center', alignItems: 'center' },
   emptyState: { alignItems: 'center', paddingVertical: 64 },
   emptyTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18 }
 });
