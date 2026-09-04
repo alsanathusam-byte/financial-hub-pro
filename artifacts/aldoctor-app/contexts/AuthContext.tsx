@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import * as SecureStore from 'expo-secure-store';
 import { User, setAuthTokenGetter } from '@workspace/api-client-react';
+import { deleteStoredValue, getStoredValue, setStoredValue } from '@/lib/storage';
 
 interface AuthContextData {
   user: User | null;
@@ -21,14 +21,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // Setup API client token getter
     setAuthTokenGetter(async () => {
-      return await SecureStore.getItemAsync('auth_token');
+      return getStoredValue('auth_token');
     });
 
     // Load initial state
     const loadAuth = async () => {
       try {
-        const storedToken = await SecureStore.getItemAsync('auth_token');
-        const storedUser = await SecureStore.getItemAsync('auth_user');
+        const storedToken = await getStoredValue('auth_token');
+        const storedUser = await getStoredValue('auth_user');
         
         if (storedToken && storedUser) {
           setToken(storedToken);
@@ -45,22 +45,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = async (newUser: User, newToken: string) => {
-    await SecureStore.setItemAsync('auth_token', newToken);
-    await SecureStore.setItemAsync('auth_user', JSON.stringify(newUser));
+    await setStoredValue('auth_token', newToken);
+    await setStoredValue('auth_user', JSON.stringify(newUser));
     setToken(newToken);
     setUser(newUser);
   };
 
   const logout = async () => {
-    await SecureStore.deleteItemAsync('auth_token');
-    await SecureStore.deleteItemAsync('auth_user');
-    await SecureStore.deleteItemAsync('remember_me_credentials');
+    await deleteStoredValue('auth_token');
+    await deleteStoredValue('auth_user');
+    await deleteStoredValue('remember_me_credentials');
     setToken(null);
     setUser(null);
   };
 
   const updateUser = async (updatedUser: User) => {
-    await SecureStore.setItemAsync('auth_user', JSON.stringify(updatedUser));
+    await setStoredValue('auth_user', JSON.stringify(updatedUser));
     setUser(updatedUser);
   };
 

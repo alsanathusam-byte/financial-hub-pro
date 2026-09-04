@@ -3,5 +3,5 @@ import colors from '@/constants/colors';
 
 export function useColors() {
   const scheme = useColorScheme() ?? 'light';
-  return colors[scheme];
+  return scheme === 'dark' ? colors.dark : colors.light;
 }

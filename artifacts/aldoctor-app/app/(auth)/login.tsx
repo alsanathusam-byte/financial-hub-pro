@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as SecureStore from 'expo-secure-store';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { useLogin } from '@workspace/api-client-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useColors } from '@/hooks/useColors';
+import { deleteStoredValue, getStoredValue, setStoredValue } from '@/lib/storage';
 import { Feather } from '@expo/vector-icons';
 
 const REMEMBER_ME_KEY = 'remember_me_credentials';
@@ -24,7 +24,7 @@ export default function LoginScreen() {
   useEffect(() => {
     const loadSavedCredentials = async () => {
       try {
-        const saved = await SecureStore.getItemAsync(REMEMBER_ME_KEY);
+        const saved = await getStoredValue(REMEMBER_ME_KEY);
         if (saved) {
           const { username: savedUsername, password: savedPassword } = JSON.parse(saved);
           setUsername(savedUsername);
@@ -50,12 +50,12 @@ export default function LoginScreen() {
       {
         onSuccess: async (res) => {
           if (rememberMe) {
-            await SecureStore.setItemAsync(
+            await setStoredValue(
               REMEMBER_ME_KEY,
               JSON.stringify({ username: username.trim(), password: password.trim() })
             );
           } else {
-            await SecureStore.deleteItemAsync(REMEMBER_ME_KEY);
+            await deleteStoredValue(REMEMBER_ME_KEY);
           }
           login(res.user, res.token);
         },
