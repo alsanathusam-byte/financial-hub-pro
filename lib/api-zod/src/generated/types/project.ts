@@ -14,5 +14,7 @@ export interface Project {
   status: ProjectStatus;
   displayOrder: number;
   totalCosts: number;
+  profitMargin: number;
+  totalWithMargin: number;
   createdAt: string;
 }

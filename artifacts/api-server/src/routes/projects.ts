@@ -6,6 +6,7 @@ import {
   costsTable,
   formworkEntriesTable,
   pourEntriesTable,
+  usersTable,
 } from "@workspace/db";
 import { CreateProjectBody, ReorderProjectsBody, UpdateProjectBody } from "@workspace/api-zod";
 import { getUserProjectIds, requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
@@ -37,17 +38,39 @@ export async function projectTotals(): Promise<Map<number, number>> {
   return totals;
 }
 
+export async function projectExpenseTotals(): Promise<Map<number, number>> {
+  const totals = new Map<number, number>();
+  const formworkSupervisorRows = await db
+    .select({ id: usersTable.id })
+    .from(usersTable)
+    .where(eq(usersTable.role, "formwork_supervisor"));
+  const formworkSupervisorIds = new Set(formworkSupervisorRows.map((user) => user.id));
+  const costs = await db.select().from(costsTable);
+  for (const cost of costs) {
+    const visible = cost.movedToCosts
+      || (cost.category !== "labor" && !formworkSupervisorIds.has(cost.createdBy));
+    if (visible) {
+      totals.set(cost.projectId, (totals.get(cost.projectId) ?? 0) + Number(cost.amount));
+    }
+  }
+  return totals;
+}
+
 export function toApiProject(
   p: typeof projectsTable.$inferSelect,
   totals: Map<number, number>,
+  profitMargin = 0,
 ): Record<string, unknown> {
+  const totalCosts = totals.get(p.id) ?? 0;
   return {
     id: p.id,
     name: p.name,
     location: p.location,
     status: p.status,
     displayOrder: p.displayOrder,
-    totalCosts: totals.get(p.id) ?? 0,
+    totalCosts,
+    profitMargin,
+    totalWithMargin: totalCosts + (totalCosts * profitMargin) / 100,
     createdAt: p.createdAt.toISOString(),
   };
 }
@@ -71,8 +94,11 @@ router.get("/projects", requireAuth, async (req: AuthedRequest, res: Response): 
   }
   // Cost totals are financial data: only manager and owners (own projects) see them.
   const showTotals = req.user!.role === "manager" || req.user!.role === "owner";
-  const totals = showTotals ? await projectTotals() : new Map<number, number>();
-  res.json(projects.map((p) => toApiProject(p, totals)));
+  const totals = showTotals
+    ? req.user!.role === "owner" ? await projectExpenseTotals() : await projectTotals()
+    : new Map<number, number>();
+  const profitMargin = req.user!.role === "owner" ? Number(req.user!.profitMargin ?? 0) : 0;
+  res.json(projects.map((p) => toApiProject(p, totals, profitMargin)));
 });
 
 router.post(

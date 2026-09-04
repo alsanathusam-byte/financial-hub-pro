@@ -248,6 +248,61 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProjectSummary"
+  /projects/{id}/cost-inquiries:
+    get:
+      operationId: listCostInquiries
+      tags: [cost-inquiries]
+      summary: List cost inquiries for a project
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Cost inquiries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CostInquiry"
+    post:
+      operationId: createCostInquiry
+      tags: [cost-inquiries]
+      summary: Send a cost inquiry to the project owner (manager only)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCostInquiryRequest"
+      responses:
+        "201":
+          description: Inquiry created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CostInquiry"
+  /cost-inquiries/{id}/messages:
+    post:
+      operationId: createCostInquiryMessage
+      tags: [cost-inquiries]
+      summary: Reply to a cost inquiry
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCostInquiryMessageRequest"
+      responses:
+        "201":
+          description: Reply added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CostInquiry"
   /projects/{id}/transfer-cost:
     post:
       operationId: transferProjectCost
@@ -1150,13 +1205,18 @@ components:
         name: { type: string }
         role:
           $ref: "#/components/schemas/UserRole"
+        profitMargin:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Owner profit margin percentage
         projectIds:
           type: array
           items: { type: integer }
           description: For owners, the projects they can view
         active: { type: boolean }
         createdAt: { type: string }
-      required: [id, username, name, role, projectIds, active, createdAt]
+      required: [id, username, name, role, profitMargin, projectIds, active, createdAt]
     CreateUserRequest:
       type: object
       properties:
@@ -1165,6 +1225,10 @@ components:
         name: { type: string }
         role:
           $ref: "#/components/schemas/UserRole"
+        profitMargin:
+          type: number
+          minimum: 0
+          maximum: 100
         projectIds:
           type: array
           items: { type: integer }
@@ -1177,6 +1241,10 @@ components:
         name: { type: string }
         role:
           $ref: "#/components/schemas/UserRole"
+        profitMargin:
+          type: number
+          minimum: 0
+          maximum: 100
         projectIds:
           type: array
           items: { type: integer }
@@ -1192,8 +1260,10 @@ components:
           enum: [active, completed, suspended, archived]
         displayOrder: { type: integer }
         totalCosts: { type: number }
+        profitMargin: { type: number }
+        totalWithMargin: { type: number }
         createdAt: { type: string }
-      required: [id, name, status, displayOrder, totalCosts, createdAt]
+      required: [id, name, status, displayOrder, totalCosts, profitMargin, totalWithMargin, createdAt]
     CreateProjectRequest:
       type: object
       properties:
@@ -1226,6 +1296,8 @@ components:
         totalPours: { type: number }
         totalMaterials: { type: number }
         totalPayments: { type: number }
+        profitMargin: { type: number }
+        totalWithMargin: { type: number }
         costs:
           type: array
           items:
@@ -1242,7 +1314,48 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Payment"
-      required: [project, totalCosts, totalFormwork, totalPours, totalMaterials, totalPayments, costs, formworkEntries, pourEntries, payments]
+      required: [project, totalCosts, totalFormwork, totalPours, totalMaterials, totalPayments, profitMargin, totalWithMargin, costs, formworkEntries, pourEntries, payments]
+    CostInquiryMessage:
+      type: object
+      properties:
+        id: { type: integer }
+        inquiryId: { type: integer }
+        senderId: { type: integer }
+        senderName: { type: string }
+        body: { type: string }
+        readAt: { type: string, nullable: true }
+        createdAt: { type: string }
+      required: [id, inquiryId, senderId, senderName, body, createdAt]
+    CostInquiry:
+      type: object
+      properties:
+        id: { type: integer }
+        projectId: { type: integer }
+        costId: { type: integer }
+        costDescription: { type: string }
+        costAmount: { type: number }
+        ownerId: { type: integer }
+        ownerName: { type: string }
+        createdBy: { type: integer }
+        createdByName: { type: string }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/CostInquiryMessage"
+      required: [id, projectId, costId, costDescription, costAmount, ownerId, ownerName, createdBy, createdByName, createdAt, updatedAt, messages]
+    CreateCostInquiryRequest:
+      type: object
+      properties:
+        costId: { type: integer }
+        message: { type: string, minLength: 1 }
+      required: [costId, message]
+    CreateCostInquiryMessageRequest:
+      type: object
+      properties:
+        message: { type: string, minLength: 1 }
+      required: [message]
     TransferProjectCostRequest:
       type: object
       properties:

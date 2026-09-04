@@ -42,6 +42,7 @@ router.post("/users", requireAuth, requireRole("manager"), async (req: AuthedReq
       passwordHash: hashPassword(parsed.data.password),
       name,
       role: parsed.data.role,
+      profitMargin: parsed.data.role === "owner" ? String(parsed.data.profitMargin ?? 0) : "0",
       active: true,
     });
 
@@ -74,9 +75,20 @@ router.patch("/users/:id", requireAuth, requireRole("manager"), async (req: Auth
     res.status(400).json({ message: "بيانات غير صالحة" });
     return;
   }
-  const { password, projectIds, ...rest } = parsed.data;
+  const [existingUser] = await db.select().from(usersTable).where(eq(usersTable.id, id));
+  if (!existingUser) {
+    res.status(404).json({ message: "المستخدم غير موجود" });
+    return;
+  }
+  const { password, projectIds, profitMargin, ...rest } = parsed.data;
   const update: Record<string, unknown> = { ...rest };
   if (password) update["passwordHash"] = hashPassword(password);
+  if (rest.role !== undefined || profitMargin !== undefined) {
+    const role = rest.role ?? existingUser.role;
+    update["profitMargin"] = role === "owner"
+      ? String(profitMargin ?? existingUser.profitMargin ?? 0)
+      : "0";
+  }
 
   let user: typeof usersTable.$inferSelect | undefined;
   if (Object.keys(update).length > 0) {
@@ -89,10 +101,6 @@ router.patch("/users/:id", requireAuth, requireRole("manager"), async (req: Auth
     user = existing;
   }
 
-  if (!user) {
-    res.status(404).json({ message: "المستخدم غير موجود" });
-    return;
-  }
   if (projectIds) {
     await db.delete(userProjectsTable).where(eq(userProjectsTable.userId, id));
     if (projectIds.length) {

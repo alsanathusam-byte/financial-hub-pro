@@ -28,10 +28,13 @@ import type {
   Budget,
   ChangePasswordBody,
   CostEntry,
+  CostInquiry,
   Craftsman,
   CraftsmanReport,
   CreateAccountantPaymentRequest,
   CreateBudgetRequest,
+  CreateCostInquiryMessageRequest,
+  CreateCostInquiryRequest,
   CreateCostRequest,
   CreateCraftsmanRequest,
   CreateFormworkEntryRequest,
@@ -1084,6 +1087,227 @@ export function useGetProjectSummary<TData = Awaited<ReturnType<typeof getProjec
 
 
 
+
+export const getListCostInquiriesUrl = (id: number,) => {
+
+
+
+
+  return `/api/projects/${id}/cost-inquiries`
+}
+
+/**
+ * @summary List cost inquiries for a project
+ */
+export const listCostInquiries = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<CostInquiry[]> => {
+
+  return customFetch<CostInquiry[]>(getListCostInquiriesUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListCostInquiriesQueryKey = (id: number,) => {
+    return [
+    `/api/projects/${id}/cost-inquiries`
+    ] as const;
+    }
+
+
+export const getListCostInquiriesQueryOptions = <TData = Awaited<ReturnType<typeof listCostInquiries>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listCostInquiries>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListCostInquiriesQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listCostInquiries>>> = ({ signal }) => listCostInquiries(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listCostInquiries>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListCostInquiriesQueryResult = NonNullable<Awaited<ReturnType<typeof listCostInquiries>>>
+export type ListCostInquiriesQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List cost inquiries for a project
+ */
+
+export function useListCostInquiries<TData = Awaited<ReturnType<typeof listCostInquiries>>, TError = ErrorType<unknown>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listCostInquiries>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListCostInquiriesQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateCostInquiryUrl = (id: number,) => {
+
+
+
+
+  return `/api/projects/${id}/cost-inquiries`
+}
+
+/**
+ * @summary Send a cost inquiry to the project owner (manager only)
+ */
+export const createCostInquiry = async (id: number,
+    createCostInquiryRequest: CreateCostInquiryRequest, options?: Parameters<typeof customFetch>[1]): Promise<CostInquiry> => {
+
+  return customFetch<CostInquiry>(getCreateCostInquiryUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(createCostInquiryRequest)
+  }
+);}
+
+
+
+
+
+export const getCreateCostInquiryMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCostInquiry>>, TError,{id: number;data: BodyType<CreateCostInquiryRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createCostInquiry>>, TError,{id: number;data: BodyType<CreateCostInquiryRequest>}, TContext> => {
+
+const mutationKey = ['createCostInquiry'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createCostInquiry>>, {id: number;data: BodyType<CreateCostInquiryRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  createCostInquiry(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateCostInquiryMutationResult = NonNullable<Awaited<ReturnType<typeof createCostInquiry>>>
+    export type CreateCostInquiryMutationBody = BodyType<CreateCostInquiryRequest>
+    export type CreateCostInquiryMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Send a cost inquiry to the project owner (manager only)
+ */
+export const useCreateCostInquiry = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCostInquiry>>, TError,{id: number;data: BodyType<CreateCostInquiryRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createCostInquiry>>,
+        TError,
+        {id: number;data: BodyType<CreateCostInquiryRequest>},
+        TContext
+      > => {
+      return useMutation(getCreateCostInquiryMutationOptions(options));
+    }
+
+export const getCreateCostInquiryMessageUrl = (id: number,) => {
+
+
+
+
+  return `/api/cost-inquiries/${id}/messages`
+}
+
+/**
+ * @summary Reply to a cost inquiry
+ */
+export const createCostInquiryMessage = async (id: number,
+    createCostInquiryMessageRequest: CreateCostInquiryMessageRequest, options?: Parameters<typeof customFetch>[1]): Promise<CostInquiry> => {
+
+  return customFetch<CostInquiry>(getCreateCostInquiryMessageUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(createCostInquiryMessageRequest)
+  }
+);}
+
+
+
+
+
+export const getCreateCostInquiryMessageMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCostInquiryMessage>>, TError,{id: number;data: BodyType<CreateCostInquiryMessageRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createCostInquiryMessage>>, TError,{id: number;data: BodyType<CreateCostInquiryMessageRequest>}, TContext> => {
+
+const mutationKey = ['createCostInquiryMessage'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createCostInquiryMessage>>, {id: number;data: BodyType<CreateCostInquiryMessageRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  createCostInquiryMessage(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateCostInquiryMessageMutationResult = NonNullable<Awaited<ReturnType<typeof createCostInquiryMessage>>>
+    export type CreateCostInquiryMessageMutationBody = BodyType<CreateCostInquiryMessageRequest>
+    export type CreateCostInquiryMessageMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Reply to a cost inquiry
+ */
+export const useCreateCostInquiryMessage = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCostInquiryMessage>>, TError,{id: number;data: BodyType<CreateCostInquiryMessageRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createCostInquiryMessage>>,
+        TError,
+        {id: number;data: BodyType<CreateCostInquiryMessageRequest>},
+        TContext
+      > => {
+      return useMutation(getCreateCostInquiryMessageMutationOptions(options));
+    }
 
 export const getTransferProjectCostUrl = (id: number,) => {
 

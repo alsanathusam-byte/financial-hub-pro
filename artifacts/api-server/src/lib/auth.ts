@@ -77,6 +77,7 @@ export async function toApiUser(user: User): Promise<{
   name: string;
   role: string;
   projectIds: number[];
+  profitMargin: number;
   active: boolean;
   createdAt: string;
 }> {
@@ -87,6 +88,7 @@ export async function toApiUser(user: User): Promise<{
     name: user.name,
     role: user.role,
     projectIds,
+    profitMargin: Number(user.profitMargin ?? 0),
     active: user.active,
     createdAt: user.createdAt.toISOString(),
   };

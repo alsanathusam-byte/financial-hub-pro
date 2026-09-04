@@ -23,6 +23,7 @@ export default function UsersScreen() {
   const [newPassword, setNewPassword] = useState('');
   const [newName, setNewName] = useState('');
   const [newRole, setNewRole] = useState<UserRole>('manager');
+  const [newProfitMargin, setNewProfitMargin] = useState('0');
   const [error, setError] = useState<string | null>(null);
 
   // Edit modal state
@@ -31,6 +32,7 @@ export default function UsersScreen() {
   const [editName, setEditName] = useState('');
   const [editUsername, setEditUsername] = useState('');
   const [editPassword, setEditPassword] = useState('');
+  const [editProfitMargin, setEditProfitMargin] = useState('0');
   const [editError, setEditError] = useState<string | null>(null);
 
   const getRoleName = (role: string) => {
@@ -73,6 +75,7 @@ export default function UsersScreen() {
     setEditName(user.name);
     setEditUsername(user.username);
     setEditPassword('');
+    setEditProfitMargin(String(user.profitMargin ?? 0));
     setEditError(null);
     setIsEditModalVisible(true);
   };
@@ -91,12 +94,20 @@ export default function UsersScreen() {
       return;
     }
 
-    const data: { name: string; username: string; password?: string } = {
+    const data: { name: string; username: string; password?: string; profitMargin?: number } = {
       name: editName.trim(),
       username: editUsername.trim(),
     };
     if (editPassword) {
       data.password = editPassword;
+    }
+    if (editingUser.role === 'owner') {
+      const margin = Number(editProfitMargin);
+      if (!Number.isFinite(margin) || margin < 0 || margin > 100) {
+        setEditError('نسبة المرابحة يجب أن تكون بين 0 و100');
+        return;
+      }
+      data.profitMargin = margin;
     }
 
     updateUserMutation.mutate(
@@ -132,7 +143,8 @@ export default function UsersScreen() {
           username: newUsername, 
           password: newPassword, 
           name: newName, 
-          role: newRole 
+           role: newRole,
+           ...(newRole === 'owner' ? { profitMargin: Number(newProfitMargin) || 0 } : {}),
         } 
       },
       {
@@ -142,6 +154,7 @@ export default function UsersScreen() {
           setNewPassword('');
           setNewName('');
           setNewRole('manager');
+           setNewProfitMargin('0');
           queryClient.invalidateQueries({ queryKey: getListUsersQueryKey() });
         },
         onError: (err) => {
@@ -175,7 +188,9 @@ export default function UsersScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.userName, { color: colors.foreground }]}>{item.name}</Text>
-                <Text style={[styles.userRole, { color: colors.mutedForeground }]}>{getRoleName(item.role)} • @{item.username}</Text>
+                <Text style={[styles.userRole, { color: colors.mutedForeground }]}>
+                  {getRoleName(item.role)} • @{item.username}{item.role === 'owner' ? ` • مرابحة ${item.profitMargin}%` : ''}
+                </Text>
               </View>
             </View>
             
@@ -287,6 +302,22 @@ export default function UsersScreen() {
             </View>
           </View>
 
+          {newRole === 'owner' && (
+            <View style={styles.inputGroup}>
+              <Text style={[styles.label, { color: colors.foreground }]}>نسبة المرابحة (%)</Text>
+              <TextInput
+                style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                value={newProfitMargin}
+                onChangeText={setNewProfitMargin}
+                placeholder="0"
+                placeholderTextColor={colors.mutedForeground}
+                keyboardType="decimal-pad"
+                textAlign="right"
+              />
+              <Text style={[styles.helperText, { color: colors.mutedForeground }]}>تُطبّق على مجموع مصاريف وفواتير المالك</Text>
+            </View>
+          )}
+
           {error && <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>}
 
           <Pressable 
@@ -350,6 +381,21 @@ export default function UsersScreen() {
               textAlign="right"
             />
           </View>
+
+          {editingUser?.role === 'owner' && (
+            <View style={styles.inputGroup}>
+              <Text style={[styles.label, { color: colors.foreground }]}>نسبة المرابحة (%)</Text>
+              <TextInput
+                style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                value={editProfitMargin}
+                onChangeText={setEditProfitMargin}
+                placeholder="0"
+                placeholderTextColor={colors.mutedForeground}
+                keyboardType="decimal-pad"
+                textAlign="right"
+              />
+            </View>
+          )}
 
           {editError && <Text style={[styles.errorText, { color: colors.destructive }]}>{editError}</Text>}
 
@@ -477,6 +523,12 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: 12,
     fontSize: 15,
+  },
+  helperText: {
+    fontFamily: 'Cairo_400Regular',
+    fontSize: 12,
+    marginTop: 5,
+    textAlign: 'left',
   },
   roleChip: {
     borderWidth: 1,

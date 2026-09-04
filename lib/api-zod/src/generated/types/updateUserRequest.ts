@@ -13,6 +13,11 @@ export interface UpdateUserRequest {
   password?: string;
   name?: string;
   role?: UserRole;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  profitMargin?: number;
   projectIds?: number[];
   active?: boolean;
 }

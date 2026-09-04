@@ -3,7 +3,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { Router, type IRouter, type Response } from "express";
-import { and, count, sum, eq, desc, gte, lte } from "drizzle-orm";
+import { and, count, sum, eq, desc, gte, lte, ne, notInArray, or } from "drizzle-orm";
 import {
   db,
   costsTable,
@@ -12,6 +12,7 @@ import {
   projectsTable,
   formworkEntriesTable,
   pourEntriesTable,
+  usersTable,
 } from "@workspace/db";
 import { ExportReportBody } from "@workspace/api-zod";
 import { requireAuth, requireRole, getUserProjectIds, type AuthedRequest } from "../lib/auth";
@@ -25,7 +26,7 @@ import { buildPdf, buildXlsx, type ReportTable } from "../lib/exporters";
 import { signExport, verifyExportSig } from "../lib/sign";
 import { lookupNames, toApiFormwork, toApiPour } from "./entries";
 import { toApiCost, toApiPayment } from "./finance";
-import { projectTotals, toApiProject } from "./projects";
+import { projectExpenseTotals, projectTotals, toApiProject } from "./projects";
 import { toApiLog } from "./logs";
 
 const router: IRouter = Router();
@@ -130,6 +131,7 @@ router.get(
       res.status(404).json({ message: "المشروع غير موجود" });
       return;
     }
+    const isOwner = req.user!.role === "owner";
     const names = await lookupNames();
     const from = typeof req.query["from"] === "string" ? req.query["from"] : undefined;
     const to = typeof req.query["to"] === "string" ? req.query["to"] : undefined;
@@ -149,6 +151,24 @@ router.get(
       pourConds.push(lte(pourEntriesTable.date, to));
       payConds.push(lte(paymentsTable.date, to));
     }
+    if (isOwner) {
+      const formworkSupervisors = await db
+        .select({ id: usersTable.id })
+        .from(usersTable)
+        .where(eq(usersTable.role, "formwork_supervisor"));
+      const formworkSupervisorIds = formworkSupervisors.map((user) => user.id);
+      costConds.push(
+        formworkSupervisorIds.length
+          ? or(
+              eq(costsTable.movedToCosts, true),
+              and(
+                ne(costsTable.category, "labor"),
+                notInArray(costsTable.createdBy, formworkSupervisorIds),
+              ),
+            )!
+          : or(eq(costsTable.movedToCosts, true), ne(costsTable.category, "labor"))!,
+      );
+    }
     const costs = await db.select().from(costsTable).where(and(...costConds)).orderBy(desc(costsTable.date));
     const fw = await db.select().from(formworkEntriesTable).where(and(...fwConds)).orderBy(desc(formworkEntriesTable.date));
     const pours = await db.select().from(pourEntriesTable).where(and(...pourConds)).orderBy(desc(pourEntriesTable.date));
@@ -160,18 +180,22 @@ router.get(
     );
     const totalPours = pours.reduce((s, e) => e.movedToCosts ? s : s + Number(e.cost), 0);
     const totalPayments = payments.reduce((s, p) => s + Number(p.amount), 0);
-    const totals = await projectTotals();
+    const totals = isOwner ? await projectExpenseTotals() : await projectTotals();
+    const ownerProfitMargin = isOwner ? Number(req.user!.profitMargin ?? 0) : 0;
+    const ownerTotalWithMargin = totalMaterials + (totalMaterials * ownerProfitMargin) / 100;
     res.json({
-      project: toApiProject(project, totals),
-      totalCosts: totalMaterials + totalFormwork + totalPours,
-      totalFormwork,
-      totalPours,
+      project: toApiProject(project, totals, ownerProfitMargin),
+      totalCosts: isOwner ? totalMaterials : totalMaterials + totalFormwork + totalPours,
+      totalFormwork: isOwner ? 0 : totalFormwork,
+      totalPours: isOwner ? 0 : totalPours,
       totalMaterials,
-      totalPayments,
+      totalPayments: isOwner ? 0 : totalPayments,
+      profitMargin: ownerProfitMargin,
+      totalWithMargin: isOwner ? ownerTotalWithMargin : 0,
       costs: costs.map((c) => toApiCost(c, names)),
-      formworkEntries: fw.map((e) => toApiFormwork(e, names)),
-      pourEntries: pours.map((e) => toApiPour(e, names)),
-      payments: payments.map((p) => toApiPayment(p, names)),
+      formworkEntries: isOwner ? [] : fw.map((e) => toApiFormwork(e, names)),
+      pourEntries: isOwner ? [] : pours.map((e) => toApiPour(e, names)),
+      payments: isOwner ? [] : payments.map((p) => toApiPayment(p, names)),
     });
   },
 );

@@ -12,6 +12,12 @@ export interface User {
   username: string;
   name: string;
   role: UserRole;
+  /**
+     * Owner profit margin percentage
+     * @minimum 0
+     * @maximum 100
+     */
+  profitMargin: number;
   /** For owners, the projects they can view */
   projectIds: number[];
   active: boolean;

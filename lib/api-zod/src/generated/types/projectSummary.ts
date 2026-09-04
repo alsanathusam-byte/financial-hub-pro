@@ -18,6 +18,8 @@ export interface ProjectSummary {
   totalPours: number;
   totalMaterials: number;
   totalPayments: number;
+  profitMargin: number;
+  totalWithMargin: number;
   costs: CostEntry[];
   formworkEntries: FormworkEntry[];
   pourEntries: PourEntry[];

@@ -38,6 +38,12 @@ export interface User {
   username: string;
   name: string;
   role: UserRole;
+  /**
+     * Owner profit margin percentage
+     * @minimum 0
+     * @maximum 100
+     */
+  profitMargin: number;
   /** For owners, the projects they can view */
   projectIds: number[];
   active: boolean;
@@ -55,6 +61,11 @@ export interface CreateUserRequest {
   password: string;
   name: string;
   role: UserRole;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  profitMargin?: number;
   projectIds?: number[];
 }
 
@@ -64,6 +75,11 @@ export interface UpdateUserRequest {
   password?: string;
   name?: string;
   role?: UserRole;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  profitMargin?: number;
   projectIds?: number[];
   active?: boolean;
 }
@@ -85,6 +101,8 @@ export interface Project {
   status: ProjectStatus;
   displayOrder: number;
   totalCosts: number;
+  profitMargin: number;
+  totalWithMargin: number;
   createdAt: string;
 }
 
@@ -228,10 +246,48 @@ export interface ProjectSummary {
   totalPours: number;
   totalMaterials: number;
   totalPayments: number;
+  profitMargin: number;
+  totalWithMargin: number;
   costs: CostEntry[];
   formworkEntries: FormworkEntry[];
   pourEntries: PourEntry[];
   payments: Payment[];
+}
+
+export interface CostInquiryMessage {
+  id: number;
+  inquiryId: number;
+  senderId: number;
+  senderName: string;
+  body: string;
+  readAt?: string | null;
+  createdAt: string;
+}
+
+export interface CostInquiry {
+  id: number;
+  projectId: number;
+  costId: number;
+  costDescription: string;
+  costAmount: number;
+  ownerId: number;
+  ownerName: string;
+  createdBy: number;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+  messages: CostInquiryMessage[];
+}
+
+export interface CreateCostInquiryRequest {
+  costId: number;
+  /** @minLength 1 */
+  message: string;
+}
+
+export interface CreateCostInquiryMessageRequest {
+  /** @minLength 1 */
+  message: string;
 }
 
 export type TransferProjectCostRequestSourceType = typeof TransferProjectCostRequestSourceType[keyof typeof TransferProjectCostRequestSourceType];

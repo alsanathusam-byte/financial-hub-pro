@@ -9,6 +9,7 @@ import {
   useUpdateCost, useDeleteCost,
   useTransferProjectCost,
   useExportReport, useListCraftsmen, useListUsers, useUpdateUser, useUpdateProject,
+  useListCostInquiries, useCreateCostInquiry,
   CostEntry, FormworkEntry, PourEntry,
   ExportRequestReportType, ExportRequestFormat,
 } from '@workspace/api-client-react';
@@ -18,10 +19,11 @@ import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import * as ImagePicker from 'expo-image-picker';
 import { useQueryClient } from '@tanstack/react-query';
-import { getGetProjectSummaryQueryKey, getListProjectsQueryKey, getListUsersQueryKey } from '@workspace/api-client-react';
+import { getGetProjectSummaryQueryKey, getListProjectsQueryKey, getListUsersQueryKey, getListCostInquiriesQueryKey } from '@workspace/api-client-react';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { CostDetailsModal } from '@/components/CostDetailsModal';
 import { SupplierPicker } from '@/components/SupplierPicker';
+import { CostInquiryThread } from '@/components/CostInquiryThread';
 
 const todayDateOnly = () => format(new Date(), 'yyyy-MM-dd');
 
@@ -90,6 +92,7 @@ export default function ManagerProjectDetails() {
   const { data: summary, isLoading, refetch } = useGetProjectSummary(projectId);
   const { data: allCraftsmen } = useListCraftsmen();
   const { data: allUsers }     = useListUsers();
+  const { data: inquiries, refetch: refetchInquiries } = useListCostInquiries(projectId);
 
   const createCostMutation  = useCreateCost();
   const uploadPhotoMutation = useUploadInvoicePhoto();
@@ -100,6 +103,7 @@ export default function ManagerProjectDetails() {
   const updateUserMutation  = useUpdateUser();
   const updateProjectMutation = useUpdateProject();
   const exportMutation      = useExportReport();
+  const createInquiryMutation = useCreateCostInquiry();
 
   type TabId = 'overview' | 'costs' | 'labor';
   const [activeTab, setActiveTab]     = useState<TabId>('overview');
@@ -145,12 +149,32 @@ export default function ManagerProjectDetails() {
   // localAssigned: userId → true/false (pending save)
   const [localAssigned, setLocalAssigned]   = useState<Record<number, boolean>>({});
   const [visSaving, setVisSaving]           = useState(false);
+  const [inquiryCost, setInquiryCost]       = useState<CostEntry | null>(null);
+  const [inquiryMessage, setInquiryMessage] = useState('');
+  const [inquiryError, setInquiryError]     = useState<string | null>(null);
 
   const formatJOD = (n: number) =>
     `${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
 
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: getGetProjectSummaryQueryKey(projectId) });
+
+  const handleCreateInquiry = () => {
+    if (!inquiryCost || !inquiryMessage.trim() || createInquiryMutation.isPending) return;
+    setInquiryError(null);
+    createInquiryMutation.mutate(
+      { id: projectId, data: { costId: inquiryCost.id, message: inquiryMessage.trim() } },
+      {
+        onSuccess: () => {
+          setInquiryCost(null);
+          setInquiryMessage('');
+          queryClient.invalidateQueries({ queryKey: getListCostInquiriesQueryKey(projectId) });
+          refetchInquiries();
+        },
+        onError: (err: any) => setInquiryError(err.message || 'تعذر إرسال الاستفسار'),
+      },
+    );
+  };
 
   // Other craftsmen (not طوبار or صب)
   const otherCraftsmen = useMemo(
@@ -1037,20 +1061,35 @@ export default function ManagerProjectDetails() {
 
         {/* ── Overview ── */}
         {activeTab === 'overview' && (
-          <View style={s.overviewGrid}>
-            {[
-              { label: 'إجمالي التكاليف',       value: summary.totalCosts,     color: colors.primary },
-              { label: 'أعمال مسؤول الطوبار',    value: totalFormworkWork,      color: colors.foreground },
-              { label: 'أعمال مسؤول الصب',       value: totalPourEntries,       color: colors.foreground },
-              { label: 'البنود اليدوية',         value: totalManualLabor,       color: colors.accent },
-              { label: 'المصاريف والفواتير',     value: totalOtherCosts,        color: colors.foreground },
-              { label: 'الدفعات المسددة',        value: summary.totalPayments,  color: colors.foreground },
-            ].map(card => (
-              <View key={card.label} style={[s.summaryCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                <Text style={[s.summaryLabel, { color: colors.mutedForeground }]}>{card.label}</Text>
-                <Text style={[s.summaryValue, { color: card.color }]}>{formatJOD(card.value)}</Text>
-              </View>
+          <View>
+            <View style={s.overviewGrid}>
+              {[
+                { label: 'إجمالي التكاليف',       value: summary.totalCosts,     color: colors.primary },
+                { label: 'أعمال مسؤول الطوبار',    value: totalFormworkWork,      color: colors.foreground },
+                { label: 'أعمال مسؤول الصب',       value: totalPourEntries,       color: colors.foreground },
+                { label: 'البنود اليدوية',         value: totalManualLabor,       color: colors.accent },
+                { label: 'المصاريف والفواتير',     value: totalOtherCosts,        color: colors.foreground },
+                { label: 'الدفعات المسددة',        value: summary.totalPayments,  color: colors.foreground },
+              ].map(card => (
+                <View key={card.label} style={[s.summaryCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                  <Text style={[s.summaryLabel, { color: colors.mutedForeground }]}>{card.label}</Text>
+                  <Text style={[s.summaryValue, { color: card.color }]}>{formatJOD(card.value)}</Text>
+                </View>
+              ))}
+            </View>
+            <Text style={[s.laborSectionTitle, { color: colors.foreground, marginTop: 24 }]}>استفسارات المصاريف</Text>
+            {(inquiries ?? []).map((inquiry) => (
+              <CostInquiryThread
+                key={inquiry.id}
+                inquiry={inquiry}
+                colors={colors}
+                canReply={false}
+                onUpdated={() => refetchInquiries()}
+              />
             ))}
+            {(inquiries ?? []).length === 0 && (
+              <Text style={[s.emptyLaborText, { color: colors.mutedForeground }]}>لا توجد استفسارات على المصاريف</Text>
+            )}
           </View>
         )}
 
@@ -1073,6 +1112,7 @@ export default function ManagerProjectDetails() {
               <CostCard key={cost.id} cost={cost} colors={colors} formatJOD={formatJOD}
                 onPress={() => setViewingCostDetails(cost)}
                 onEdit={() => openEditCost(cost)} onDelete={() => handleDeleteCost(cost)}
+                onAskInquiry={() => { setInquiryCost(cost); setInquiryMessage(''); setInquiryError(null); }}
                 onViewInvoice={() => { setInvoiceImageIndex(0); setViewingInvoiceImages(invoiceUrlsForCost(cost)); }}
                 editable={cost.transferSourceType !== 'formwork_entry' && cost.transferSourceType !== 'pour_entry'} />
             ))}
@@ -1170,6 +1210,40 @@ export default function ManagerProjectDetails() {
         )}
 
       </ScrollView>
+
+      {/* ── Edit Cost Modal ── */}
+      <Modal visible={inquiryCost !== null} animationType="fade" transparent onRequestClose={() => setInquiryCost(null)}>
+        <View style={s.modalOverlay}>
+          <View style={[s.editModal, { backgroundColor: colors.card }]}>
+            <View style={s.editModalHeader}>
+              <Text style={[s.editModalTitle, { color: colors.foreground }]}>استفسار عن المصروف</Text>
+              <Pressable onPress={() => setInquiryCost(null)}><Feather name="x" size={22} color={colors.foreground} /></Pressable>
+            </View>
+            <Text style={[s.costsHint, { color: colors.mutedForeground, marginBottom: 12 }]}>
+              {inquiryCost ? `${costDisplayName(inquiryCost)} — ${formatJOD(inquiryCost.amount)}` : ''}
+            </Text>
+            <TextInput
+              value={inquiryMessage}
+              onChangeText={setInquiryMessage}
+              placeholder="اكتب استفسارك للمالك..."
+              placeholderTextColor={colors.mutedForeground}
+              multiline
+              textAlign="right"
+              style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border, minHeight: 110, textAlignVertical: 'top' }]}
+            />
+            {inquiryError && <Text style={[s.errorText, { color: colors.destructive }]}>{inquiryError}</Text>}
+            <Pressable
+              onPress={handleCreateInquiry}
+              disabled={!inquiryMessage.trim() || createInquiryMutation.isPending}
+              style={[s.btn, { backgroundColor: !inquiryMessage.trim() ? colors.muted : colors.primary, marginTop: 16 }]}
+            >
+              {createInquiryMutation.isPending
+                ? <ActivityIndicator color={colors.primaryForeground} />
+                : <Text style={{ fontFamily: 'Cairo_700Bold', color: colors.primaryForeground }}>إرسال الاستفسار</Text>}
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
 
       {/* ── Edit Cost Modal ── */}
       <Modal visible={editingCost !== null} animationType="fade" transparent onRequestClose={() => setEditingCost(null)}>
@@ -1410,9 +1484,9 @@ function costDisplayName(cost: CostEntry): string {
   return cost.supplierName?.trim() || cost.items?.find((item) => item.itemName.trim())?.itemName || cost.description;
 }
 
-function CostCard({ cost, colors, formatJOD, onPress, onEdit, onDelete, onTransfer, onViewInvoice, editable = true }: {
+function CostCard({ cost, colors, formatJOD, onPress, onEdit, onDelete, onTransfer, onViewInvoice, onAskInquiry, editable = true }: {
   cost: CostEntry; colors: any; formatJOD: (n: number) => string;
-  onPress?: () => void; onEdit?: () => void; onDelete?: () => void; onTransfer?: () => void; onViewInvoice?: () => void; editable?: boolean;
+  onPress?: () => void; onEdit?: () => void; onDelete?: () => void; onTransfer?: () => void; onViewInvoice?: () => void; onAskInquiry?: () => void; editable?: boolean;
 }) {
   const sourceLabel = cost.movedToCosts ? transferSourceLabel(cost.transferSourceType) : null;
   return (
@@ -1450,6 +1524,15 @@ function CostCard({ cost, colors, formatJOD, onPress, onEdit, onDelete, onTransf
               style={[s.actionBtn, { backgroundColor: colors.primary + '1A' }]}
             >
               <Feather name="image" size={14} color={colors.primary} />
+            </Pressable>
+          )}
+          {onAskInquiry && (
+            <Pressable
+              accessibilityLabel="إرسال استفسار عن المصروف"
+              onPress={onAskInquiry}
+              style={[s.actionBtn, { backgroundColor: colors.primary + '1A' }]}
+            >
+              <Feather name="message-circle" size={14} color={colors.primary} />
             </Pressable>
           )}
           {editable && (

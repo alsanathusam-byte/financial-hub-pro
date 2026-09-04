@@ -1,17 +1,19 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Linking, Modal, Image } from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import { useGetProjectSummary, useExportReport, ExportRequestReportType, ExportRequestFormat, CostEntry } from '@workspace/api-client-react';
+import { useGetProjectSummary, useListCostInquiries, useExportReport, ExportRequestReportType, ExportRequestFormat, CostEntry } from '@workspace/api-client-react';
 import { useLocalSearchParams } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { CostDetailsModal } from '@/components/CostDetailsModal';
+import { CostInquiryThread } from '@/components/CostInquiryThread';
 
 export default function OwnerProjectDetails() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const colors = useColors();
   const { data: summary, isLoading, refetch } = useGetProjectSummary(Number(id));
+  const { data: inquiries, refetch: refetchInquiries } = useListCostInquiries(Number(id));
   const exportMutation = useExportReport();
 
   const [activeTab, setActiveTab] = useState<'overview' | 'costs'>('overview');
@@ -42,11 +44,9 @@ export default function OwnerProjectDetails() {
     );
   }
 
-  // Keep the owner view aligned with the manager's expenses/invoices list.
-  // Labor entries remain available to the manager in the separate labor tab,
-  // while transferred labor records are already part of the costs ledger.
-  const expenseCosts = summary.costs.filter((cost) => cost.category !== 'labor' || cost.movedToCosts);
-  const expenseTotal = expenseCosts.reduce((total, cost) => total + cost.amount, 0);
+  // The server returns exactly the manager-visible expense/invoice list for owners.
+  const expenseCosts = summary.costs;
+  const expenseTotal = summary.totalMaterials;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -106,6 +106,14 @@ export default function OwnerProjectDetails() {
              <View style={[styles.mainSummaryCard, { backgroundColor: colors.primary }]}>
                  <Text style={[styles.mainSummaryLabel, { color: colors.primaryForeground }]}>إجمالي المصاريف والفواتير</Text>
                  <Text style={[styles.mainSummaryValue, { color: colors.primaryForeground }]}>{formatJOD(expenseTotal)}</Text>
+                 <View style={styles.marginSummaryRow}>
+                   <Text style={[styles.marginSummaryLabel, { color: colors.primaryForeground + 'CC' }]}>نسبة المرابحة</Text>
+                   <Text style={[styles.marginSummaryValue, { color: colors.primaryForeground }]}>{summary.profitMargin}%</Text>
+                 </View>
+                 <View style={styles.marginSummaryRow}>
+                   <Text style={[styles.marginSummaryLabel, { color: colors.primaryForeground + 'CC' }]}>المجموع الكلي بعد المرابحة</Text>
+                   <Text style={[styles.marginSummaryValue, { color: colors.primaryForeground }]}>{formatJOD(summary.totalWithMargin)}</Text>
+                 </View>
              </View>
 
               <Text style={[styles.sectionTitle, { color: colors.foreground }]}>المصاريف والفواتير</Text>
@@ -118,6 +126,19 @@ export default function OwnerProjectDetails() {
                   <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>عدد المصاريف والفواتير</Text>
                   <Text style={[styles.summaryValue, { color: colors.foreground }]}>{expenseCosts.length}</Text>
               </View>
+              <Text style={[styles.sectionTitle, { color: colors.foreground, marginTop: 24 }]}>استفسارات المصاريف</Text>
+              {(inquiries ?? []).map((inquiry) => (
+                <CostInquiryThread
+                  key={inquiry.id}
+                  inquiry={inquiry}
+                  colors={colors}
+                  canReply
+                  onUpdated={() => refetchInquiries()}
+                />
+              ))}
+              {(inquiries ?? []).length === 0 && (
+                <Text style={[styles.emptyInquiryText, { color: colors.mutedForeground }]}>لا توجد استفسارات على المصاريف</Text>
+              )}
 
               <View style={[styles.summaryCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                   <View style={[styles.iconContainer, { backgroundColor: colors.primary + '1A', marginBottom: 12 }]}>
@@ -287,6 +308,9 @@ const styles = StyleSheet.create({
   mainSummaryCard: { padding: 24, borderRadius: 16, alignItems: 'center', marginBottom: 24 },
   mainSummaryLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 14, marginBottom: 8 },
   mainSummaryValue: { fontFamily: 'Cairo_700Bold', fontSize: 32 },
+  marginSummaryRow: { width: '100%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#FFFFFF33' },
+  marginSummaryLabel: { fontFamily: 'Cairo_400Regular', fontSize: 13 },
+  marginSummaryValue: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
   sectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18, marginBottom: 16 },
   overviewGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   summaryCard: { flex: 1, minWidth: '45%', padding: 16, borderRadius: 12, borderWidth: 1 },
@@ -311,5 +335,6 @@ const styles = StyleSheet.create({
   invoiceViewerActions: { flexDirection: 'row', justifyContent: 'center', gap: 12, marginTop: 12 },
   invoiceViewerButton: { width: 42, height: 42, borderRadius: 21, justifyContent: 'center', alignItems: 'center' },
   emptyState: { alignItems: 'center', paddingVertical: 64 },
+  emptyInquiryText: { fontFamily: 'Cairo_400Regular', fontSize: 13, textAlign: 'center', paddingVertical: 12 },
   emptyTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18 }
 });

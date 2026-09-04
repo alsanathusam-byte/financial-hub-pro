@@ -7,6 +7,8 @@ import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { useAuth } from '@/contexts/AuthContext';
+import { useQueries } from '@tanstack/react-query';
+import { getGetProjectSummaryQueryOptions, getListCostInquiriesQueryOptions } from '@workspace/api-client-react';
 
 export default function OwnerProjectsScreen() {
   const colors = useColors();
@@ -14,6 +16,12 @@ export default function OwnerProjectsScreen() {
   const { user } = useAuth();
   
   const { data: projects, isLoading, refetch, isRefetching } = useListProjects();
+  const projectSummaryQueries = useQueries({
+    queries: (projects ?? []).map((project) => getGetProjectSummaryQueryOptions(project.id)),
+  });
+  const inquiryQueries = useQueries({
+    queries: (projects ?? []).map((project) => getListCostInquiriesQueryOptions(project.id)),
+  });
 
   const formatJOD = (amount: number) => {
     return `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
@@ -40,7 +48,10 @@ export default function OwnerProjectsScreen() {
         contentContainerStyle={styles.listContent}
         onRefresh={refetch}
         refreshing={isRefetching}
-        renderItem={({ item }) => (
+         renderItem={({ item, index }) => {
+           const projectSummary = projectSummaryQueries[index]?.data;
+           const projectInquiries = inquiryQueries[index]?.data ?? [];
+           return (
           <Pressable 
             style={({ pressed }) => [
               styles.projectCard,
@@ -71,14 +82,44 @@ export default function OwnerProjectsScreen() {
               </View>
               
               <View style={{ alignItems: 'flex-end' }}>
-                <Text style={[styles.footerLabel, { color: colors.mutedForeground }]}>إجمالي التكاليف المعتمدة</Text>
+                 <Text style={[styles.footerLabel, { color: colors.mutedForeground }]}>إجمالي المصاريف</Text>
                 <Text style={[styles.footerValue, { color: colors.primary, fontFamily: 'Cairo_700Bold' }]}>
                   {formatJOD(item.totalCosts)}
                 </Text>
+                 <Text style={[styles.footerLabel, { color: colors.mutedForeground, marginTop: 5 }]}>بعد المرابحة ({item.profitMargin}%)</Text>
+                 <Text style={[styles.footerValue, { color: colors.foreground, fontFamily: 'Cairo_700Bold' }]}>
+                   {formatJOD(item.totalWithMargin)}
+                 </Text>
               </View>
             </View>
+             {projectSummary && (
+               <View style={[styles.expensesPreview, { borderTopColor: colors.border }]}>
+                 <View style={styles.previewHeader}>
+                   <Text style={[styles.previewTitle, { color: colors.foreground }]}>المصاريف والفواتير</Text>
+                   <Text style={[styles.previewCount, { color: colors.mutedForeground }]}>{projectSummary.costs.length} بند</Text>
+                 </View>
+                 {projectSummary.costs.slice(0, 3).map((cost) => (
+                   <View key={cost.id} style={styles.previewRow}>
+                     <Text style={[styles.previewName, { color: colors.mutedForeground }]} numberOfLines={1}>{cost.description}</Text>
+                     <Text style={[styles.previewAmount, { color: colors.foreground }]}>{formatJOD(cost.amount)}</Text>
+                   </View>
+                 ))}
+                 {projectSummary.costs.length > 3 && (
+                   <Text style={[styles.previewMore, { color: colors.primary }]}>اضغط لعرض جميع المصاريف</Text>
+                 )}
+               </View>
+             )}
+             {projectInquiries.length > 0 && (
+               <View style={[styles.inquiryPreview, { backgroundColor: colors.primary + '0D' }]}>
+                 <Feather name="message-circle" size={15} color={colors.primary} />
+                 <Text style={[styles.inquiryPreviewText, { color: colors.primary }]} numberOfLines={1}>
+                   لديك {projectInquiries.length} استفسار{projectInquiries.length === 1 ? '' : 'ات'} على المصاريف
+                 </Text>
+               </View>
+             )}
           </Pressable>
-        )}
+           );
+         }}
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <Feather name="folder" size={48} color={colors.mutedForeground} style={{ marginBottom: 16 }} />
@@ -109,6 +150,16 @@ const styles = StyleSheet.create({
   projectFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   footerLabel: { fontFamily: 'Cairo_400Regular', fontSize: 12, marginBottom: 2 },
   footerValue: { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
+  expensesPreview: { borderTopWidth: 1, marginTop: 14, paddingTop: 12 },
+  previewHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 7 },
+  previewTitle: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
+  previewCount: { fontFamily: 'Cairo_400Regular', fontSize: 12 },
+  previewRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 5 },
+  previewName: { flex: 1, fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'left' },
+  previewAmount: { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
+  previewMore: { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginTop: 8, textAlign: 'center' },
+  inquiryPreview: { flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: 8, padding: 8, marginTop: 12 },
+  inquiryPreviewText: { flex: 1, fontFamily: 'Cairo_600SemiBold', fontSize: 12, textAlign: 'left' },
   emptyState: { alignItems: 'center', justifyContent: 'center', paddingVertical: 64, paddingHorizontal: 32 },
   emptyTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18, marginBottom: 8 },
   emptySubtitle: { fontFamily: 'Cairo_400Regular', fontSize: 14, lineHeight: 22 }
