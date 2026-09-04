@@ -59,8 +59,9 @@ const ROLE_LABELS: Record<string, string> = {
   formwork_supervisor: 'مسؤول الطوبار',
   pour_supervisor:     'مسؤول الصب',
   accountant:          'المحاسب',
+  owner:               'المالك',
 };
-const MANAGED_ROLES = ['formwork_supervisor', 'pour_supervisor', 'accountant'];
+const MANAGED_ROLES = ['formwork_supervisor', 'pour_supervisor', 'accountant', 'owner'];
 const PROJECT_STATUS_OPTIONS = [
   { value: 'active', label: 'نشط' },
   { value: 'completed', label: 'منتهي' },

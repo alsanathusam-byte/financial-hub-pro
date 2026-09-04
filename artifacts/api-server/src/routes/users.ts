@@ -13,37 +13,58 @@ router.get("/users", requireAuth, requireRole("manager", "accountant"), async (_
   res.json(await Promise.all(users.map(toApiUser)));
 });
 
-router.post("/users", async (req: AuthedRequest, res: Response): Promise<void> => {
+router.post("/users", requireAuth, requireRole("manager"), async (req: AuthedRequest, res: Response): Promise<void> => {
   const parsed = CreateUserBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ message: "بيانات غير صالحة — كلمة المرور 6 خانات على الأقل" });
     return;
   }
+  const username = parsed.data.username.trim();
+  const name = parsed.data.name.trim();
+  if (!username || !name) {
+    res.status(400).json({ message: "الاسم واسم المستخدم مطلوبان" });
+    return;
+  }
   const [existing] = await db
     .select()
     .from(usersTable)
-    .where(eq(usersTable.username, parsed.data.username.trim()));
+    .where(eq(usersTable.username, username));
   if (existing) {
     res.status(400).json({ message: "اسم المستخدم موجود مسبقاً" });
     return;
   }
-  const [user] = await db
-    .insert(usersTable)
-    .values({
-      username: parsed.data.username.trim(),
+
+  const user = await db.transaction(async (tx) => {
+    // Read the inserted row back by its unique username instead of relying on
+    // INSERT ... RETURNING, which was yielding no row in the failing runtime.
+    await tx.insert(usersTable).values({
+      username,
       passwordHash: hashPassword(parsed.data.password),
-      name: parsed.data.name,
+      name,
       role: parsed.data.role,
       active: true,
-    })
-    .returning();
-  if (parsed.data.projectIds?.length) {
-    await db
-      .insert(userProjectsTable)
-      .values(parsed.data.projectIds.map((projectId) => ({ userId: user!.id, projectId })));
-  }
-  await addLog(req.user!.id, "create", "user", user!.id, `إضافة مستخدم: ${user!.name}`);
-  res.status(201).json(await toApiUser(user!));
+    });
+
+    const [createdUser] = await tx
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.username, username));
+
+    if (!createdUser) {
+      throw new Error("تعذر قراءة المستخدم بعد حفظه");
+    }
+
+    if (parsed.data.projectIds?.length) {
+      await tx
+        .insert(userProjectsTable)
+        .values(parsed.data.projectIds.map((projectId) => ({ userId: createdUser.id, projectId })));
+    }
+
+    return createdUser;
+  });
+
+  await addLog(req.user!.id, "create", "user", user.id, `إضافة مستخدم: ${user.name}`);
+  res.status(201).json(await toApiUser(user));
 });
 
 router.patch("/users/:id", requireAuth, requireRole("manager"), async (req: AuthedRequest, res: Response): Promise<void> => {
