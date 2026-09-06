@@ -9,6 +9,7 @@ type CostDetailsModalProps = {
   formatJOD: (amount: number) => string;
   visible: boolean;
   onClose: () => void;
+  onViewInvoice?: (invoiceIndex: number, invoicePhotoUrl?: string | null) => void;
 };
 
 function getCostInvoiceGroups(cost: CostEntry | null): CostInvoiceGroup[] {
@@ -26,13 +27,9 @@ function getCostInvoiceGroups(cost: CostEntry | null): CostInvoiceGroup[] {
       invoiceIndex: 0,
       invoicePhotoUrl: photoUrls[0] ?? null,
       items,
-      subtotal: items.reduce((sum, item) => (
-        sum + (item.totalPrice ?? (
-          item.quantity !== null && item.unitPrice !== null
-            ? item.quantity * item.unitPrice
-            : 0
-        ))
-      ), 0) || cost.amount,
+      subtotal: items.length > 0
+        ? items.reduce((sum, item) => sum + (item.totalPrice ?? 0), 0)
+        : cost.amount,
     }, ...photoUrls.slice(1).map((invoicePhotoUrl, index) => ({
       invoiceIndex: index + 1,
       invoicePhotoUrl,
@@ -60,7 +57,7 @@ function formatNumber(value: number | null): string {
   });
 }
 
-export function CostDetailsModal({ cost, colors, formatJOD, visible, onClose }: CostDetailsModalProps) {
+export function CostDetailsModal({ cost, colors, formatJOD, visible, onClose, onViewInvoice }: CostDetailsModalProps) {
   const invoiceGroups = getCostInvoiceGroups(cost);
 
   return (
@@ -86,14 +83,19 @@ export function CostDetailsModal({ cost, colors, formatJOD, visible, onClose }: 
               <ScrollView style={styles.detailsScroll} showsVerticalScrollIndicator={false}>
                 {invoiceGroups.map((group, groupIndex) => (
                   <View key={`invoice-${groupIndex}`} style={styles.invoiceSection}>
-                    <View style={[styles.invoiceSectionHeader, { backgroundColor: colors.primary + '12' }]}>
+                    <Pressable
+                      disabled={!group.invoicePhotoUrl || !onViewInvoice}
+                      onPress={() => onViewInvoice?.(group.invoiceIndex, group.invoicePhotoUrl)}
+                      style={[styles.invoiceSectionHeader, { backgroundColor: colors.primary + '12' }]}
+                      accessibilityLabel={group.invoicePhotoUrl ? `فتح صورة الفاتورة ${groupIndex + 1}` : undefined}
+                    >
                       <Text style={[styles.invoiceSectionTitle, { color: colors.primary }]}>
-                        فاتورة {groupIndex + 1}
+                        فاتورة {groupIndex + 1}{group.invoicePhotoUrl ? ' — فتح الصورة' : ''}
                       </Text>
                       {group.invoicePhotoUrl ? (
                         <Text style={[styles.invoicePhotoLabel, { color: colors.mutedForeground }]}>صورة مرفقة</Text>
                       ) : null}
-                    </View>
+                    </Pressable>
                     <View style={styles.table}>
                       <View style={[styles.tableRow, styles.tableHeader, { backgroundColor: colors.primary + '14' }]}>
                         <Text style={[styles.cell, styles.itemCell, styles.headerText, { color: colors.primary }]}>البند</Text>
@@ -102,10 +104,18 @@ export function CostDetailsModal({ cost, colors, formatJOD, visible, onClose }: 
                         <Text style={[styles.cell, styles.totalCell, styles.headerText, { color: colors.primary }]}>السعر الإجمالي</Text>
                       </View>
                       {group.items.length > 0 ? group.items.map((item, index) => {
-                        const calculatedTotal = item.totalPrice ?? (
-                          item.quantity !== null && item.unitPrice !== null
+                        const calculatedTotal = item.calculatedTotal ?? (
+                          item.quantity !== null && item.quantity > 0
+                            && item.unitPrice !== null && item.unitPrice > 0
                             ? item.quantity * item.unitPrice
                             : null
+                        );
+                        const printedTotal = item.totalPrice;
+                        const difference = printedTotal !== null && calculatedTotal !== null
+                          ? printedTotal - calculatedTotal
+                          : null;
+                        const hasMismatch = item.hasMismatch ?? (
+                          difference !== null && Math.abs(difference) > 0.01
                         );
                         return (
                           <View key={`${item.itemName}-${index}`} style={[styles.tableRow, { borderBottomColor: colors.border }]}>
@@ -115,8 +125,14 @@ export function CostDetailsModal({ cost, colors, formatJOD, visible, onClose }: 
                               {item.unitPrice === null ? '—' : formatJOD(item.unitPrice)}
                             </Text>
                             <Text style={[styles.cell, styles.totalCell, { color: colors.primary }]}>
-                              {calculatedTotal === null ? '—' : formatJOD(calculatedTotal)}
+                              {printedTotal === null ? 'المبلغ المطبوع غير واضح' : formatJOD(printedTotal)}
                             </Text>
+                            {calculatedTotal !== null && printedTotal !== null && (
+                              <Text style={[styles.validationText, { color: hasMismatch ? colors.destructive : colors.mutedForeground }]}>
+                                المحسوب: {formatJOD(calculatedTotal)} — الفرق: {formatJOD(Math.abs(difference ?? 0))}
+                                {hasMismatch ? ' — غير مطابق' : ' — مطابق'}
+                              </Text>
+                            )}
                           </View>
                         );
                       }) : (
@@ -177,13 +193,14 @@ const styles = StyleSheet.create({
   invoiceSectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 13 },
   invoicePhotoLabel: { fontFamily: 'Cairo_400Regular', fontSize: 11 },
   table: { width: '100%', borderWidth: 1, borderColor: '#00000020', borderRadius: 8, overflow: 'hidden' },
-  tableRow: { flexDirection: 'row', alignItems: 'center', minHeight: 54, borderBottomWidth: 1 },
+  tableRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', minHeight: 54, borderBottomWidth: 1 },
   tableHeader: { minHeight: 46, borderBottomWidth: 0 },
   cell: { fontFamily: 'Cairo_400Regular', fontSize: 12, paddingHorizontal: 6, textAlign: 'right', flexShrink: 1 },
   itemCell: { flex: 1, minWidth: 0 },
   quantityCell: { width: 54 },
   priceCell: { width: 82 },
   totalCell: { width: 82 },
+  validationText: { width: '100%', fontFamily: 'Cairo_400Regular', fontSize: 10, textAlign: 'right', paddingHorizontal: 6, paddingBottom: 5 },
   headerText: { fontFamily: 'Cairo_700Bold', fontSize: 11 },
   subtotalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 42, borderTopWidth: 1, paddingHorizontal: 10 },
   subtotalLabel: { fontFamily: 'Cairo_700Bold', fontSize: 12 },

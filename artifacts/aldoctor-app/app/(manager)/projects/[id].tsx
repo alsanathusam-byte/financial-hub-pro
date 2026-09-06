@@ -62,10 +62,8 @@ function getCalculatedLineItemTotal(item: Pick<InvoiceLineItem, 'quantity' | 'un
 }
 
 function getLineItemTotal(item: Pick<InvoiceLineItem, 'quantity' | 'unitPrice' | 'totalPrice'>): number | null {
-  const calculatedTotal = getCalculatedLineItemTotal(item);
-  if (calculatedTotal !== null) return calculatedTotal;
   const explicitTotal = parseFloat(item.totalPrice);
-  if (!isNaN(explicitTotal) && explicitTotal > 0) return explicitTotal;
+  if (!isNaN(explicitTotal) && explicitTotal >= 0) return explicitTotal;
   return null;
 }
 
@@ -439,9 +437,6 @@ export default function ManagerProjectDetails() {
       const updated = { ...item, [field]: value };
       if (field === 'quantity' || field === 'unitPrice') {
         const calculatedTotal = getCalculatedLineItemTotal(updated);
-        updated.totalPrice = calculatedTotal !== null
-          ? toNumericInput(calculatedTotal)
-          : updated.totalPrice;
         updated.calculatedTotal = calculatedTotal;
         const declaredTotal = getDeclaredLineItemTotal(updated);
         updated.difference = calculatedTotal !== null && declaredTotal !== null
@@ -493,7 +488,7 @@ export default function ManagerProjectDetails() {
   const invoiceComparisons = useMemo(() => {
     const totals = new Map<number, number>();
     for (const item of invoiceAnalysis) {
-      const itemTotal = getLineItemTotal(item);
+      const itemTotal = getCalculatedLineItemTotal(item);
       if (itemTotal !== null) totals.set(item.invoiceIndex, (totals.get(item.invoiceIndex) ?? 0) + itemTotal);
     }
     return Array.from(new Set(invoiceAnalysis.map((item) => item.invoiceIndex))).map((invoiceIndex) => {
@@ -526,11 +521,15 @@ export default function ManagerProjectDetails() {
     // Determine final amount
     let finalCostAmount: number;
     if (validInvoiceItems.length > 0) {
-      if (invoiceItemsTotal === null || invoiceItemsTotal <= 0) {
-        Alert.alert('بيانات ناقصة', 'أدخل السعر الإجمالي لبند واحد على الأقل قبل الحفظ.');
+      const printedInvoiceTotal = Object.values(invoiceAnalysisTotals)
+        .map((value) => parseFloat(value))
+        .filter((value) => Number.isFinite(value) && value >= 0)
+        .reduce((sum, value) => sum + value, 0);
+      if (printedInvoiceTotal <= 0 && (invoiceItemsTotal === null || invoiceItemsTotal <= 0)) {
+        Alert.alert('بيانات ناقصة', 'أدخل مبلغًا مطبوعًا واضحًا للفاتورة أو لأحد البنود قبل الحفظ.');
         return;
       }
-      finalCostAmount = invoiceItemsTotal;
+      finalCostAmount = printedInvoiceTotal > 0 ? printedInvoiceTotal : invoiceItemsTotal!;
     } else if (costHasQty) {
       if (computedCostTotal === null) return; // qty/price not filled
       finalCostAmount = computedCostTotal;
@@ -573,6 +572,9 @@ export default function ManagerProjectDetails() {
             quantity: !isNaN(quantity) && quantity > 0 ? quantity : null,
             unitPrice: !isNaN(unitPrice) && unitPrice > 0 ? unitPrice : null,
             totalPrice,
+            calculatedTotal: item.calculatedTotal,
+            difference: item.difference,
+            hasMismatch: item.hasMismatch,
             invoiceIndex: item.invoiceIndex,
           };
         })
@@ -598,16 +600,14 @@ export default function ManagerProjectDetails() {
                return !isNaN(value) && value >= 0 ? value : null;
              })(),
             items,
-            subtotal: items.reduce((sum, item) => sum + (item.totalPrice ?? (
-              item.quantity !== null && item.unitPrice !== null ? item.quantity * item.unitPrice : 0
-            )), 0),
+            subtotal: items.reduce((sum, item) => sum + (item.totalPrice ?? 0), 0),
           };
         }) : [{
           invoiceIndex: 0,
           invoicePhotoUrl: null,
            invoiceTotal: null,
           items: costItems.map(({ invoiceIndex: _index, ...item }) => item),
-          subtotal: finalCostAmount,
+          subtotal: costItems.reduce((sum, item) => sum + (item.totalPrice ?? 0), 0),
         }])
       : undefined;
 
@@ -725,12 +725,6 @@ export default function ManagerProjectDetails() {
             ...item,
             [field]: Number.isFinite(numericValue) ? numericValue : null,
           };
-          if (field === 'quantity' || field === 'unitPrice') {
-            updated.totalPrice = updated.quantity !== null && updated.quantity > 0
-              && updated.unitPrice !== null && updated.unitPrice > 0
-              ? updated.quantity * updated.unitPrice
-              : updated.totalPrice;
-          }
           return updated;
         }),
       };
@@ -766,12 +760,7 @@ export default function ManagerProjectDetails() {
 
   const editInvoiceItemsTotal = useMemo(() => editInvoiceGroups.reduce((sum, group) => (
     sum + group.items.reduce((groupSum, item) => {
-      const quantity = item.quantity ?? null;
-      const unitPrice = item.unitPrice ?? null;
-      const total = quantity !== null && quantity > 0 && unitPrice !== null && unitPrice > 0
-        ? quantity * unitPrice
-        : item.totalPrice;
-      return groupSum + (total !== null && Number.isFinite(total) && total > 0 ? total : 0);
+      return groupSum + (item.totalPrice !== null && Number.isFinite(item.totalPrice) ? item.totalPrice : 0);
     }, 0)
   ), 0), [editInvoiceGroups]);
 
@@ -797,16 +786,11 @@ export default function ManagerProjectDetails() {
               itemName: item.itemName.trim(),
               quantity: item.quantity,
               unitPrice: item.unitPrice,
-              totalPrice: item.quantity !== null && item.quantity > 0 && item.unitPrice !== null && item.unitPrice > 0
-                ? item.quantity * item.unitPrice
-                : item.totalPrice,
+              totalPrice: item.totalPrice,
             })),
-          subtotal: group.items.reduce((sum, item) => {
-            const total = item.quantity !== null && item.quantity > 0 && item.unitPrice !== null && item.unitPrice > 0
-              ? item.quantity * item.unitPrice
-              : item.totalPrice;
-            return sum + (total !== null && Number.isFinite(total) && total > 0 ? total : 0);
-          }, 0),
+          subtotal: group.items.reduce((sum, item) => (
+            sum + (item.totalPrice !== null && Number.isFinite(item.totalPrice) ? item.totalPrice : 0)
+          ), 0),
         }))
       : undefined;
     if (normalizedGroups?.some((group) => group.items.length > 0)) {
@@ -1685,6 +1669,13 @@ export default function ManagerProjectDetails() {
         formatJOD={formatJOD}
         visible={viewingCostDetails !== null}
         onClose={() => setViewingCostDetails(null)}
+        onViewInvoice={(invoiceIndex, invoicePhotoUrl) => {
+          const urls = viewingCostDetails ? invoiceUrlsForCost(viewingCostDetails) : [];
+          if (urls.length === 0) return;
+          const matchingIndex = invoicePhotoUrl ? urls.indexOf(invoicePhotoUrl) : -1;
+          setInvoiceImageIndex(Math.min(Math.max(matchingIndex >= 0 ? matchingIndex : invoiceIndex, 0), urls.length - 1));
+          setViewingInvoiceImages(urls);
+        }}
       />
 
       <Modal
@@ -1851,6 +1842,7 @@ function CostCard({ cost, colors, formatJOD, onPress, onEdit, onDelete, onTransf
   onPress?: () => void; onEdit?: () => void; onDelete?: () => void; onTransfer?: () => void; onViewInvoice?: () => void; onAskInquiry?: () => void; editable?: boolean;
 }) {
   const sourceLabel = cost.movedToCosts ? transferSourceLabel(cost.transferSourceType) : null;
+  const invoiceUrls = invoiceUrlsForCost(cost);
   return (
     <Pressable
       onPress={onPress}
@@ -1859,7 +1851,14 @@ function CostCard({ cost, colors, formatJOD, onPress, onEdit, onDelete, onTransf
       accessibilityLabel="عرض تفاصيل المصروف"
     >
       <View style={s.listItemHeader}>
-        <Text style={[s.listItemTitle, { color: colors.foreground }]} numberOfLines={1}>{costDisplayName(cost)}</Text>
+        <Pressable
+          disabled={invoiceUrls.length === 0 || !onViewInvoice}
+          onPress={onViewInvoice}
+          style={{ flex: 1 }}
+          accessibilityLabel={invoiceUrls.length > 0 ? 'فتح صورة الفاتورة من العنوان' : undefined}
+        >
+          <Text style={[s.listItemTitle, { color: colors.foreground }]} numberOfLines={1}>{costDisplayName(cost)}</Text>
+        </Pressable>
         <Text style={[s.listItemAmount, { color: colors.primary }]}>{formatJOD(cost.amount)}</Text>
       </View>
       <View style={s.listItemFooter}>

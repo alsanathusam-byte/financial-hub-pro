@@ -11,4 +11,10 @@ export interface CostItem {
   quantity: number | null;
   unitPrice: number | null;
   totalPrice: number | null;
+  /** Quantity multiplied by unit price for verification only */
+  calculatedTotal?: number | null;
+  /** Printed line total minus calculated total */
+  difference?: number | null;
+  /** Whether the printed and calculated totals differ by more than 0.01 */
+  hasMismatch?: boolean;
 }

@@ -1644,6 +1644,9 @@ components:
         quantity: { type: number, nullable: true }
         unitPrice: { type: number, nullable: true }
         totalPrice: { type: number, nullable: true }
+        calculatedTotal: { type: number, nullable: true, description: Quantity multiplied by unit price for verification only }
+        difference: { type: number, nullable: true, description: Printed line total minus calculated total }
+        hasMismatch: { type: boolean, description: Whether the printed and calculated totals differ by more than 0.01 }
       required: [itemName, quantity, unitPrice, totalPrice]
     CostInvoiceGroup:
       type: object

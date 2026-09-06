@@ -29,6 +29,9 @@ type InvoiceLineItem = {
   quantity: number | null;
   unitPrice: number | null;
   totalPrice: number | null;
+  calculatedTotal?: number | null;
+  difference?: number | null;
+  hasMismatch?: boolean;
 };
 
 const ANALYZABLE_IMAGE_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
@@ -38,11 +41,7 @@ function toNumericInput(value: number): string {
 }
 
 function getLineItemTotal(item: InvoiceLineItem): number | null {
-  if (item.totalPrice !== null && item.totalPrice > 0) return item.totalPrice;
-  if (item.quantity !== null && item.quantity > 0 && item.unitPrice !== null && item.unitPrice > 0) {
-    return item.quantity * item.unitPrice;
-  }
-  return null;
+  return item.totalPrice !== null && item.totalPrice >= 0 ? item.totalPrice : null;
 }
 
 function costDisplayName(cost: CostEntry): string {
@@ -72,6 +71,7 @@ export default function CostsScreen() {
   const [category, setCategory] = useState('materials');
   const [invoiceImage, setInvoiceImage] = useState<{ uri: string, base64: string, type: string } | null>(null);
   const [invoiceAnalysis, setInvoiceAnalysis] = useState<InvoiceLineItem[]>([]);
+  const [invoiceAnalysisTotal, setInvoiceAnalysisTotal] = useState<number | null>(null);
   const [invoiceAnalysisError, setInvoiceAnalysisError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -127,6 +127,7 @@ export default function CostsScreen() {
         type: result.assets[0].mimeType ?? 'image/jpeg',
       });
       setInvoiceAnalysis([]);
+      setInvoiceAnalysisTotal(null);
       setInvoiceAnalysisError(null);
     }
   };
@@ -151,6 +152,7 @@ export default function CostsScreen() {
         type: result.assets[0].mimeType ?? 'image/jpeg',
       });
       setInvoiceAnalysis([]);
+      setInvoiceAnalysisTotal(null);
       setInvoiceAnalysisError(null);
     }
   };
@@ -179,15 +181,26 @@ export default function CostsScreen() {
       }
 
       setInvoiceAnalysis(validItems);
+      const printedInvoiceTotal = result.invoices?.[0]?.invoiceTotal;
+      setInvoiceAnalysisTotal(
+        printedInvoiceTotal !== null && printedInvoiceTotal !== undefined
+          && Number.isFinite(printedInvoiceTotal) && printedInvoiceTotal >= 0
+          ? printedInvoiceTotal
+          : null,
+      );
       setDescription(validItems.map((item) => item.itemName).join('، '));
-      const total = validItems.reduce((sum, item) => {
+      const printedItemsTotal = validItems.reduce((sum, item) => {
         const itemTotal = getLineItemTotal(item);
         return itemTotal === null ? sum : sum + itemTotal;
       }, 0);
-      const hasTotal = validItems.some((item) => getLineItemTotal(item) !== null);
-      if (hasTotal) setAmount(toNumericInput(total));
+      const finalPrintedTotal = printedInvoiceTotal !== null && printedInvoiceTotal !== undefined
+        && Number.isFinite(printedInvoiceTotal) && printedInvoiceTotal >= 0
+        ? printedInvoiceTotal
+        : printedItemsTotal;
+      if (finalPrintedTotal > 0) setAmount(toNumericInput(finalPrintedTotal));
     } catch {
       setInvoiceAnalysis([]);
+      setInvoiceAnalysisTotal(null);
       setInvoiceAnalysisError('تعذر تحليل الفاتورة. تأكد من وضوح الصورة وحاول مرة أخرى.');
     }
   };
@@ -200,6 +213,7 @@ export default function CostsScreen() {
     setCategory('materials');
     setInvoiceImage(null);
     setInvoiceAnalysis([]);
+    setInvoiceAnalysisTotal(null);
     setInvoiceAnalysisError(null);
     setError(null);
   };
@@ -226,6 +240,30 @@ export default function CostsScreen() {
         description: description.trim(),
         category,
         supplierId: supplierId ?? undefined,
+        items: invoiceAnalysis.length > 0 ? invoiceAnalysis.map((item) => ({
+          itemName: item.itemName.trim(),
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          totalPrice: item.totalPrice,
+          calculatedTotal: item.calculatedTotal ?? null,
+          difference: item.difference ?? null,
+          hasMismatch: item.hasMismatch ?? false,
+        })) : undefined,
+        invoiceGroups: invoiceAnalysis.length > 0 ? [{
+          invoiceIndex: 0,
+          invoicePhotoUrl: photoUrl ?? null,
+          invoiceTotal: invoiceAnalysisTotal,
+          items: invoiceAnalysis.map((item) => ({
+            itemName: item.itemName.trim(),
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            totalPrice: item.totalPrice,
+            calculatedTotal: item.calculatedTotal ?? null,
+            difference: item.difference ?? null,
+            hasMismatch: item.hasMismatch ?? false,
+          })),
+          subtotal: invoiceAnalysis.reduce((sum, item) => sum + (item.totalPrice ?? 0), 0),
+        }] : undefined,
         invoicePhotoUrl: photoUrl,
       } },
       {
@@ -377,6 +415,18 @@ export default function CostsScreen() {
                 </View>
                 {invoiceAnalysis.map((item, index) => {
                   const itemTotal = getLineItemTotal(item);
+                  const calculatedTotal = item.calculatedTotal ?? (
+                    item.quantity !== null && item.quantity > 0
+                      && item.unitPrice !== null && item.unitPrice > 0
+                      ? item.quantity * item.unitPrice
+                      : null
+                  );
+                  const difference = itemTotal !== null && calculatedTotal !== null
+                    ? itemTotal - calculatedTotal
+                    : null;
+                  const hasMismatch = item.hasMismatch ?? (
+                    difference !== null && Math.abs(difference) > 0.01
+                  );
                   return (
                     <View key={`${item.itemName}-${index}`} style={[styles.analysisItem, { borderBottomColor: colors.border }]}>
                       <Text style={[styles.analysisItemName, { color: colors.foreground }]}>{item.itemName}</Text>
@@ -395,6 +445,16 @@ export default function CostsScreen() {
                           {itemTotal !== null ? formatJOD(itemTotal) : 'المبلغ غير واضح'}
                         </Text>
                       </View>
+                      {calculatedTotal !== null && itemTotal !== null ? (
+                        <Text style={[styles.analysisHint, { color: hasMismatch ? colors.destructive : colors.mutedForeground }]}>
+                          المحسوب: {formatJOD(calculatedTotal)} — الفرق: {formatJOD(Math.abs(difference ?? 0))}
+                          {hasMismatch ? ' — غير مطابق' : ' — مطابق'}
+                        </Text>
+                      ) : (
+                        <Text style={[styles.analysisHint, { color: colors.mutedForeground }]}>
+                          لا يمكن التحقق من هذا البند لأن المبلغ المطبوع غير واضح.
+                        </Text>
+                      )}
                     </View>
                   );
                 })}
@@ -410,6 +470,12 @@ export default function CostsScreen() {
                     })()}
                   </Text>
                 </View>
+                {invoiceAnalysisTotal !== null && (
+                  <View style={styles.analysisTotalRow}>
+                    <Text style={[styles.analysisTotalLabel, { color: colors.mutedForeground }]}>الإجمالي المطبوع للفاتورة</Text>
+                    <Text style={[styles.analysisTotalValue, { color: colors.primary }]}>{formatJOD(invoiceAnalysisTotal)}</Text>
+                  </View>
+                )}
                 <Text style={[styles.analysisHint, { color: colors.mutedForeground }]}>
                   راجع المبلغ والوصف وعدّلهما يدويًا قبل تسجيل المصروف.
                 </Text>
@@ -589,6 +655,19 @@ export default function CostsScreen() {
         formatJOD={formatJOD}
         visible={viewingCostDetails !== null}
         onClose={() => setViewingCostDetails(null)}
+        onViewInvoice={(invoiceIndex, invoicePhotoUrl) => {
+          const urls = viewingCostDetails
+            ? viewingCostDetails.invoicePhotoUrls?.length
+              ? viewingCostDetails.invoicePhotoUrls
+              : viewingCostDetails.invoicePhotoUrl
+                ? [viewingCostDetails.invoicePhotoUrl]
+                : []
+            : [];
+          if (urls.length === 0) return;
+          const matchingIndex = invoicePhotoUrl ? urls.indexOf(invoicePhotoUrl) : -1;
+          setInvoiceImageIndex(Math.min(Math.max(matchingIndex >= 0 ? matchingIndex : invoiceIndex, 0), urls.length - 1));
+          setViewingInvoiceImages(urls);
+        }}
       />
 
       <Modal

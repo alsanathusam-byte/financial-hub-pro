@@ -323,7 +323,10 @@ export const GetProjectSummaryResponse = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Quantity multiplied by unit price for verification only'),
+  "difference": zod.number().nullish().describe('Printed line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the printed and calculated totals differ by more than 0.01')
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
@@ -333,7 +336,10 @@ export const GetProjectSummaryResponse = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Quantity multiplied by unit price for verification only'),
+  "difference": zod.number().nullish().describe('Printed line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the printed and calculated totals differ by more than 0.01')
 })),
   "subtotal": zod.number()
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),
@@ -533,7 +539,10 @@ export const TransferProjectCostResponse = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Quantity multiplied by unit price for verification only'),
+  "difference": zod.number().nullish().describe('Printed line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the printed and calculated totals differ by more than 0.01')
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
@@ -543,7 +552,10 @@ export const TransferProjectCostResponse = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Quantity multiplied by unit price for verification only'),
+  "difference": zod.number().nullish().describe('Printed line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the printed and calculated totals differ by more than 0.01')
 })),
   "subtotal": zod.number()
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),
@@ -719,7 +731,10 @@ export const GetSupplierResponse = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Quantity multiplied by unit price for verification only'),
+  "difference": zod.number().nullish().describe('Printed line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the printed and calculated totals differ by more than 0.01')
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
@@ -729,7 +744,10 @@ export const GetSupplierResponse = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Quantity multiplied by unit price for verification only'),
+  "difference": zod.number().nullish().describe('Printed line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the printed and calculated totals differ by more than 0.01')
 })),
   "subtotal": zod.number()
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),
@@ -1129,7 +1147,10 @@ export const ListCostsResponseItem = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Quantity multiplied by unit price for verification only'),
+  "difference": zod.number().nullish().describe('Printed line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the printed and calculated totals differ by more than 0.01')
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
@@ -1139,7 +1160,10 @@ export const ListCostsResponseItem = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Quantity multiplied by unit price for verification only'),
+  "difference": zod.number().nullish().describe('Printed line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the printed and calculated totals differ by more than 0.01')
 })),
   "subtotal": zod.number()
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),
@@ -1171,7 +1195,10 @@ export const CreateCostBody = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Quantity multiplied by unit price for verification only'),
+  "difference": zod.number().nullish().describe('Printed line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the printed and calculated totals differ by more than 0.01')
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
@@ -1181,7 +1208,10 @@ export const CreateCostBody = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Quantity multiplied by unit price for verification only'),
+  "difference": zod.number().nullish().describe('Printed line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the printed and calculated totals differ by more than 0.01')
 })),
   "subtotal": zod.number()
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),
@@ -1205,7 +1235,10 @@ export const CreateCostResponse = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Quantity multiplied by unit price for verification only'),
+  "difference": zod.number().nullish().describe('Printed line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the printed and calculated totals differ by more than 0.01')
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
@@ -1215,7 +1248,10 @@ export const CreateCostResponse = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Quantity multiplied by unit price for verification only'),
+  "difference": zod.number().nullish().describe('Printed line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the printed and calculated totals differ by more than 0.01')
 })),
   "subtotal": zod.number()
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),
@@ -1250,7 +1286,10 @@ export const UpdateCostBody = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Quantity multiplied by unit price for verification only'),
+  "difference": zod.number().nullish().describe('Printed line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the printed and calculated totals differ by more than 0.01')
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
@@ -1260,7 +1299,10 @@ export const UpdateCostBody = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Quantity multiplied by unit price for verification only'),
+  "difference": zod.number().nullish().describe('Printed line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the printed and calculated totals differ by more than 0.01')
 })),
   "subtotal": zod.number()
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),
@@ -1284,7 +1326,10 @@ export const UpdateCostResponse = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Quantity multiplied by unit price for verification only'),
+  "difference": zod.number().nullish().describe('Printed line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the printed and calculated totals differ by more than 0.01')
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
@@ -1294,7 +1339,10 @@ export const UpdateCostResponse = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Quantity multiplied by unit price for verification only'),
+  "difference": zod.number().nullish().describe('Printed line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the printed and calculated totals differ by more than 0.01')
 })),
   "subtotal": zod.number()
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),
@@ -1659,7 +1707,10 @@ export const GetSupervisorReportResponse = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Quantity multiplied by unit price for verification only'),
+  "difference": zod.number().nullish().describe('Printed line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the printed and calculated totals differ by more than 0.01')
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
@@ -1669,7 +1720,10 @@ export const GetSupervisorReportResponse = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Quantity multiplied by unit price for verification only'),
+  "difference": zod.number().nullish().describe('Printed line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the printed and calculated totals differ by more than 0.01')
 })),
   "subtotal": zod.number()
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),
@@ -1757,7 +1811,10 @@ export const GetAccountantReportResponse = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Quantity multiplied by unit price for verification only'),
+  "difference": zod.number().nullish().describe('Printed line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the printed and calculated totals differ by more than 0.01')
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
@@ -1767,7 +1824,10 @@ export const GetAccountantReportResponse = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Quantity multiplied by unit price for verification only'),
+  "difference": zod.number().nullish().describe('Printed line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the printed and calculated totals differ by more than 0.01')
 })),
   "subtotal": zod.number()
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),
@@ -1839,7 +1899,10 @@ export const GetCraftsmanReportResponse = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Quantity multiplied by unit price for verification only'),
+  "difference": zod.number().nullish().describe('Printed line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the printed and calculated totals differ by more than 0.01')
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
@@ -1849,7 +1912,10 @@ export const GetCraftsmanReportResponse = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Quantity multiplied by unit price for verification only'),
+  "difference": zod.number().nullish().describe('Printed line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the printed and calculated totals differ by more than 0.01')
 })),
   "subtotal": zod.number()
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),

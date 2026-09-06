@@ -58,6 +58,9 @@ type ApiCostItem = {
   quantity: number | null;
   unitPrice: number | null;
   totalPrice: number | null;
+  calculatedTotal?: number | null;
+  difference?: number | null;
+  hasMismatch?: boolean;
 };
 
 type ApiCostInvoiceGroup = {
@@ -68,6 +71,32 @@ type ApiCostInvoiceGroup = {
   subtotal: number;
 };
 
+const INVOICE_MISMATCH_TOLERANCE = 0.01;
+
+function roundMoney(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+function normalizeCostItem(item: ApiCostItem): ApiCostItem {
+  const calculatedTotal = item.quantity !== null && item.quantity > 0
+    && item.unitPrice !== null && item.unitPrice > 0
+    ? roundMoney(item.quantity * item.unitPrice)
+    : null;
+  const difference = item.totalPrice !== null && calculatedTotal !== null
+    ? roundMoney(item.totalPrice - calculatedTotal)
+    : null;
+  return {
+    itemName: item.itemName.trim(),
+    quantity: item.quantity ?? null,
+    unitPrice: item.unitPrice ?? null,
+    // Keep the printed invoice value as the source of truth.
+    totalPrice: item.totalPrice ?? null,
+    calculatedTotal,
+    difference,
+    hasMismatch: difference !== null && Math.abs(difference) > INVOICE_MISMATCH_TOLERANCE,
+  };
+}
+
 function parseCostItemsValue(value: unknown): ApiCostItem[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item): ApiCostItem[] => {
@@ -76,12 +105,12 @@ function parseCostItemsValue(value: unknown): ApiCostItem[] {
     if (typeof raw.itemName !== "string" || !raw.itemName.trim()) return [];
     const asNumberOrNull = (candidate: unknown): number | null =>
       typeof candidate === "number" && Number.isFinite(candidate) ? candidate : null;
-    return [{
+    return [normalizeCostItem({
       itemName: raw.itemName.trim(),
       quantity: asNumberOrNull(raw.quantity),
       unitPrice: asNumberOrNull(raw.unitPrice),
       totalPrice: asNumberOrNull(raw.totalPrice),
-    }];
+    })];
   });
 }
 
@@ -108,9 +137,8 @@ function parseCostItems(value: string | null): ApiCostItem[] {
 
 function itemTotals(items: ApiCostItem[]): number {
   return items.reduce((total, item) => {
-    const itemTotal = item.quantity !== null && item.quantity > 0 && item.unitPrice !== null && item.unitPrice > 0
-      ? item.quantity * item.unitPrice
-      : item.totalPrice;
+    // A missing printed amount stays missing; never synthesize it from qty × unit price.
+    const itemTotal = item.totalPrice;
     return itemTotal !== null && Number.isFinite(itemTotal) ? total + itemTotal : total;
   }, 0);
 }
@@ -139,9 +167,11 @@ function parseCostInvoiceGroups(
       const raw = group && typeof group === "object" ? group as Record<string, unknown> : {};
       const items = parseCostItemsValue(raw["items"]);
       const explicitSubtotal = raw["subtotal"];
-      const subtotal = typeof explicitSubtotal === "number" && Number.isFinite(explicitSubtotal) && explicitSubtotal >= 0
-        ? explicitSubtotal
-        : itemTotals(items);
+      const subtotal = items.length > 0
+        ? itemTotals(items)
+        : typeof explicitSubtotal === "number" && Number.isFinite(explicitSubtotal) && explicitSubtotal >= 0
+          ? explicitSubtotal
+          : 0;
       return {
         invoiceIndex: typeof raw["invoiceIndex"] === "number" && Number.isInteger(raw["invoiceIndex"])
           ? raw["invoiceIndex"]
@@ -191,14 +221,7 @@ function parseCostInvoiceGroups(
 
 function serializeCostItems(items: ApiCostItem[] | undefined): string | null {
   if (!items || items.length === 0) return null;
-  return JSON.stringify(items.map((item) => ({
-    itemName: item.itemName.trim(),
-    quantity: item.quantity ?? null,
-    unitPrice: item.unitPrice ?? null,
-    totalPrice: item.quantity !== null && item.quantity > 0 && item.unitPrice !== null && item.unitPrice > 0
-      ? item.quantity * item.unitPrice
-      : item.totalPrice ?? null,
-  })));
+  return JSON.stringify(items.map(normalizeCostItem));
 }
 
 function serializeCostInvoiceGroups(groups: ApiCostInvoiceGroup[] | undefined): string | null {
@@ -208,15 +231,8 @@ function serializeCostInvoiceGroups(groups: ApiCostInvoiceGroup[] | undefined): 
       invoiceIndex: group.invoiceIndex ?? index,
       invoicePhotoUrl: group.invoicePhotoUrl ?? null,
       invoiceTotal: group.invoiceTotal ?? null,
-      items: group.items.map((item) => ({
-        itemName: item.itemName.trim(),
-        quantity: item.quantity ?? null,
-        unitPrice: item.unitPrice ?? null,
-        totalPrice: item.quantity !== null && item.quantity > 0 && item.unitPrice !== null && item.unitPrice > 0
-          ? item.quantity * item.unitPrice
-          : item.totalPrice ?? null,
-      })),
-      subtotal: itemTotals(group.items),
+      items: group.items.map(normalizeCostItem),
+      subtotal: group.items.length > 0 ? itemTotals(group.items) : group.subtotal,
     })),
   });
 }

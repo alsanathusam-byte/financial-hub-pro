@@ -186,6 +186,13 @@ export default function OwnerProjectDetails() {
          formatJOD={formatJOD}
          visible={viewingCostDetails !== null}
          onClose={() => setViewingCostDetails(null)}
+         onViewInvoice={(invoiceIndex, invoicePhotoUrl) => {
+           const urls = viewingCostDetails ? invoiceUrlsForCost(viewingCostDetails) : [];
+           if (urls.length === 0) return;
+           const matchingIndex = invoicePhotoUrl ? urls.indexOf(invoicePhotoUrl) : -1;
+           setInvoiceImageIndex(Math.min(Math.max(matchingIndex >= 0 ? matchingIndex : invoiceIndex, 0), urls.length - 1));
+           setViewingInvoiceImages(urls);
+         }}
        />
 
        <Modal
@@ -262,6 +269,7 @@ function OwnerCostCard({
   onPress: () => void;
   onViewInvoice: () => void;
 }) {
+  const invoiceUrls = invoiceUrlsForCost(cost);
   return (
     <Pressable
       onPress={onPress}
@@ -269,9 +277,16 @@ function OwnerCostCard({
       accessibilityLabel="عرض تفاصيل المصروف"
     >
       <View style={styles.listItemHeader}>
-        <Text style={[styles.listItemTitle, { color: colors.foreground }]} numberOfLines={1}>
-          {costDisplayName(cost)}
-        </Text>
+        <Pressable
+          disabled={invoiceUrls.length === 0}
+          onPress={onViewInvoice}
+          style={{ flex: 1 }}
+          accessibilityLabel={invoiceUrls.length > 0 ? 'فتح صورة الفاتورة من العنوان' : undefined}
+        >
+          <Text style={[styles.listItemTitle, { color: colors.foreground }]} numberOfLines={1}>
+            {costDisplayName(cost)}
+          </Text>
+        </Pressable>
         <Text style={[styles.listItemAmount, { color: colors.primary }]}>{formatJOD(cost.amount)}</Text>
       </View>
       <View style={styles.listItemFooter}>
