@@ -91,6 +91,7 @@ router.post(
                 "لا تخمّن قيمة غير واضحة، واستخدم null للكمية أو الأسعار غير المقروءة.",
                 "إذا تعذر فصل بند بشكل موثوق، استخدم وصفًا عامًا واضحًا واترك الكمية والسعر الإفرادي null.",
                 "أعد الأرقام دون رموز عملات، واجعل totalPrice إجمالي البند فقط.",
+                "اقرأ الإجمالي النهائي الظاهر لكل فاتورة وضعه في invoiceTotal، وإذا لم يكن واضحًا استخدم null.",
               ].join("\n"),
             },
             ...images.map((image) => ({
@@ -112,6 +113,7 @@ router.post(
                   type: Type.OBJECT,
                   properties: {
                     imageIndex: { type: Type.INTEGER },
+                    invoiceTotal: { type: Type.NUMBER, nullable: true },
                     items: {
                       type: Type.ARRAY,
                       items: {
@@ -126,7 +128,7 @@ router.post(
                       },
                     },
                   },
-                  required: ["imageIndex", "items"],
+                  required: ["imageIndex", "invoiceTotal", "items"],
                 },
               },
               items: {
@@ -175,6 +177,10 @@ router.post(
 
       const invoices = images.map((_, imageIndex) => ({
         imageIndex,
+        invoiceTotal: (() => {
+          const value = result.data.invoices.find((invoice) => invoice.imageIndex === imageIndex)?.invoiceTotal;
+          return value !== null && value !== undefined && Number.isFinite(value) && value >= 0 ? value : null;
+        })(),
         items: normalizeItems(
           result.data.invoices.find((invoice) => invoice.imageIndex === imageIndex)?.items ?? [],
         ),
@@ -186,6 +192,7 @@ router.post(
       }
       const invoiceGroups = invoices.map((invoice) => ({
         invoiceIndex: invoice.imageIndex,
+        invoiceTotal: invoice.invoiceTotal,
         items: invoice.items,
       }));
       res.json({ invoices, invoiceGroups, items });

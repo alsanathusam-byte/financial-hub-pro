@@ -1529,8 +1529,8 @@ components:
         description: { type: string }
         category: { type: string }
         craftsmanId: { type: integer }
-        supplierId: { type: integer }
-        supplierName: { type: string }
+        supplierId: { type: integer, nullable: true }
+        supplierName: { type: string, nullable: true }
         items:
           type: array
           items:
@@ -1553,8 +1553,8 @@ components:
         description: { type: string }
         category: { type: string }
         craftsmanId: { type: integer }
-        supplierId: { type: integer }
-        supplierName: { type: string }
+        supplierId: { type: integer, nullable: true }
+        supplierName: { type: string, nullable: true }
         items:
           type: array
           items:
@@ -1651,6 +1651,7 @@ components:
       properties:
         invoiceIndex: { type: integer }
         invoicePhotoUrl: { type: string, nullable: true }
+        invoiceTotal: { type: number, nullable: true }
         items:
           type: array
           items:
@@ -1912,6 +1913,7 @@ components:
       type: object
       properties:
         imageIndex: { type: integer, minimum: 0 }
+        invoiceTotal: { type: number, nullable: true }
         items:
           type: array
           items:

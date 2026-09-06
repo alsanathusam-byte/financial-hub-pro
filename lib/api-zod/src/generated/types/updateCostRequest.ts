@@ -15,8 +15,8 @@ export interface UpdateCostRequest {
   description?: string;
   category?: string;
   craftsmanId?: number;
-  supplierId?: number;
-  supplierName?: string;
+  supplierId?: number | null;
+  supplierName?: string | null;
   items?: CostItem[];
   invoiceGroups?: CostInvoiceGroup[];
   invoicePhotoUrl?: string;

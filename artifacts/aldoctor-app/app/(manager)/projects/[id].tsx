@@ -10,7 +10,7 @@ import {
   useTransferProjectCost,
   useExportReport, useListCraftsmen, useListUsers, useUpdateUser, useUpdateProject,
   useListCostInquiries, useCreateCostInquiry,
-  CostEntry, FormworkEntry, PourEntry,
+  CostEntry, CostInvoiceGroup, CostItem, FormworkEntry, PourEntry,
   ExportRequestReportType, ExportRequestFormat,
 } from '@workspace/api-client-react';
 import { useLocalSearchParams } from 'expo-router';
@@ -42,6 +42,8 @@ type InvoiceLineItem = {
   totalPrice: string;
 };
 
+const INVOICE_MISMATCH_TOLERANCE = 0.01;
+
 const ANALYZABLE_IMAGE_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
 
 function toNumericInput(value: number): string {
@@ -49,12 +51,21 @@ function toNumericInput(value: number): string {
 }
 
 function getLineItemTotal(item: Pick<InvoiceLineItem, 'quantity' | 'unitPrice' | 'totalPrice'>): number | null {
-  const explicitTotal = parseFloat(item.totalPrice);
   const quantity = parseFloat(item.quantity);
   const unitPrice = parseFloat(item.unitPrice);
-  if (!isNaN(explicitTotal) && explicitTotal > 0) return explicitTotal;
   if (!isNaN(quantity) && quantity > 0 && !isNaN(unitPrice) && unitPrice > 0) return quantity * unitPrice;
+  const explicitTotal = parseFloat(item.totalPrice);
+  if (!isNaN(explicitTotal) && explicitTotal > 0) return explicitTotal;
   return null;
+}
+
+function getDeclaredLineItemTotal(item: Pick<InvoiceLineItem, 'totalPrice'>): number | null {
+  const total = parseFloat(item.totalPrice);
+  return !isNaN(total) && total >= 0 ? total : null;
+}
+
+function isInvoiceMismatch(actual: number, expected: number | null): boolean {
+  return expected !== null && Math.abs(actual - expected) > INVOICE_MISMATCH_TOLERANCE;
 }
 
 const ROLE_LABELS: Record<string, string> = {
@@ -118,6 +129,7 @@ export default function ManagerProjectDetails() {
   const [selectedCraftsmanId, setSelectedCraftsmanId] = useState<number | null>(null);
   const [invoiceImages, setInvoiceImages] = useState<InvoiceImage[]>([]);
   const [invoiceAnalysis, setInvoiceAnalysis] = useState<InvoiceLineItem[]>([]);
+  const [invoiceAnalysisTotals, setInvoiceAnalysisTotals] = useState<Record<number, string>>({});
   const [invoiceAnalysisError, setInvoiceAnalysisError] = useState<string | null>(null);
   const [viewingInvoiceImages, setViewingInvoiceImages] = useState<string[] | null>(null);
   const [viewingCostDetails, setViewingCostDetails] = useState<CostEntry | null>(null);
@@ -142,6 +154,9 @@ export default function ManagerProjectDetails() {
   const [editCostHasQty, setEditCostHasQty] = useState(false);
   const [editCostQty, setEditCostQty]       = useState('');
   const [editCostUnitPrice, setEditCostUnitPrice] = useState('');
+  const [editSupplierId, setEditSupplierId] = useState<number | null>(null);
+  const [editSupplierName, setEditSupplierName] = useState('');
+  const [editInvoiceGroups, setEditInvoiceGroups] = useState<CostInvoiceGroup[]>([]);
 
   // ── Visibility modal ────────────────────────────────────────
   const [visModalOpen, setVisModalOpen]     = useState(false);
@@ -311,6 +326,7 @@ export default function ManagerProjectDetails() {
     }
     setInvoiceImages((current) => [...current, ...pickedImages].slice(0, 10));
     setInvoiceAnalysis([]);
+    setInvoiceAnalysisTotals({});
     setInvoiceAnalysisError(null);
   };
 
@@ -370,6 +386,7 @@ export default function ManagerProjectDetails() {
         ? result.invoices
         : (result.invoiceGroups ?? []).map((group) => ({
             imageIndex: group.invoiceIndex,
+            invoiceTotal: null,
             items: group.items,
           }));
       const lineItems = analyzedInvoices.flatMap((invoice) => invoice.items.map((item, index) => ({
@@ -380,13 +397,21 @@ export default function ManagerProjectDetails() {
         unitPrice: item.unitPrice !== null ? toNumericInput(item.unitPrice) : '',
         totalPrice: item.totalPrice !== null ? toNumericInput(item.totalPrice) : '',
       })));
+      const invoiceTotals = analyzedInvoices.reduce<Record<number, string>>((totals, invoice) => {
+        if (invoice.invoiceTotal !== null && invoice.invoiceTotal !== undefined && Number.isFinite(invoice.invoiceTotal)) {
+          totals[invoice.imageIndex] = toNumericInput(invoice.invoiceTotal);
+        }
+        return totals;
+      }, {});
       setInvoiceAnalysis(lineItems);
+      setInvoiceAnalysisTotals(invoiceTotals);
       setCostHasQty(false);
       setCostQty('');
       setCostUnitPrice('');
       setCostDesc(lineItems.map((item) => item.itemName).join('، '));
     } catch {
       setInvoiceAnalysis([]);
+      setInvoiceAnalysisTotals({});
       setInvoiceAnalysisError('تعذر تحليل الفاتورة. تأكد من وضوح الصور وحاول مرة أخرى.');
     }
   };
@@ -396,9 +421,18 @@ export default function ManagerProjectDetails() {
     field: keyof Omit<InvoiceLineItem, 'id'>,
     value: string,
   ) => {
-    setInvoiceAnalysis((items) => items.map((item) => (
-      item.id === id ? { ...item, [field]: value } : item
-    )));
+    setInvoiceAnalysis((items) => items.map((item) => {
+      if (item.id !== id) return item;
+      const updated = { ...item, [field]: value };
+      if (field === 'quantity' || field === 'unitPrice') {
+        const quantity = parseFloat(updated.quantity);
+        const unitPrice = parseFloat(updated.unitPrice);
+        updated.totalPrice = !isNaN(quantity) && quantity > 0 && !isNaN(unitPrice) && unitPrice > 0
+          ? toNumericInput(quantity * unitPrice)
+          : updated.totalPrice;
+      }
+      return updated;
+    }));
   };
 
   const removeInvoiceLineItem = (id: string) => {
@@ -416,6 +450,10 @@ export default function ManagerProjectDetails() {
     }]);
   };
 
+  const updateInvoiceAnalysisTotal = (invoiceIndex: number, value: string) => {
+    setInvoiceAnalysisTotals((totals) => ({ ...totals, [invoiceIndex]: value }));
+  };
+
   const invoiceItemsTotal = useMemo(() => {
     if (invoiceAnalysis.length === 0) return null;
     let total = 0;
@@ -429,6 +467,37 @@ export default function ManagerProjectDetails() {
     }
     return hasValue ? total : null;
   }, [invoiceAnalysis]);
+
+  const invoiceComparisons = useMemo(() => {
+    const totals = new Map<number, number>();
+    for (const item of invoiceAnalysis) {
+      const itemTotal = getLineItemTotal(item);
+      if (itemTotal !== null) totals.set(item.invoiceIndex, (totals.get(item.invoiceIndex) ?? 0) + itemTotal);
+    }
+    return Array.from(new Set(invoiceAnalysis.map((item) => item.invoiceIndex))).map((invoiceIndex) => {
+      const calculatedTotal = totals.get(invoiceIndex) ?? 0;
+      const expectedRaw = parseFloat(invoiceAnalysisTotals[invoiceIndex] ?? '');
+      const expectedTotal = !isNaN(expectedRaw) && expectedRaw >= 0 ? expectedRaw : null;
+      return {
+        invoiceIndex,
+        calculatedTotal,
+        expectedTotal,
+        mismatch: isInvoiceMismatch(calculatedTotal, expectedTotal),
+      };
+    });
+  }, [invoiceAnalysis, invoiceAnalysisTotals]);
+
+  const getInvoiceComparison = (invoiceIndex: number) =>
+    invoiceComparisons.find((comparison) => comparison.invoiceIndex === invoiceIndex);
+
+  const isLineItemMismatch = (item: InvoiceLineItem) => {
+    const calculatedTotal = parseFloat(item.quantity) > 0 && parseFloat(item.unitPrice) > 0
+      ? parseFloat(item.quantity) * parseFloat(item.unitPrice)
+      : null;
+    const declaredTotal = getDeclaredLineItemTotal(item);
+    return calculatedTotal !== null && declaredTotal !== null
+      && isInvoiceMismatch(calculatedTotal, declaredTotal);
+  };
 
   // ── Add cost (materials / craftsman) ───────────────────────
   const handleAddCost = async () => {
@@ -504,6 +573,10 @@ export default function ManagerProjectDetails() {
           return {
             invoiceIndex,
             invoicePhotoUrl: photoUrls[invoiceIndex] ?? null,
+             invoiceTotal: (() => {
+               const value = parseFloat(invoiceAnalysisTotals[invoiceIndex] ?? '');
+               return !isNaN(value) && value >= 0 ? value : null;
+             })(),
             items,
             subtotal: items.reduce((sum, item) => sum + (item.totalPrice ?? (
               item.quantity !== null && item.unitPrice !== null ? item.quantity * item.unitPrice : 0
@@ -512,6 +585,7 @@ export default function ManagerProjectDetails() {
         }) : [{
           invoiceIndex: 0,
           invoicePhotoUrl: null,
+           invoiceTotal: null,
           items: costItems.map(({ invoiceIndex: _index, ...item }) => item),
           subtotal: finalCostAmount,
         }])
@@ -535,6 +609,7 @@ export default function ManagerProjectDetails() {
           setCostAmount(''); setCostDesc(''); setCostSupplierId(null); setCostHasQty(false);
           setCostQty(''); setCostUnitPrice('');
           setInvoiceImages([]); setInvoiceAnalysis([]); setInvoiceAnalysisError(null);
+           setInvoiceAnalysisTotals({});
           setSelectedCraftsmanId(null);
           invalidate();
         }
@@ -580,6 +655,23 @@ export default function ManagerProjectDetails() {
   const openEditCost = (cost: CostEntry) => {
     setEditingCost(cost);
     setEditCostAmount(cost.amount.toString());
+    setEditSupplierId(cost.supplierId ?? null);
+    setEditSupplierName(cost.supplierName ?? '');
+    const groups = cost.invoiceGroups?.length
+      ? cost.invoiceGroups
+      : cost.items?.length
+        ? [{
+            invoiceIndex: 0,
+            invoicePhotoUrl: cost.invoicePhotoUrl ?? null,
+            invoiceTotal: null,
+            items: cost.items,
+            subtotal: cost.amount,
+          }]
+        : [];
+    setEditInvoiceGroups(groups.map((group) => ({
+      ...group,
+      items: group.items.map((item) => ({ ...item })),
+    })));
     // Try to parse "desc (X × Y د.أ)" pattern
     const qtyMatch = cost.description.match(/^(.*?)\s*\((\d+(?:\.\d+)?)\s*×\s*(\d+(?:\.\d+)?)\s*د\.أ\)\s*$/);
     if (qtyMatch) {
@@ -594,6 +686,75 @@ export default function ManagerProjectDetails() {
       setEditCostUnitPrice('');
     }
   };
+
+  const updateEditInvoiceItem = (
+    invoiceIndex: number,
+    itemIndex: number,
+    field: keyof CostItem,
+    value: string,
+  ) => {
+    setEditInvoiceGroups((groups) => groups.map((group) => {
+      if (group.invoiceIndex !== invoiceIndex) return group;
+      return {
+        ...group,
+        items: group.items.map((item, index) => {
+          if (index !== itemIndex) return item;
+          if (field === 'itemName') return { ...item, itemName: value };
+          const numericValue = value.trim() === '' ? null : Number(value);
+          const updated = {
+            ...item,
+            [field]: Number.isFinite(numericValue) ? numericValue : null,
+          };
+          if (field === 'quantity' || field === 'unitPrice') {
+            updated.totalPrice = updated.quantity !== null && updated.quantity > 0
+              && updated.unitPrice !== null && updated.unitPrice > 0
+              ? updated.quantity * updated.unitPrice
+              : updated.totalPrice;
+          }
+          return updated;
+        }),
+      };
+    }));
+  };
+
+  const removeEditInvoiceItem = (invoiceIndex: number, itemIndex: number) => {
+    setEditInvoiceGroups((groups) => groups.map((group) => (
+      group.invoiceIndex === invoiceIndex
+        ? { ...group, items: group.items.filter((_, index) => index !== itemIndex) }
+        : group
+    )));
+  };
+
+  const addEditInvoiceItem = (invoiceIndex: number) => {
+    setEditInvoiceGroups((groups) => groups.map((group) => (
+      group.invoiceIndex === invoiceIndex
+        ? {
+            ...group,
+            items: [...group.items, { itemName: '', quantity: null, unitPrice: null, totalPrice: null }],
+          }
+        : group
+    )));
+  };
+
+  const updateEditInvoiceTotal = (invoiceIndex: number, value: string) => {
+    setEditInvoiceGroups((groups) => groups.map((group) => (
+      group.invoiceIndex === invoiceIndex
+        ? { ...group, invoiceTotal: value.trim() === '' ? null : Number(value) || null }
+        : group
+    )));
+  };
+
+  const editInvoiceItemsTotal = useMemo(() => editInvoiceGroups.reduce((sum, group) => (
+    sum + group.items.reduce((groupSum, item) => {
+      const quantity = item.quantity ?? null;
+      const unitPrice = item.unitPrice ?? null;
+      const total = quantity !== null && quantity > 0 && unitPrice !== null && unitPrice > 0
+        ? quantity * unitPrice
+        : item.totalPrice;
+      return groupSum + (total !== null && Number.isFinite(total) && total > 0 ? total : 0);
+    }, 0)
+  ), 0), [editInvoiceGroups]);
+
   const handleSaveCost = () => {
     if (!editingCost) return;
     let finalAmount: number;
@@ -607,8 +768,41 @@ export default function ManagerProjectDetails() {
       if (isNaN(finalAmount) || finalAmount <= 0) return;
       finalDesc = editCostDesc.trim();
     }
+    const normalizedGroups = editInvoiceGroups.length > 0
+      ? editInvoiceGroups.map((group) => ({
+          ...group,
+          items: group.items
+            .filter((item) => item.itemName.trim())
+            .map((item) => ({
+              itemName: item.itemName.trim(),
+              quantity: item.quantity,
+              unitPrice: item.unitPrice,
+              totalPrice: item.quantity !== null && item.quantity > 0 && item.unitPrice !== null && item.unitPrice > 0
+                ? item.quantity * item.unitPrice
+                : item.totalPrice,
+            })),
+          subtotal: group.items.reduce((sum, item) => {
+            const total = item.quantity !== null && item.quantity > 0 && item.unitPrice !== null && item.unitPrice > 0
+              ? item.quantity * item.unitPrice
+              : item.totalPrice;
+            return sum + (total !== null && Number.isFinite(total) && total > 0 ? total : 0);
+          }, 0),
+        }))
+      : undefined;
+    if (normalizedGroups?.some((group) => group.items.length > 0)) {
+      finalAmount = normalizedGroups.reduce((sum, group) => sum + group.subtotal, 0);
+    }
     updateCostMutation.mutate(
-      { id: editingCost.id, data: { amount: finalAmount, description: finalDesc } },
+      {
+        id: editingCost.id,
+        data: {
+          amount: finalAmount,
+          description: finalDesc,
+          supplierId: editSupplierId,
+          supplierName: editSupplierName.trim() || null,
+          invoiceGroups: normalizedGroups,
+        },
+      },
       { onSuccess: () => { setEditingCost(null); invalidate(); } }
     );
   };
@@ -891,6 +1085,7 @@ export default function ManagerProjectDetails() {
                         onPress={() => {
                           setInvoiceImages((items) => items.filter((_, itemIndex) => itemIndex !== index));
                           setInvoiceAnalysis([]);
+                          setInvoiceAnalysisTotals({});
                           setInvoiceAnalysisError(null);
                         }}
                       >
@@ -922,13 +1117,54 @@ export default function ManagerProjectDetails() {
                 {invoiceAnalysis.map((item, index) => (
                   <React.Fragment key={item.id}>
                     {(index === 0 || invoiceAnalysis[index - 1].invoiceIndex !== item.invoiceIndex) && (
-                      <Text style={[s.invoiceGroupLabel, { color: colors.primary }]}>
-                        فاتورة {item.invoiceIndex + 1}
-                      </Text>
+                      <View style={{ marginTop: 8, marginBottom: 2 }}>
+                        <Text style={[s.invoiceGroupLabel, { color: colors.primary }]}>
+                          فاتورة {item.invoiceIndex + 1}
+                        </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <Text style={[s.analysisResultText, { color: colors.mutedForeground, flex: 1 }]}>
+                            الإجمالي المذكور في الفاتورة
+                          </Text>
+                          <TextInput
+                            style={[s.input, { flex: 1, height: 38, paddingHorizontal: 8, backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                            value={invoiceAnalysisTotals[item.invoiceIndex] ?? ''}
+                            onChangeText={(value) => updateInvoiceAnalysisTotal(item.invoiceIndex, value)}
+                            placeholder="غير واضح"
+                            placeholderTextColor={colors.mutedForeground}
+                            keyboardType="decimal-pad"
+                            textAlign="right"
+                          />
+                        </View>
+                        {(() => {
+                          const comparison = getInvoiceComparison(item.invoiceIndex);
+                          if (!comparison) return null;
+                          return (
+                            <Text style={[s.analysisHint, { color: comparison.mismatch ? colors.destructive : colors.primary }]}>
+                              المحسوب من البنود: {formatJOD(comparison.calculatedTotal)}
+                              {comparison.expectedTotal === null
+                                ? ' — أدخل إجمالي الفاتورة للمقارنة'
+                                : comparison.mismatch
+                                  ? ` — يوجد فرق ${formatJOD(Math.abs(comparison.calculatedTotal - comparison.expectedTotal))}`
+                                  : ' — مطابق ضمن هامش 0.01 د.أ'}
+                            </Text>
+                          );
+                        })()}
+                      </View>
                     )}
-                    <View style={[s.invoiceLineItem, { borderColor: colors.border }]}>
+                    <View style={[
+                      s.invoiceLineItem,
+                      {
+                        borderColor: isLineItemMismatch(item) ? colors.destructive : colors.border,
+                        backgroundColor: isLineItemMismatch(item) ? colors.destructive + '12' : 'transparent',
+                        borderWidth: isLineItemMismatch(item) ? 1 : 0,
+                        borderRadius: isLineItemMismatch(item) ? 8 : 0,
+                        padding: isLineItemMismatch(item) ? 8 : 0,
+                      },
+                    ]}>
                       <View style={s.invoiceLineItemHeader}>
-                        <Text style={[s.invoiceLineItemNumber, { color: colors.primary }]}>البند {index + 1}</Text>
+                        <Text style={[s.invoiceLineItemNumber, { color: isLineItemMismatch(item) ? colors.destructive : colors.primary }]}>
+                          البند {index + 1}{isLineItemMismatch(item) ? ' — يحتاج مراجعة' : ''}
+                        </Text>
                         <Pressable onPress={() => removeInvoiceLineItem(item.id)}>
                           <Feather name="trash-2" size={16} color={colors.destructive} />
                         </Pressable>
@@ -970,6 +1206,11 @@ export default function ManagerProjectDetails() {
                           textAlign="right"
                         />
                       </View>
+                      {isLineItemMismatch(item) && (
+                        <Text style={[s.analysisHint, { color: colors.destructive }]}>
+                          الكمية × السعر الإفرادي لا يساوي الإجمالي المدخل لهذا البند.
+                        </Text>
+                      )}
                     </View>
                   </React.Fragment>
                 ))}
@@ -1253,66 +1494,152 @@ export default function ManagerProjectDetails() {
               <Text style={[s.editModalTitle, { color: colors.foreground }]}>تعديل البند</Text>
               <Pressable onPress={() => setEditingCost(null)}><Feather name="x" size={22} color={colors.foreground} /></Pressable>
             </View>
-
-            {/* Quantity toggle */}
-            <View style={[s.inputGroup, s.row]}>
-              <Text style={[s.label, { color: colors.foreground, marginBottom: 0, flex: 1 }]}>يتضمن كمية وسعر إفرادي؟</Text>
-              <Switch
-                value={editCostHasQty}
-                onValueChange={v => {
-                  setEditCostHasQty(v);
-                  setEditCostQty('');
-                  setEditCostUnitPrice('');
-                  if (v) {
-                    setEditCostAmount(''); // entering qty mode → clear direct amount
-                  } else if (computedEditCostTotal !== null) {
-                    setEditCostAmount(computedEditCostTotal.toString()); // leaving qty mode → preserve computed total
-                  }
-                }}
-                trackColor={{ false: colors.border, true: colors.primary }}
-                thumbColor={colors.primaryForeground}
+            <ScrollView style={{ maxHeight: '82%' }} keyboardShouldPersistTaps="handled">
+              <SupplierPicker
+                value={editSupplierId}
+                onChange={setEditSupplierId}
+                label="المورد المرتبط (اختياري)"
               />
-            </View>
-
-            {editCostHasQty ? (
-              <>
-                <View style={s.inputGroup}>
-                  <Text style={[s.label, { color: colors.foreground }]}>الكمية</Text>
-                  <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
-                    value={editCostQty} onChangeText={setEditCostQty}
-                    placeholder="مثال: 50" placeholderTextColor={colors.mutedForeground}
-                    keyboardType="decimal-pad" textAlign="right" />
-                </View>
-                <View style={s.inputGroup}>
-                  <Text style={[s.label, { color: colors.foreground }]}>السعر الإفرادي (د.أ)</Text>
-                  <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
-                    value={editCostUnitPrice} onChangeText={setEditCostUnitPrice}
-                    placeholder="مثال: 12.5" placeholderTextColor={colors.mutedForeground}
-                    keyboardType="decimal-pad" textAlign="right" />
-                </View>
-                <View style={[s.totalBox, { backgroundColor: colors.primary + '15', borderColor: colors.primary + '40' }]}>
-                  <Text style={[s.totalLabel, { color: colors.mutedForeground }]}>السعر الإجمالي</Text>
-                  <Text style={[s.totalValue, { color: colors.primary }]}>
-                    {computedEditCostTotal !== null ? formatJOD(computedEditCostTotal) : '—'}
-                  </Text>
-                </View>
-              </>
-            ) : (
               <View style={s.inputGroup}>
-                <Text style={[s.label, { color: colors.foreground }]}>المبلغ (د.أ)</Text>
-                <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
-                  value={editCostAmount} onChangeText={setEditCostAmount} keyboardType="decimal-pad" textAlign="right" />
+                <Text style={[s.label, { color: colors.foreground }]}>اسم المورد الظاهر على المصروف</Text>
+                <TextInput
+                  style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                  value={editSupplierName}
+                  onChangeText={(value) => {
+                    setEditSupplierName(value);
+                    if (editSupplierId !== null) setEditSupplierId(null);
+                  }}
+                  placeholder="اكتب اسم المورد"
+                  placeholderTextColor={colors.mutedForeground}
+                  textAlign="right"
+                />
               </View>
-            )}
 
-            <View style={s.inputGroup}>
-              <Text style={[s.label, { color: colors.foreground }]}>الوصف</Text>
-              <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
-                value={editCostDesc} onChangeText={setEditCostDesc} textAlign="right" />
-            </View>
-            <Pressable style={[s.btn, { backgroundColor: colors.primary }]} onPress={handleSaveCost} disabled={updateCostMutation.isPending}>
-              {updateCostMutation.isPending ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={{ fontFamily: 'Cairo_700Bold', color: colors.primaryForeground }}>حفظ</Text>}
-            </Pressable>
+              {editInvoiceGroups.length === 0 && (
+                <>
+                  {/* Quantity toggle */}
+                  <View style={[s.inputGroup, s.row]}>
+                    <Text style={[s.label, { color: colors.foreground, marginBottom: 0, flex: 1 }]}>يتضمن كمية وسعر إفرادي؟</Text>
+                    <Switch
+                      value={editCostHasQty}
+                      onValueChange={v => {
+                        setEditCostHasQty(v);
+                        setEditCostQty('');
+                        setEditCostUnitPrice('');
+                        if (v) {
+                          setEditCostAmount('');
+                        } else if (computedEditCostTotal !== null) {
+                          setEditCostAmount(computedEditCostTotal.toString());
+                        }
+                      }}
+                      trackColor={{ false: colors.border, true: colors.primary }}
+                      thumbColor={colors.primaryForeground}
+                    />
+                  </View>
+
+                  {editCostHasQty ? (
+                    <>
+                      <View style={s.inputGroup}>
+                        <Text style={[s.label, { color: colors.foreground }]}>الكمية</Text>
+                        <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                          value={editCostQty} onChangeText={setEditCostQty}
+                          placeholder="مثال: 50" placeholderTextColor={colors.mutedForeground}
+                          keyboardType="decimal-pad" textAlign="right" />
+                      </View>
+                      <View style={s.inputGroup}>
+                        <Text style={[s.label, { color: colors.foreground }]}>السعر الإفرادي (د.أ)</Text>
+                        <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                          value={editCostUnitPrice} onChangeText={setEditCostUnitPrice}
+                          placeholder="مثال: 12.5" placeholderTextColor={colors.mutedForeground}
+                          keyboardType="decimal-pad" textAlign="right" />
+                      </View>
+                      <View style={[s.totalBox, { backgroundColor: colors.primary + '15', borderColor: colors.primary + '40' }]}>
+                        <Text style={[s.totalLabel, { color: colors.mutedForeground }]}>السعر الإجمالي</Text>
+                        <Text style={[s.totalValue, { color: colors.primary }]}>
+                          {computedEditCostTotal !== null ? formatJOD(computedEditCostTotal) : '—'}
+                        </Text>
+                      </View>
+                    </>
+                  ) : (
+                    <View style={s.inputGroup}>
+                      <Text style={[s.label, { color: colors.foreground }]}>المبلغ (د.أ)</Text>
+                      <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                        value={editCostAmount} onChangeText={setEditCostAmount} keyboardType="decimal-pad" textAlign="right" />
+                    </View>
+                  )}
+                </>
+              )}
+
+              <View style={s.inputGroup}>
+                <Text style={[s.label, { color: colors.foreground }]}>الوصف</Text>
+                <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+                  value={editCostDesc} onChangeText={setEditCostDesc} textAlign="right" />
+              </View>
+
+              {editInvoiceGroups.length > 0 && (
+                <View style={[s.analysisResult, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                  <Text style={[s.analysisResultTitle, { color: colors.foreground }]}>بنود الفاتورة</Text>
+                  {editInvoiceGroups.map((group) => (
+                    <View key={group.invoiceIndex} style={{ marginTop: 8 }}>
+                      <Text style={[s.invoiceGroupLabel, { color: colors.primary }]}>فاتورة {group.invoiceIndex + 1}</Text>
+                      <TextInput
+                        style={[s.input, { height: 40, marginBottom: 8, backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                        value={group.invoiceTotal === null || group.invoiceTotal === undefined ? '' : String(group.invoiceTotal)}
+                        onChangeText={(value) => updateEditInvoiceTotal(group.invoiceIndex, value)}
+                        placeholder="إجمالي الفاتورة المذكور"
+                        placeholderTextColor={colors.mutedForeground}
+                        keyboardType="decimal-pad"
+                        textAlign="right"
+                      />
+                      {group.items.map((item, itemIndex) => (
+                        <View key={`${group.invoiceIndex}_${itemIndex}`} style={[s.invoiceLineItem, { borderColor: colors.border }]}>
+                          <View style={s.invoiceLineItemHeader}>
+                            <Text style={[s.invoiceLineItemNumber, { color: colors.primary }]}>البند {itemIndex + 1}</Text>
+                            <Pressable onPress={() => removeEditInvoiceItem(group.invoiceIndex, itemIndex)}>
+                              <Feather name="trash-2" size={16} color={colors.destructive} />
+                            </Pressable>
+                          </View>
+                          <TextInput
+                            style={[s.input, s.invoiceLineItemName, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                            value={item.itemName}
+                            onChangeText={(value) => updateEditInvoiceItem(group.invoiceIndex, itemIndex, 'itemName', value)}
+                            placeholder="وصف البند"
+                            placeholderTextColor={colors.mutedForeground}
+                            textAlign="right"
+                          />
+                          <View style={s.invoiceLineItemFields}>
+                            {(['quantity', 'unitPrice', 'totalPrice'] as const).map((field) => (
+                              <TextInput
+                                key={field}
+                                style={[s.input, s.invoiceLineItemField, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                                value={item[field] === null || item[field] === undefined ? '' : String(item[field])}
+                                onChangeText={(value) => updateEditInvoiceItem(group.invoiceIndex, itemIndex, field, value)}
+                                placeholder={field === 'quantity' ? 'الكمية' : field === 'unitPrice' ? 'السعر الإفرادي' : 'الإجمالي'}
+                                placeholderTextColor={colors.mutedForeground}
+                                keyboardType="decimal-pad"
+                                textAlign="right"
+                              />
+                            ))}
+                          </View>
+                        </View>
+                      ))}
+                      <Pressable style={[s.addInvoiceItemButton, { borderColor: colors.primary }]} onPress={() => addEditInvoiceItem(group.invoiceIndex)}>
+                        <Feather name="plus" size={16} color={colors.primary} />
+                        <Text style={[s.addInvoiceItemText, { color: colors.primary }]}>إضافة بند</Text>
+                      </Pressable>
+                    </View>
+                  ))}
+                  <View style={[s.invoiceTotalRow, { borderTopColor: colors.border }]}>
+                    <Text style={[s.analysisResultText, { color: colors.mutedForeground }]}>المبلغ المحسوب من البنود</Text>
+                    <Text style={[s.analysisResultText, { color: colors.primary }]}>{formatJOD(editInvoiceItemsTotal)}</Text>
+                  </View>
+                </View>
+              )}
+
+              <Pressable style={[s.btn, { backgroundColor: colors.primary, marginTop: 12 }]} onPress={handleSaveCost} disabled={updateCostMutation.isPending}>
+                {updateCostMutation.isPending ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={{ fontFamily: 'Cairo_700Bold', color: colors.primaryForeground }}>حفظ</Text>}
+              </Pressable>
+            </ScrollView>
           </View>
         </View>
       </Modal>

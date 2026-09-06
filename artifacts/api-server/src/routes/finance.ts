@@ -63,6 +63,7 @@ type ApiCostItem = {
 type ApiCostInvoiceGroup = {
   invoiceIndex: number;
   invoicePhotoUrl: string | null;
+  invoiceTotal: number | null;
   items: ApiCostItem[];
   subtotal: number;
 };
@@ -107,11 +108,9 @@ function parseCostItems(value: string | null): ApiCostItem[] {
 
 function itemTotals(items: ApiCostItem[]): number {
   return items.reduce((total, item) => {
-    const itemTotal = item.totalPrice ?? (
-      item.quantity !== null && item.unitPrice !== null
-        ? item.quantity * item.unitPrice
-        : null
-    );
+    const itemTotal = item.quantity !== null && item.quantity > 0 && item.unitPrice !== null && item.unitPrice > 0
+      ? item.quantity * item.unitPrice
+      : item.totalPrice;
     return itemTotal !== null && Number.isFinite(itemTotal) ? total + itemTotal : total;
   }, 0);
 }
@@ -150,6 +149,9 @@ function parseCostInvoiceGroups(
         invoicePhotoUrl: typeof raw["invoicePhotoUrl"] === "string" && raw["invoicePhotoUrl"]
           ? raw["invoicePhotoUrl"]
           : photoUrls[index] ?? null,
+        invoiceTotal: typeof raw["invoiceTotal"] === "number" && Number.isFinite(raw["invoiceTotal"]) && raw["invoiceTotal"] >= 0
+          ? raw["invoiceTotal"]
+          : null,
         items,
         subtotal,
       };
@@ -159,6 +161,7 @@ function parseCostInvoiceGroups(
       ...photoUrls.slice(groups.length).map((invoicePhotoUrl, index) => ({
         invoiceIndex: groups.length + index,
         invoicePhotoUrl,
+        invoiceTotal: null,
         items: [],
         subtotal: 0,
       })),
@@ -172,11 +175,13 @@ function parseCostInvoiceGroups(
     return [{
       invoiceIndex: 0,
       invoicePhotoUrl: photoUrls[0] ?? null,
+      invoiceTotal: null,
       items: legacyItems,
       subtotal: itemTotals(legacyItems) || amount,
     }, ...photoUrls.slice(1).map((invoicePhotoUrl, index) => ({
       invoiceIndex: index + 1,
       invoicePhotoUrl,
+      invoiceTotal: null,
       items: [],
       subtotal: 0,
     }))];
@@ -190,7 +195,9 @@ function serializeCostItems(items: ApiCostItem[] | undefined): string | null {
     itemName: item.itemName.trim(),
     quantity: item.quantity ?? null,
     unitPrice: item.unitPrice ?? null,
-    totalPrice: item.totalPrice ?? null,
+    totalPrice: item.quantity !== null && item.quantity > 0 && item.unitPrice !== null && item.unitPrice > 0
+      ? item.quantity * item.unitPrice
+      : item.totalPrice ?? null,
   })));
 }
 
@@ -200,13 +207,16 @@ function serializeCostInvoiceGroups(groups: ApiCostInvoiceGroup[] | undefined): 
     invoiceGroups: groups.map((group, index) => ({
       invoiceIndex: group.invoiceIndex ?? index,
       invoicePhotoUrl: group.invoicePhotoUrl ?? null,
+      invoiceTotal: group.invoiceTotal ?? null,
       items: group.items.map((item) => ({
         itemName: item.itemName.trim(),
         quantity: item.quantity ?? null,
         unitPrice: item.unitPrice ?? null,
-        totalPrice: item.totalPrice ?? null,
+        totalPrice: item.quantity !== null && item.quantity > 0 && item.unitPrice !== null && item.unitPrice > 0
+          ? item.quantity * item.unitPrice
+          : item.totalPrice ?? null,
       })),
-      subtotal: group.subtotal,
+      subtotal: itemTotals(group.items),
     })),
   });
 }
@@ -494,7 +504,7 @@ router.post("/costs", async (req: AuthedRequest, res: Response): Promise<void> =
   }
   const d = parsed.data;
   let supplierName = d.supplierName?.trim() || null;
-  if (d.supplierId !== undefined) {
+  if (d.supplierId !== undefined && d.supplierId !== null) {
     const [supplier] = await db
       .select({ id: suppliersTable.id, name: suppliersTable.name })
       .from(suppliersTable)
@@ -509,6 +519,7 @@ router.post("/costs", async (req: AuthedRequest, res: Response): Promise<void> =
   const invoiceGroups = d.invoiceGroups?.map((group) => ({
     invoiceIndex: group.invoiceIndex,
     invoicePhotoUrl: group.invoicePhotoUrl ?? null,
+    invoiceTotal: group.invoiceTotal ?? null,
     items: group.items,
     subtotal: group.subtotal,
   }));
@@ -534,6 +545,7 @@ router.post("/costs", async (req: AuthedRequest, res: Response): Promise<void> =
             ? serializeCostInvoiceGroups(invoicePhotoUrls.map((invoicePhotoUrl, invoiceIndex) => ({
                 invoiceIndex,
                 invoicePhotoUrl,
+                invoiceTotal: null,
                 items: [],
                 subtotal: 0,
               })))
@@ -579,24 +591,29 @@ router.patch("/costs/:id", async (req: AuthedRequest, res: Response): Promise<vo
   if (d.category !== undefined) update["category"] = d.category;
   if (d.craftsmanId !== undefined) update["craftsmanId"] = d.craftsmanId;
   if (d.supplierId !== undefined) {
-    const [supplier] = await db
-      .select({ id: suppliersTable.id, name: suppliersTable.name })
-      .from(suppliersTable)
-      .where(and(eq(suppliersTable.id, d.supplierId), eq(suppliersTable.active, true)));
-    if (!supplier) {
-      res.status(400).json({ message: "المورد المحدد غير موجود أو غير نشط" });
-      return;
+    if (d.supplierId === null) {
+      update["supplierId"] = null;
+      update["supplierName"] = d.supplierName?.trim() || null;
+    } else {
+      const [supplier] = await db
+        .select({ id: suppliersTable.id, name: suppliersTable.name })
+        .from(suppliersTable)
+        .where(and(eq(suppliersTable.id, d.supplierId), eq(suppliersTable.active, true)));
+      if (!supplier) {
+        res.status(400).json({ message: "المورد المحدد غير موجود أو غير نشط" });
+        return;
+      }
+      update["supplierId"] = supplier.id;
+      update["supplierName"] = supplier.name;
     }
-    update["supplierId"] = supplier.id;
-    update["supplierName"] = supplier.name;
-  }
-  if (d.supplierName !== undefined && d.supplierId === undefined) {
-    update["supplierName"] = d.supplierName.trim() || null;
+  } else if (d.supplierName !== undefined) {
+    update["supplierName"] = d.supplierName?.trim() || null;
   }
   if (d.invoiceGroups !== undefined) {
     const invoiceGroups = d.invoiceGroups.map((group) => ({
       invoiceIndex: group.invoiceIndex,
       invoicePhotoUrl: group.invoicePhotoUrl ?? null,
+      invoiceTotal: group.invoiceTotal ?? null,
       items: group.items,
       subtotal: group.subtotal,
     }));

@@ -328,6 +328,7 @@ export const GetProjectSummaryResponse = zod.object({
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "invoiceTotal": zod.number().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -537,6 +538,7 @@ export const TransferProjectCostResponse = zod.object({
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "invoiceTotal": zod.number().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -722,6 +724,7 @@ export const GetSupplierResponse = zod.object({
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "invoiceTotal": zod.number().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -1131,6 +1134,7 @@ export const ListCostsResponseItem = zod.object({
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "invoiceTotal": zod.number().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -1161,8 +1165,8 @@ export const CreateCostBody = zod.object({
   "description": zod.string(),
   "category": zod.string(),
   "craftsmanId": zod.int().optional(),
-  "supplierId": zod.int().optional(),
-  "supplierName": zod.string().optional(),
+  "supplierId": zod.int().nullish(),
+  "supplierName": zod.string().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -1172,6 +1176,7 @@ export const CreateCostBody = zod.object({
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "invoiceTotal": zod.number().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -1205,6 +1210,7 @@ export const CreateCostResponse = zod.object({
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "invoiceTotal": zod.number().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -1238,8 +1244,8 @@ export const UpdateCostBody = zod.object({
   "description": zod.string().optional(),
   "category": zod.string().optional(),
   "craftsmanId": zod.int().optional(),
-  "supplierId": zod.int().optional(),
-  "supplierName": zod.string().optional(),
+  "supplierId": zod.int().nullish(),
+  "supplierName": zod.string().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -1249,6 +1255,7 @@ export const UpdateCostBody = zod.object({
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "invoiceTotal": zod.number().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -1282,6 +1289,7 @@ export const UpdateCostResponse = zod.object({
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "invoiceTotal": zod.number().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -1656,6 +1664,7 @@ export const GetSupervisorReportResponse = zod.object({
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "invoiceTotal": zod.number().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -1753,6 +1762,7 @@ export const GetAccountantReportResponse = zod.object({
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "invoiceTotal": zod.number().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -1834,6 +1844,7 @@ export const GetCraftsmanReportResponse = zod.object({
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
   "invoicePhotoUrl": zod.string().nullish(),
+  "invoiceTotal": zod.number().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
@@ -2068,6 +2079,7 @@ export const analyzeInvoicePhotoResponseInvoicesItemImageIndexMin = 0;
 export const AnalyzeInvoicePhotoResponse = zod.object({
   "invoices": zod.array(zod.object({
   "imageIndex": zod.int().min(analyzeInvoicePhotoResponseInvoicesItemImageIndexMin),
+  "invoiceTotal": zod.number().nullish(),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),

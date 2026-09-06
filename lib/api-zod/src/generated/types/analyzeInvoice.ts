@@ -10,5 +10,6 @@ import type { AnalyzeInvoiceItem } from './analyzeInvoiceItem';
 export interface AnalyzeInvoice {
   /** @minimum 0 */
   imageIndex: number;
+  invoiceTotal?: number | null;
   items: AnalyzeInvoiceItem[];
 }

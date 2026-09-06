@@ -13,6 +13,7 @@ import type { CostItem } from './costItem';
 export interface CostInvoiceGroup {
   invoiceIndex: number;
   invoicePhotoUrl?: string | null;
+  invoiceTotal?: number | null;
   items: CostItem[];
   subtotal: number;
 }
