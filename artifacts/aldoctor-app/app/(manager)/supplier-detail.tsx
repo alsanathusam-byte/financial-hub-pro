@@ -12,6 +12,7 @@ import {
   getGetSupplierQueryKey,
 } from '@workspace/api-client-react';
 import { useColors } from '@/hooks/useColors';
+import { ProjectPicker } from '@/components/ProjectPicker';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 
@@ -20,7 +21,11 @@ export default function SupplierDetailScreen() {
   const supplierId = Number(id);
   const colors = useColors();
   const queryClient = useQueryClient();
-  const { data: supplier, isLoading, refetch } = useGetSupplier(supplierId);
+  const [filterProjectId, setFilterProjectId] = useState<number | null>(null);
+  const { data: supplier, isLoading } = useGetSupplier(
+    supplierId,
+    filterProjectId === null ? undefined : { projectId: filterProjectId },
+  );
   const createPaymentMutation = useCreateSupplierPayment();
   const updatePaymentMutation = useUpdateSupplierPayment();
   const deletePaymentMutation = useDeleteSupplierPayment();
@@ -28,6 +33,7 @@ export default function SupplierDetailScreen() {
   const [editingPayment, setEditingPayment] = useState<SupplierPayment | null>(null);
   const [paymentDate, setPaymentDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [paymentAmount, setPaymentAmount] = useState('');
+  const [paymentProjectId, setPaymentProjectId] = useState<number | null>(null);
   const [paymentNotes, setPaymentNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -36,6 +42,7 @@ export default function SupplierDetailScreen() {
     setEditingPayment(payment ?? null);
     setPaymentDate(payment?.date ?? format(new Date(), 'yyyy-MM-dd'));
     setPaymentAmount(payment ? String(payment.amount) : '');
+    setPaymentProjectId(payment?.projectId ?? null);
     setPaymentNotes(payment?.notes ?? '');
     setError(null);
     setPaymentModal(true);
@@ -47,7 +54,12 @@ export default function SupplierDetailScreen() {
       setError('أدخل تاريخًا بصيغة YYYY-MM-DD ومبلغًا أكبر من صفر');
       return;
     }
-    const data = { date: paymentDate, amount, notes: paymentNotes.trim() || undefined };
+    const data = {
+      date: paymentDate,
+      amount,
+      projectId: paymentProjectId,
+      notes: paymentNotes.trim() || undefined,
+    };
     const onSuccess = () => { setPaymentModal(false); invalidate(); };
     if (editingPayment) {
       updatePaymentMutation.mutate({ id: editingPayment.id, data }, { onSuccess, onError: (err) => setError(err.message || 'تعذر تعديل الدفعة') });
@@ -90,6 +102,18 @@ export default function SupplierDetailScreen() {
           <SummaryCard label="المبلغ المتبقي" value={supplier.balance} color={supplier.balance > 0 ? colors.destructive : colors.primary} colors={colors} />
         </View>
 
+        <View style={[styles.filterCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <ProjectPicker
+            value={filterProjectId}
+            onChange={setFilterProjectId}
+            label="تصفية حساب المورد حسب المشروع"
+            allLabel="كل المشاريع (يشمل الدفعات العامة)"
+          />
+          <Text style={[styles.filterHint, { color: colors.mutedForeground }]}>
+            الدفعات العامة غير المرتبطة بمشروع تبقى ظاهرة عند اختيار «كل المشاريع» فقط.
+          </Text>
+        </View>
+
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>دفعات المورد</Text>
           <Pressable style={[styles.smallAdd, { backgroundColor: colors.primary }]} onPress={() => openPayment()}>
@@ -103,7 +127,10 @@ export default function SupplierDetailScreen() {
           <View key={payment.id} style={[styles.paymentRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.rowTitle, { color: colors.foreground }]}>{formatJOD(payment.amount)}</Text>
-              <Text style={[styles.rowMeta, { color: colors.mutedForeground }]}>{formatDate(payment.date)}{payment.notes ? ` • ${payment.notes}` : ''}</Text>
+              <Text style={[styles.rowMeta, { color: colors.mutedForeground }]}>
+                {formatDate(payment.date)} • {payment.projectName || 'دفعة عامة'}
+                {payment.notes ? ` • ${payment.notes}` : ''}
+              </Text>
             </View>
             <Pressable onPress={() => openPayment(payment)} style={[styles.rowIcon, { backgroundColor: colors.accent + '1A' }]}><Feather name="edit-2" size={14} color={colors.accent} /></Pressable>
             <Pressable onPress={() => removePayment(payment)} style={[styles.rowIcon, { backgroundColor: colors.destructive + '1A' }]}><Feather name="trash-2" size={14} color={colors.destructive} /></Pressable>
@@ -136,6 +163,7 @@ export default function SupplierDetailScreen() {
             </View>
             <Field label="التاريخ * (YYYY-MM-DD)" value={paymentDate} onChangeText={setPaymentDate} colors={colors} />
             <Field label="المبلغ (د.أ) *" value={paymentAmount} onChangeText={setPaymentAmount} keyboardType="decimal-pad" colors={colors} />
+            <ProjectPicker value={paymentProjectId} onChange={setPaymentProjectId} allLabel="دفعة عامة غير مرتبطة بمشروع" />
             <Field label="ملاحظات" value={paymentNotes} onChangeText={setPaymentNotes} multiline placeholder="اختياري" colors={colors} />
             {error && <Text style={[styles.error, { color: colors.destructive }]}>{error}</Text>}
             <Pressable style={[styles.saveBtn, { backgroundColor: loadingMutation ? colors.muted : colors.primary }]} onPress={savePayment} disabled={loadingMutation}>
@@ -170,6 +198,8 @@ const styles = StyleSheet.create({
   summaryCard: { flex: 1, borderWidth: 1, borderRadius: 12, padding: 10, minHeight: 76, justifyContent: 'center' },
   summaryLabel: { fontFamily: 'Cairo_400Regular', fontSize: 10, textAlign: 'center' },
   summaryValue: { fontFamily: 'Cairo_700Bold', fontSize: 13, textAlign: 'center', marginTop: 4 },
+  filterCard: { borderWidth: 1, borderRadius: 14, padding: 12, marginBottom: 18 },
+  filterHint: { fontFamily: 'Cairo_400Regular', fontSize: 11, textAlign: 'right', marginTop: -5 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 9 },
   sectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 17 },
   smallAdd: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },

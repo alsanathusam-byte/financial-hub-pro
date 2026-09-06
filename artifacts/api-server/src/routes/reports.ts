@@ -9,6 +9,8 @@ import {
   costsTable,
   logsTable,
   paymentsTable,
+  supplierPaymentsTable,
+  suppliersTable,
   projectsTable,
   formworkEntriesTable,
   pourEntriesTable,
@@ -26,6 +28,7 @@ import { buildPdf, buildXlsx, type ReportTable } from "../lib/exporters";
 import { signExport, verifyExportSig } from "../lib/sign";
 import { lookupNames, toApiFormwork, toApiPour } from "./entries";
 import { toApiCost, toApiPayment } from "./finance";
+import { toApiPayment as toApiSupplierPayment } from "./suppliers";
 import { projectExpenseTotals, projectTotals, toApiProject } from "./projects";
 import { toApiLog } from "./logs";
 
@@ -173,6 +176,17 @@ router.get(
     const fw = await db.select().from(formworkEntriesTable).where(and(...fwConds)).orderBy(desc(formworkEntriesTable.date));
     const pours = await db.select().from(pourEntriesTable).where(and(...pourConds)).orderBy(desc(pourEntriesTable.date));
     const payments = await db.select().from(paymentsTable).where(and(...payConds)).orderBy(desc(paymentsTable.date));
+    const supplierPayments = isOwner
+      ? []
+      : await db
+          .select()
+          .from(supplierPaymentsTable)
+          .where(eq(supplierPaymentsTable.projectId, id))
+          .orderBy(desc(supplierPaymentsTable.date), desc(supplierPaymentsTable.id));
+    const supplierRows = isOwner
+      ? []
+      : await db.select({ id: suppliersTable.id, name: suppliersTable.name }).from(suppliersTable);
+    const supplierNames = new Map(supplierRows.map((supplier) => [supplier.id, supplier.name]));
     const totalMaterials = costs.reduce((s, c) => s + Number(c.amount), 0);
     const totalFormwork = fw.reduce(
       (s, e) => e.movedToCosts ? s : s + Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount),
@@ -196,6 +210,11 @@ router.get(
       formworkEntries: isOwner ? [] : fw.map((e) => toApiFormwork(e, names)),
       pourEntries: isOwner ? [] : pours.map((e) => toApiPour(e, names)),
       payments: isOwner ? [] : payments.map((p) => toApiPayment(p, names)),
+      supplierPayments: isOwner
+        ? []
+        : supplierPayments.map((payment) =>
+            toApiSupplierPayment(payment, names, supplierNames.get(payment.supplierId) ?? ""),
+          ),
     });
   },
 );

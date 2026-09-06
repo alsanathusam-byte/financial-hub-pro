@@ -305,6 +305,19 @@ export const GetProjectSummaryResponse = zod.object({
   "totalPours": zod.number(),
   "totalMaterials": zod.number(),
   "totalPayments": zod.number(),
+  "supplierPayments": zod.array(zod.object({
+  "id": zod.int(),
+  "supplierId": zod.int(),
+  "supplierName": zod.string(),
+  "projectId": zod.int().nullable(),
+  "projectName": zod.string().nullable(),
+  "date": zod.string(),
+  "amount": zod.number(),
+  "notes": zod.string().nullish(),
+  "createdBy": zod.int(),
+  "createdByName": zod.string(),
+  "createdAt": zod.string()
+})),
   "profitMargin": zod.number(),
   "totalWithMargin": zod.number(),
   "costs": zod.array(zod.object({
@@ -702,6 +715,13 @@ export const GetSupplierParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+
+
+
+export const GetSupplierQueryParams = zod.object({
+  "projectId": zod.coerce.number().int().min(1).optional()
+})
+
 export const GetSupplierResponse = zod.object({
   "id": zod.int(),
   "name": zod.string(),
@@ -763,6 +783,9 @@ export const GetSupplierResponse = zod.object({
   "payments": zod.array(zod.object({
   "id": zod.int(),
   "supplierId": zod.int(),
+  "supplierName": zod.string(),
+  "projectId": zod.int().nullable(),
+  "projectName": zod.string().nullable(),
   "date": zod.string(),
   "amount": zod.number(),
   "notes": zod.string().nullish(),
@@ -825,9 +848,19 @@ export const ListSupplierPaymentsParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+
+
+
+export const ListSupplierPaymentsQueryParams = zod.object({
+  "projectId": zod.coerce.number().int().min(1).optional()
+})
+
 export const ListSupplierPaymentsResponseItem = zod.object({
   "id": zod.int(),
   "supplierId": zod.int(),
+  "supplierName": zod.string(),
+  "projectId": zod.int().nullable(),
+  "projectName": zod.string().nullable(),
   "date": zod.string(),
   "amount": zod.number(),
   "notes": zod.string().nullish(),
@@ -852,12 +885,16 @@ export const createSupplierPaymentBodyAmountExclusiveMin = 0;
 export const CreateSupplierPaymentBody = zod.object({
   "date": zod.string(),
   "amount": zod.number().gt(createSupplierPaymentBodyAmountExclusiveMin),
+  "projectId": zod.int().nullish(),
   "notes": zod.string().optional()
 })
 
 export const CreateSupplierPaymentResponse = zod.object({
   "id": zod.int(),
   "supplierId": zod.int(),
+  "supplierName": zod.string(),
+  "projectId": zod.int().nullable(),
+  "projectName": zod.string().nullable(),
   "date": zod.string(),
   "amount": zod.number(),
   "notes": zod.string().nullish(),
@@ -881,12 +918,16 @@ export const updateSupplierPaymentBodyAmountExclusiveMin = 0;
 export const UpdateSupplierPaymentBody = zod.object({
   "date": zod.string().optional(),
   "amount": zod.number().gt(updateSupplierPaymentBodyAmountExclusiveMin).optional(),
+  "projectId": zod.int().nullish(),
   "notes": zod.string().optional()
 })
 
 export const UpdateSupplierPaymentResponse = zod.object({
   "id": zod.int(),
   "supplierId": zod.int(),
+  "supplierName": zod.string(),
+  "projectId": zod.int().nullable(),
+  "projectName": zod.string().nullable(),
   "date": zod.string(),
   "amount": zod.number(),
   "notes": zod.string().nullish(),

@@ -9,6 +9,9 @@
 export interface SupplierPayment {
   id: number;
   supplierId: number;
+  supplierName: string;
+  projectId: number | null;
+  projectName: string | null;
   date: string;
   amount: number;
   notes?: string | null;

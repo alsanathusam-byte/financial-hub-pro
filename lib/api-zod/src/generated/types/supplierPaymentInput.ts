@@ -10,5 +10,6 @@ export interface SupplierPaymentInput {
   date: string;
   /** @exclusiveMinimum 0 */
   amount: number;
+  projectId?: number | null;
   notes?: string;
 }

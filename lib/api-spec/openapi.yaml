@@ -436,6 +436,10 @@ paths:
       summary: Get supplier details (manager only)
       parameters:
         - $ref: "#/components/parameters/IdParam"
+        - name: projectId
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1 }
       responses:
         "200":
           description: Supplier details
@@ -488,6 +492,10 @@ paths:
       summary: List supplier payments (manager only)
       parameters:
         - $ref: "#/components/parameters/IdParam"
+        - name: projectId
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1 }
       responses:
         "200":
           description: Supplier payments
@@ -1296,6 +1304,10 @@ components:
         totalPours: { type: number }
         totalMaterials: { type: number }
         totalPayments: { type: number }
+        supplierPayments:
+          type: array
+          items:
+            $ref: "#/components/schemas/SupplierPayment"
         profitMargin: { type: number }
         totalWithMargin: { type: number }
         costs:
@@ -1314,7 +1326,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Payment"
-      required: [project, totalCosts, totalFormwork, totalPours, totalMaterials, totalPayments, profitMargin, totalWithMargin, costs, formworkEntries, pourEntries, payments]
+      required: [project, totalCosts, totalFormwork, totalPours, totalMaterials, totalPayments, profitMargin, totalWithMargin, costs, formworkEntries, pourEntries, payments, supplierPayments]
     CostInquiryMessage:
       type: object
       properties:
@@ -1603,18 +1615,22 @@ components:
       properties:
         id: { type: integer }
         supplierId: { type: integer }
+        supplierName: { type: string }
+        projectId: { type: integer, nullable: true }
+        projectName: { type: string, nullable: true }
         date: { type: string }
         amount: { type: number }
         notes: { type: string, nullable: true }
         createdBy: { type: integer }
         createdByName: { type: string }
         createdAt: { type: string }
-      required: [id, supplierId, date, amount, createdBy, createdByName, createdAt]
+      required: [id, supplierId, supplierName, projectId, projectName, date, amount, createdBy, createdByName, createdAt]
     SupplierPaymentInput:
       type: object
       properties:
         date: { type: string }
         amount: { type: number, exclusiveMinimum: 0 }
+        projectId: { type: integer, nullable: true }
         notes: { type: string }
       required: [date, amount]
     SupplierPaymentUpdate:
@@ -1622,6 +1638,7 @@ components:
       properties:
         date: { type: string }
         amount: { type: number, exclusiveMinimum: 0 }
+        projectId: { type: integer, nullable: true }
         notes: { type: string }
     SupplierDetails:
       allOf:

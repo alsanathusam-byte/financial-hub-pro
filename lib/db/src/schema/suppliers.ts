@@ -18,6 +18,7 @@ export const suppliersTable = pgTable("suppliers", {
 export const supplierPaymentsTable = pgTable("supplier_payments", {
   id: serial("id").primaryKey(),
   supplierId: integer("supplier_id").notNull(),
+  projectId: integer("project_id"),
   date: date("date", { mode: "string" }).notNull(),
   amount: numeric("amount", { precision: 12, scale: 3 }).notNull(),
   notes: text("notes"),

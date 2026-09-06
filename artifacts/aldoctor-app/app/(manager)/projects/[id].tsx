@@ -10,7 +10,7 @@ import {
   useTransferProjectCost,
   useExportReport, useListCraftsmen, useListUsers, useUpdateUser, useUpdateProject,
   useListCostInquiries, useCreateCostInquiry,
-  CostEntry, CostInvoiceGroup, CostItem, FormworkEntry, PourEntry,
+  CostEntry, CostInvoiceGroup, CostItem, FormworkEntry, PourEntry, SupplierPayment,
   ExportRequestReportType, ExportRequestFormat,
 } from '@workspace/api-client-react';
 import { useLocalSearchParams } from 'expo-router';
@@ -1279,6 +1279,23 @@ export default function ManagerProjectDetails() {
                 </View>
               ))}
             </View>
+            <View style={[s.projectPaymentsHeader, { borderBottomColor: colors.border }]}>
+              <View>
+                <Text style={[s.laborSectionTitle, { color: colors.foreground }]}>دفعات الموردين المرتبطة بالمشروع</Text>
+                <Text style={[s.costsHint, { color: colors.mutedForeground }]}>
+                  تظهر هنا الدفعات المصنفة على هذا المشروع فقط.
+                </Text>
+              </View>
+              <Text style={[s.projectPaymentsTotal, { color: colors.primary }]}>
+                {formatJOD((summary.supplierPayments ?? []).reduce((total, payment) => total + payment.amount, 0))}
+              </Text>
+            </View>
+            {(summary.supplierPayments ?? []).map((payment) => (
+              <ProjectSupplierPaymentRow key={payment.id} payment={payment} colors={colors} formatJOD={formatJOD} />
+            ))}
+            {(summary.supplierPayments ?? []).length === 0 && (
+              <Text style={[s.emptyLaborText, { color: colors.mutedForeground }]}>لا توجد دفعات موردين مرتبطة بهذا المشروع</Text>
+            )}
             <Text style={[s.laborSectionTitle, { color: colors.foreground, marginTop: 24 }]}>استفسارات المصاريف</Text>
             {(inquiries ?? []).map((inquiry) => (
               <CostInquiryThread
@@ -1933,6 +1950,31 @@ function PourEntryCard({ entry, colors, formatJOD, onTransfer }: {
   );
 }
 
+function ProjectSupplierPaymentRow({ payment, colors, formatJOD }: {
+  payment: SupplierPayment;
+  colors: any;
+  formatJOD: (n: number) => string;
+}) {
+  return (
+    <View style={[s.projectPaymentRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <View style={[s.workIcon, { backgroundColor: colors.primary + '18' }]}>
+        <Feather name="credit-card" size={17} color={colors.primary} />
+      </View>
+      <View style={s.workContent}>
+        <View style={s.workHeader}>
+          <Text style={[s.workTitle, { color: colors.foreground }]}>{payment.supplierName}</Text>
+          <Text style={[s.workAmount, { color: colors.primary }]}>{formatJOD(payment.amount)}</Text>
+        </View>
+        <Text style={[s.workMeta, { color: colors.mutedForeground }]}>
+          {format(new Date(`${payment.date}T12:00:00`), 'dd MMM yyyy', { locale: ar })}
+          {payment.createdByName ? ` • سجّلها ${payment.createdByName}` : ''}
+        </Text>
+        {payment.notes ? <Text style={[s.workNotes, { color: colors.mutedForeground }]}>{payment.notes}</Text> : null}
+      </View>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
   center:           { flex: 1, justifyContent: 'center', alignItems: 'center' },
   container:        { flex: 1 },
@@ -1965,6 +2007,9 @@ const s = StyleSheet.create({
   laborTotalValue:  { fontFamily: 'Cairo_700Bold', fontSize: 18 },
   laborSectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 16, marginTop: 8, marginBottom: 10 },
   emptyLaborText:  { fontFamily: 'Cairo_400Regular', fontSize: 13, textAlign: 'center', paddingVertical: 16 },
+  projectPaymentsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', borderBottomWidth: 1, paddingBottom: 8, marginTop: 24, marginBottom: 10 },
+  projectPaymentsTotal: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
+  projectPaymentRow: { flexDirection: 'row', alignItems: 'flex-start', padding: 12, borderRadius: 12, borderWidth: 1, marginBottom: 8 },
   workItem:        { flexDirection: 'row', alignItems: 'flex-start', padding: 14, borderRadius: 12, borderWidth: 1, marginBottom: 10 },
   workIcon:        { width: 38, height: 38, borderRadius: 19, justifyContent: 'center', alignItems: 'center', marginRight: 10 },
   workContent:     { flex: 1 },

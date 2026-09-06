@@ -131,6 +131,20 @@ export interface ReorderProjectsRequest {
   projectIds: number[];
 }
 
+export interface SupplierPayment {
+  id: number;
+  supplierId: number;
+  supplierName: string;
+  projectId: number | null;
+  projectName: string | null;
+  date: string;
+  amount: number;
+  notes?: string | null;
+  createdBy: number;
+  createdByName: string;
+  createdAt: string;
+}
+
 export interface CostItem {
   itemName: string;
   quantity: number | null;
@@ -254,6 +268,7 @@ export interface ProjectSummary {
   totalPours: number;
   totalMaterials: number;
   totalPayments: number;
+  supplierPayments: SupplierPayment[];
   profitMargin: number;
   totalWithMargin: number;
   costs: CostEntry[];
@@ -473,21 +488,11 @@ export interface SupplierUpdate {
   active?: boolean;
 }
 
-export interface SupplierPayment {
-  id: number;
-  supplierId: number;
-  date: string;
-  amount: number;
-  notes?: string | null;
-  createdBy: number;
-  createdByName: string;
-  createdAt: string;
-}
-
 export interface SupplierPaymentInput {
   date: string;
   /** @exclusiveMinimum 0 */
   amount: number;
+  projectId?: number | null;
   notes?: string;
 }
 
@@ -495,6 +500,7 @@ export interface SupplierPaymentUpdate {
   date?: string;
   /** @exclusiveMinimum 0 */
   amount?: number;
+  projectId?: number | null;
   notes?: string;
 }
 
@@ -918,6 +924,20 @@ to?: ToParamParameter;
 
 export type ListCraftsmenParams = {
 category?: string;
+};
+
+export type GetSupplierParams = {
+/**
+ * @minimum 1
+ */
+projectId?: number;
+};
+
+export type ListSupplierPaymentsParams = {
+/**
+ * @minimum 1
+ */
+projectId?: number;
 };
 
 export type ListFormworkEntriesParams = {

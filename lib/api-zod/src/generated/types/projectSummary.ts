@@ -10,6 +10,7 @@ import type { FormworkEntry } from './formworkEntry';
 import type { Payment } from './payment';
 import type { PourEntry } from './pourEntry';
 import type { Project } from './project';
+import type { SupplierPayment } from './supplierPayment';
 
 export interface ProjectSummary {
   project: Project;
@@ -18,6 +19,7 @@ export interface ProjectSummary {
   totalPours: number;
   totalMaterials: number;
   totalPayments: number;
+  supplierPayments: SupplierPayment[];
   profitMargin: number;
   totalWithMargin: number;
   costs: CostEntry[];

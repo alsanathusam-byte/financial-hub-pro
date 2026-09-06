@@ -50,6 +50,7 @@ import type {
   GetCraftsmanReportParams,
   GetProjectSummaryParams,
   GetSupervisorReportParams,
+  GetSupplierParams,
   HealthStatus,
   ListAccountantPaymentsParams,
   ListBudgetsParams,
@@ -59,6 +60,7 @@ import type {
   ListLogsParams,
   ListPaymentsParams,
   ListPourEntriesParams,
+  ListSupplierPaymentsParams,
   LogEntry,
   LoginRequest,
   LoginResponse,
@@ -1827,20 +1829,29 @@ export const useCreateSupplier = <TError = ErrorType<unknown>,
       return useMutation(getCreateSupplierMutationOptions(options));
     }
 
-export const getGetSupplierUrl = (id: number,) => {
+export const getGetSupplierUrl = (id: number,
+    params?: GetSupplierParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/suppliers/${id}`
+  return stringifiedParams.length > 0 ? `/api/suppliers/${id}?${stringifiedParams}` : `/api/suppliers/${id}`
 }
 
 /**
  * @summary Get supplier details (manager only)
  */
-export const getSupplier = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<SupplierDetails> => {
+export const getSupplier = async (id: number,
+    params?: GetSupplierParams, options?: Parameters<typeof customFetch>[1]): Promise<SupplierDetails> => {
 
-  return customFetch<SupplierDetails>(getGetSupplierUrl(id),
+  return customFetch<SupplierDetails>(getGetSupplierUrl(id,params),
   {
     ...options,
     method: 'GET'
@@ -1853,23 +1864,25 @@ export const getSupplier = async (id: number, options?: Parameters<typeof custom
 
 
 
-export const getGetSupplierQueryKey = (id: number,) => {
+export const getGetSupplierQueryKey = (id: number,
+    params?: GetSupplierParams,) => {
     return [
-    `/api/suppliers/${id}`
+    `/api/suppliers/${id}`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetSupplierQueryOptions = <TData = Awaited<ReturnType<typeof getSupplier>>, TError = ErrorType<void>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSupplier>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getGetSupplierQueryOptions = <TData = Awaited<ReturnType<typeof getSupplier>>, TError = ErrorType<void>>(id: number,
+    params?: GetSupplierParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSupplier>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetSupplierQueryKey(id);
+  const queryKey =  queryOptions?.queryKey ?? getGetSupplierQueryKey(id,params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSupplier>>> = ({ signal }) => getSupplier(id, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSupplier>>> = ({ signal }) => getSupplier(id,params, { signal, ...requestOptions });
 
 
 
@@ -1887,11 +1900,12 @@ export type GetSupplierQueryError = ErrorType<void>
  */
 
 export function useGetSupplier<TData = Awaited<ReturnType<typeof getSupplier>>, TError = ErrorType<void>>(
- id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSupplier>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+ id: number,
+    params?: GetSupplierParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSupplier>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getGetSupplierQueryOptions(id,options)
+  const queryOptions = getGetSupplierQueryOptions(id,params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
@@ -2047,20 +2061,29 @@ export const useDeleteSupplier = <TError = ErrorType<void>,
       return useMutation(getDeleteSupplierMutationOptions(options));
     }
 
-export const getListSupplierPaymentsUrl = (id: number,) => {
+export const getListSupplierPaymentsUrl = (id: number,
+    params?: ListSupplierPaymentsParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/suppliers/${id}/payments`
+  return stringifiedParams.length > 0 ? `/api/suppliers/${id}/payments?${stringifiedParams}` : `/api/suppliers/${id}/payments`
 }
 
 /**
  * @summary List supplier payments (manager only)
  */
-export const listSupplierPayments = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<SupplierPayment[]> => {
+export const listSupplierPayments = async (id: number,
+    params?: ListSupplierPaymentsParams, options?: Parameters<typeof customFetch>[1]): Promise<SupplierPayment[]> => {
 
-  return customFetch<SupplierPayment[]>(getListSupplierPaymentsUrl(id),
+  return customFetch<SupplierPayment[]>(getListSupplierPaymentsUrl(id,params),
   {
     ...options,
     method: 'GET'
@@ -2073,23 +2096,25 @@ export const listSupplierPayments = async (id: number, options?: Parameters<type
 
 
 
-export const getListSupplierPaymentsQueryKey = (id: number,) => {
+export const getListSupplierPaymentsQueryKey = (id: number,
+    params?: ListSupplierPaymentsParams,) => {
     return [
-    `/api/suppliers/${id}/payments`
+    `/api/suppliers/${id}/payments`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getListSupplierPaymentsQueryOptions = <TData = Awaited<ReturnType<typeof listSupplierPayments>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSupplierPayments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getListSupplierPaymentsQueryOptions = <TData = Awaited<ReturnType<typeof listSupplierPayments>>, TError = ErrorType<unknown>>(id: number,
+    params?: ListSupplierPaymentsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSupplierPayments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getListSupplierPaymentsQueryKey(id);
+  const queryKey =  queryOptions?.queryKey ?? getListSupplierPaymentsQueryKey(id,params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSupplierPayments>>> = ({ signal }) => listSupplierPayments(id, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSupplierPayments>>> = ({ signal }) => listSupplierPayments(id,params, { signal, ...requestOptions });
 
 
 
@@ -2107,11 +2132,12 @@ export type ListSupplierPaymentsQueryError = ErrorType<unknown>
  */
 
 export function useListSupplierPayments<TData = Awaited<ReturnType<typeof listSupplierPayments>>, TError = ErrorType<unknown>>(
- id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSupplierPayments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+ id: number,
+    params?: ListSupplierPaymentsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSupplierPayments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getListSupplierPaymentsQueryOptions(id,options)
+  const queryOptions = getListSupplierPaymentsQueryOptions(id,params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

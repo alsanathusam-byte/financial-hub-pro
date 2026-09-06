@@ -1,8 +1,9 @@
 import { Router, type IRouter, type Response } from "express";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import {
   db,
   costsTable,
+  projectsTable,
   supplierPaymentsTable,
   suppliersTable,
 } from "@workspace/db";
@@ -45,13 +46,17 @@ function toApiSupplier(
   };
 }
 
-function toApiPayment(
+export function toApiPayment(
   payment: typeof supplierPaymentsTable.$inferSelect,
   names: Awaited<ReturnType<typeof lookupNames>>,
+  supplierName: string,
 ): Record<string, unknown> {
   return {
     id: payment.id,
     supplierId: payment.supplierId,
+    supplierName,
+    projectId: payment.projectId,
+    projectName: payment.projectId ? (names.projects.get(payment.projectId) ?? null) : null,
     date: payment.date,
     amount: Number(payment.amount),
     notes: payment.notes,
@@ -61,15 +66,32 @@ function toApiPayment(
   };
 }
 
-async function getSupplierTotals(supplierId: number): Promise<SupplierTotals> {
+async function getSupplierTotals(supplierId: number, projectId?: number): Promise<SupplierTotals> {
+  const costWhere = projectId === undefined
+    ? eq(costsTable.supplierId, supplierId)
+    : and(eq(costsTable.supplierId, supplierId), eq(costsTable.projectId, projectId));
+  const paymentWhere = projectId === undefined
+    ? eq(supplierPaymentsTable.supplierId, supplierId)
+    : and(eq(supplierPaymentsTable.supplierId, supplierId), eq(supplierPaymentsTable.projectId, projectId));
   const [costs, payments] = await Promise.all([
-    db.select({ amount: costsTable.amount }).from(costsTable).where(eq(costsTable.supplierId, supplierId)),
-    db.select({ amount: supplierPaymentsTable.amount }).from(supplierPaymentsTable).where(eq(supplierPaymentsTable.supplierId, supplierId)),
+    db.select({ amount: costsTable.amount }).from(costsTable).where(costWhere),
+    db.select({ amount: supplierPaymentsTable.amount }).from(supplierPaymentsTable).where(paymentWhere),
   ]);
   return {
     purchaseTotal: costs.reduce((sum, cost) => sum + Number(cost.amount), 0),
     paidTotal: payments.reduce((sum, payment) => sum + Number(payment.amount), 0),
   };
+}
+
+function parseProjectId(value: unknown): number | undefined | null {
+  if (value === undefined || value === null || value === "") return undefined;
+  const projectId = Number(value);
+  return Number.isInteger(projectId) && projectId > 0 ? projectId : null;
+}
+
+async function projectExists(projectId: number): Promise<boolean> {
+  const [project] = await db.select({ id: projectsTable.id }).from(projectsTable).where(eq(projectsTable.id, projectId));
+  return Boolean(project);
 }
 
 async function findSupplier(id: number) {
@@ -111,14 +133,29 @@ router.get("/suppliers/:id", requireRole("manager"), async (req: AuthedRequest, 
     res.status(400).json({ message: "معرف غير صالح" });
     return;
   }
+  const projectId = parseProjectId(req.query["projectId"]);
+  if (projectId === null) {
+    res.status(400).json({ message: "معرف المشروع غير صالح" });
+    return;
+  }
+  if (projectId !== undefined && !await projectExists(projectId)) {
+    res.status(404).json({ message: "المشروع غير موجود" });
+    return;
+  }
   const supplier = await findSupplier(id);
   if (!supplier) {
     res.status(404).json({ message: "المورد غير موجود" });
     return;
   }
+  const costWhere = projectId === undefined
+    ? eq(costsTable.supplierId, id)
+    : and(eq(costsTable.supplierId, id), eq(costsTable.projectId, projectId));
+  const paymentWhere = projectId === undefined
+    ? eq(supplierPaymentsTable.supplierId, id)
+    : and(eq(supplierPaymentsTable.supplierId, id), eq(supplierPaymentsTable.projectId, projectId));
   const [costs, payments, names] = await Promise.all([
-    db.select().from(costsTable).where(eq(costsTable.supplierId, id)).orderBy(desc(costsTable.date), desc(costsTable.id)),
-    db.select().from(supplierPaymentsTable).where(eq(supplierPaymentsTable.supplierId, id)).orderBy(desc(supplierPaymentsTable.date), desc(supplierPaymentsTable.id)),
+    db.select().from(costsTable).where(costWhere).orderBy(desc(costsTable.date), desc(costsTable.id)),
+    db.select().from(supplierPaymentsTable).where(paymentWhere).orderBy(desc(supplierPaymentsTable.date), desc(supplierPaymentsTable.id)),
     lookupNames(),
   ]);
   const totals = {
@@ -128,7 +165,7 @@ router.get("/suppliers/:id", requireRole("manager"), async (req: AuthedRequest, 
   res.json({
     ...toApiSupplier(supplier, totals),
     costs: costs.map((cost) => toApiCost(cost, names)),
-    payments: payments.map((payment) => toApiPayment(payment, names)),
+    payments: payments.map((payment) => toApiPayment(payment, names, supplier.name)),
   });
 });
 
@@ -187,11 +224,24 @@ router.get("/suppliers/:id/payments", requireRole("manager"), async (req: Authed
     res.status(404).json({ message: "المورد غير موجود" });
     return;
   }
+  const projectId = parseProjectId(req.query["projectId"]);
+  if (projectId === null) {
+    res.status(400).json({ message: "معرف المشروع غير صالح" });
+    return;
+  }
+  if (projectId !== undefined && !await projectExists(projectId)) {
+    res.status(404).json({ message: "المشروع غير موجود" });
+    return;
+  }
+  const paymentWhere = projectId === undefined
+    ? eq(supplierPaymentsTable.supplierId, id)
+    : and(eq(supplierPaymentsTable.supplierId, id), eq(supplierPaymentsTable.projectId, projectId));
   const [rows, names] = await Promise.all([
-    db.select().from(supplierPaymentsTable).where(eq(supplierPaymentsTable.supplierId, id)).orderBy(desc(supplierPaymentsTable.date), desc(supplierPaymentsTable.id)),
+    db.select().from(supplierPaymentsTable).where(paymentWhere).orderBy(desc(supplierPaymentsTable.date), desc(supplierPaymentsTable.id)),
     lookupNames(),
   ]);
-  res.json(rows.map((payment) => toApiPayment(payment, names)));
+  const supplier = await findSupplier(id);
+  res.json(rows.map((payment) => toApiPayment(payment, names, supplier!.name)));
 });
 
 router.post("/suppliers/:id/payments", requireRole("manager"), async (req: AuthedRequest, res: Response): Promise<void> => {
@@ -205,8 +255,13 @@ router.post("/suppliers/:id/payments", requireRole("manager"), async (req: Authe
     res.status(404).json({ message: "المورد غير موجود" });
     return;
   }
+  if (parsed.data.projectId !== null && parsed.data.projectId !== undefined && !await projectExists(parsed.data.projectId)) {
+    res.status(404).json({ message: "المشروع غير موجود" });
+    return;
+  }
   const [row] = await db.insert(supplierPaymentsTable).values({
     supplierId,
+    projectId: parsed.data.projectId ?? null,
     date: parsed.data.date,
     amount: String(parsed.data.amount),
     notes: parsed.data.notes?.trim() || null,
@@ -214,7 +269,8 @@ router.post("/suppliers/:id/payments", requireRole("manager"), async (req: Authe
   }).returning();
   await addLog(req.user!.id, "create", "supplier_payment", row!.id, `دفعة للمورد (${parsed.data.amount} د.أ)`);
   const names = await lookupNames();
-  res.status(201).json(toApiPayment(row!, names));
+  const supplier = await findSupplier(supplierId);
+  res.status(201).json(toApiPayment(row!, names, supplier!.name));
 });
 
 router.patch("/supplier-payments/:id", requireAuth, requireRole("manager"), async (req: AuthedRequest, res: Response): Promise<void> => {
@@ -225,17 +281,26 @@ router.patch("/supplier-payments/:id", requireAuth, requireRole("manager"), asyn
     return;
   }
   const update: Record<string, unknown> = {};
+  const [existingPayment] = await db.select().from(supplierPaymentsTable).where(eq(supplierPaymentsTable.id, id));
+  if (!existingPayment) {
+    res.status(404).json({ message: "الدفعة غير موجودة" });
+    return;
+  }
+  if (parsed.data.projectId !== undefined) {
+    if (parsed.data.projectId !== null && !await projectExists(parsed.data.projectId)) {
+      res.status(404).json({ message: "المشروع غير موجود" });
+      return;
+    }
+    update["projectId"] = parsed.data.projectId;
+  }
   if (parsed.data.date !== undefined) update["date"] = parsed.data.date;
   if (parsed.data.amount !== undefined) update["amount"] = String(parsed.data.amount);
   if (parsed.data.notes !== undefined) update["notes"] = parsed.data.notes.trim() || null;
   const [row] = await db.update(supplierPaymentsTable).set(update).where(eq(supplierPaymentsTable.id, id)).returning();
-  if (!row) {
-    res.status(404).json({ message: "الدفعة غير موجودة" });
-    return;
-  }
   await addLog(req.user!.id, "update", "supplier_payment", id, `تعديل دفعة المورد (${Number(row.amount)} د.أ)`);
   const names = await lookupNames();
-  res.json(toApiPayment(row, names));
+  const supplier = await findSupplier(row!.supplierId);
+  res.json(toApiPayment(row!, names, supplier!.name));
 });
 
 router.delete("/supplier-payments/:id", requireAuth, requireRole("manager"), async (req: AuthedRequest, res: Response): Promise<void> => {
