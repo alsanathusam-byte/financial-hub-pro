@@ -10,11 +10,12 @@ export interface CostItem {
   itemName: string;
   quantity: number | null;
   unitPrice: number | null;
+  /** Derived line total from quantity multiplied by unit price when both are available */
   totalPrice: number | null;
-  /** Quantity multiplied by unit price for verification only */
+  /** Server-calculated quantity multiplied by unit price */
   calculatedTotal?: number | null;
-  /** Printed line total minus calculated total */
+  /** Legacy comparison value when an older printed total is available */
   difference?: number | null;
-  /** Whether the printed and calculated totals differ by more than 0.01 */
+  /** Legacy comparison flag for older printed totals */
   hasMismatch?: boolean;
 }

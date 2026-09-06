@@ -46,6 +46,7 @@ type InvoiceLineItem = {
 };
 
 const INVOICE_MISMATCH_TOLERANCE = 0.01;
+const MAX_INVOICE_IMAGES = 20;
 
 const ANALYZABLE_IMAGE_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
 
@@ -56,15 +57,20 @@ function toNumericInput(value: number): string {
 function getCalculatedLineItemTotal(item: Pick<InvoiceLineItem, 'quantity' | 'unitPrice'>): number | null {
   const quantity = parseFloat(item.quantity);
   const unitPrice = parseFloat(item.unitPrice);
-  return !isNaN(quantity) && quantity > 0 && !isNaN(unitPrice) && unitPrice > 0
+  return !isNaN(quantity) && quantity >= 0 && !isNaN(unitPrice) && unitPrice >= 0
     ? quantity * unitPrice
     : null;
 }
 
 function getLineItemTotal(item: Pick<InvoiceLineItem, 'quantity' | 'unitPrice' | 'totalPrice'>): number | null {
-  const explicitTotal = parseFloat(item.totalPrice);
-  if (!isNaN(explicitTotal) && explicitTotal >= 0) return explicitTotal;
-  return null;
+  return getCalculatedLineItemTotal(item);
+}
+
+function getCostItemTotal(item: Pick<CostItem, 'quantity' | 'unitPrice' | 'totalPrice'>): number | null {
+  if (item.quantity !== null && item.quantity >= 0 && item.unitPrice !== null && item.unitPrice >= 0) {
+    return Math.round((item.quantity * item.unitPrice + Number.EPSILON) * 100) / 100;
+  }
+  return item.totalPrice !== null && item.totalPrice >= 0 ? item.totalPrice : null;
 }
 
 function getDeclaredLineItemTotal(item: Pick<InvoiceLineItem, 'totalPrice'>): number | null {
@@ -137,7 +143,6 @@ export default function ManagerProjectDetails() {
   const [selectedCraftsmanId, setSelectedCraftsmanId] = useState<number | null>(null);
   const [invoiceImages, setInvoiceImages] = useState<InvoiceImage[]>([]);
   const [invoiceAnalysis, setInvoiceAnalysis] = useState<InvoiceLineItem[]>([]);
-  const [invoiceAnalysisTotals, setInvoiceAnalysisTotals] = useState<Record<number, string>>({});
   const [invoiceAnalysisError, setInvoiceAnalysisError] = useState<string | null>(null);
   const [viewingInvoiceImages, setViewingInvoiceImages] = useState<string[] | null>(null);
   const [viewingCostDetails, setViewingCostDetails] = useState<CostEntry | null>(null);
@@ -332,9 +337,16 @@ export default function ManagerProjectDetails() {
       Alert.alert('تعذر قراءة الصورة', 'اختر صورة أخرى وحاول مجددًا.');
       return;
     }
-    setInvoiceImages((current) => [...current, ...pickedImages].slice(0, 10));
+    const availableSlots = MAX_INVOICE_IMAGES - invoiceImages.length;
+    if (availableSlots <= 0) {
+      Alert.alert('الحد الأقصى للصور', `يمكن إدخال ${MAX_INVOICE_IMAGES} صورة فاتورة كحد أقصى.`);
+      return;
+    }
+    if (pickedImages.length > availableSlots) {
+      Alert.alert('تم بلوغ الحد الأقصى', `تمت إضافة أول ${availableSlots} صور فقط. الحد الأقصى هو ${MAX_INVOICE_IMAGES} صورة.`);
+    }
+    setInvoiceImages((current) => [...current, ...pickedImages.slice(0, availableSlots)].slice(0, MAX_INVOICE_IMAGES));
     setInvoiceAnalysis([]);
-    setInvoiceAnalysisTotals({});
     setInvoiceAnalysisError(null);
   };
 
@@ -363,7 +375,7 @@ export default function ManagerProjectDetails() {
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: false,
       allowsMultipleSelection: true,
-      selectionLimit: 10,
+      selectionLimit: MAX_INVOICE_IMAGES,
       quality: 1,
       base64: true,
       preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
@@ -403,26 +415,22 @@ export default function ManagerProjectDetails() {
         itemName: item.itemName,
         quantity: item.quantity !== null ? toNumericInput(item.quantity) : '',
         unitPrice: item.unitPrice !== null ? toNumericInput(item.unitPrice) : '',
-        totalPrice: item.totalPrice !== null ? toNumericInput(item.totalPrice) : '',
-        calculatedTotal: item.calculatedTotal ?? null,
-        difference: item.difference ?? null,
-        hasMismatch: item.hasMismatch ?? false,
+         totalPrice: item.quantity !== null && item.unitPrice !== null
+           ? toNumericInput(Math.round((item.quantity * item.unitPrice + Number.EPSILON) * 100) / 100)
+           : '',
+         calculatedTotal: item.quantity !== null && item.unitPrice !== null
+           ? Math.round((item.quantity * item.unitPrice + Number.EPSILON) * 100) / 100
+           : null,
+         difference: null,
+         hasMismatch: false,
       })));
-      const invoiceTotals = analyzedInvoices.reduce<Record<number, string>>((totals, invoice) => {
-        if (invoice.invoiceTotal !== null && invoice.invoiceTotal !== undefined && Number.isFinite(invoice.invoiceTotal)) {
-          totals[invoice.imageIndex] = toNumericInput(invoice.invoiceTotal);
-        }
-        return totals;
-      }, {});
       setInvoiceAnalysis(lineItems);
-      setInvoiceAnalysisTotals(invoiceTotals);
       setCostHasQty(false);
       setCostQty('');
       setCostUnitPrice('');
       setCostDesc(lineItems.map((item) => item.itemName).join('، '));
     } catch {
       setInvoiceAnalysis([]);
-      setInvoiceAnalysisTotals({});
       setInvoiceAnalysisError('تعذر تحليل الفاتورة. تأكد من وضوح الصور وحاول مرة أخرى.');
     }
   };
@@ -438,12 +446,9 @@ export default function ManagerProjectDetails() {
       if (field === 'quantity' || field === 'unitPrice') {
         const calculatedTotal = getCalculatedLineItemTotal(updated);
         updated.calculatedTotal = calculatedTotal;
-        const declaredTotal = getDeclaredLineItemTotal(updated);
-        updated.difference = calculatedTotal !== null && declaredTotal !== null
-          ? declaredTotal - calculatedTotal
-          : null;
-        updated.hasMismatch = updated.difference !== null
-          && Math.abs(updated.difference) > INVOICE_MISMATCH_TOLERANCE;
+        updated.totalPrice = calculatedTotal === null ? '' : toNumericInput(calculatedTotal);
+        updated.difference = null;
+        updated.hasMismatch = false;
       }
       return updated;
     }));
@@ -467,45 +472,18 @@ export default function ManagerProjectDetails() {
     }]);
   };
 
-  const updateInvoiceAnalysisTotal = (invoiceIndex: number, value: string) => {
-    setInvoiceAnalysisTotals((totals) => ({ ...totals, [invoiceIndex]: value }));
-  };
-
   const invoiceItemsTotal = useMemo(() => {
     if (invoiceAnalysis.length === 0) return null;
+    const validItems = invoiceAnalysis.filter((item) => item.itemName.trim());
+    if (validItems.length === 0) return null;
     let total = 0;
-    let hasValue = false;
-    for (const item of invoiceAnalysis) {
+    for (const item of validItems) {
       const itemTotal = getLineItemTotal(item);
-      if (itemTotal !== null) {
-        total += itemTotal;
-        hasValue = true;
-      }
+      if (itemTotal === null) return null;
+      total += itemTotal;
     }
-    return hasValue ? total : null;
+    return total;
   }, [invoiceAnalysis]);
-
-  const invoiceComparisons = useMemo(() => {
-    const totals = new Map<number, number>();
-    for (const item of invoiceAnalysis) {
-      const itemTotal = getCalculatedLineItemTotal(item);
-      if (itemTotal !== null) totals.set(item.invoiceIndex, (totals.get(item.invoiceIndex) ?? 0) + itemTotal);
-    }
-    return Array.from(new Set(invoiceAnalysis.map((item) => item.invoiceIndex))).map((invoiceIndex) => {
-      const calculatedTotal = totals.get(invoiceIndex) ?? 0;
-      const expectedRaw = parseFloat(invoiceAnalysisTotals[invoiceIndex] ?? '');
-      const expectedTotal = !isNaN(expectedRaw) && expectedRaw >= 0 ? expectedRaw : null;
-      return {
-        invoiceIndex,
-        calculatedTotal,
-        expectedTotal,
-        mismatch: isInvoiceMismatch(calculatedTotal, expectedTotal),
-      };
-    });
-  }, [invoiceAnalysis, invoiceAnalysisTotals]);
-
-  const getInvoiceComparison = (invoiceIndex: number) =>
-    invoiceComparisons.find((comparison) => comparison.invoiceIndex === invoiceIndex);
 
   const isLineItemMismatch = (item: InvoiceLineItem) => {
     const calculatedTotal = getCalculatedLineItemTotal(item);
@@ -521,15 +499,12 @@ export default function ManagerProjectDetails() {
     // Determine final amount
     let finalCostAmount: number;
     if (validInvoiceItems.length > 0) {
-      const printedInvoiceTotal = Object.values(invoiceAnalysisTotals)
-        .map((value) => parseFloat(value))
-        .filter((value) => Number.isFinite(value) && value >= 0)
-        .reduce((sum, value) => sum + value, 0);
-      if (printedInvoiceTotal <= 0 && (invoiceItemsTotal === null || invoiceItemsTotal <= 0)) {
-        Alert.alert('بيانات ناقصة', 'أدخل مبلغًا مطبوعًا واضحًا للفاتورة أو لأحد البنود قبل الحفظ.');
+      if (validInvoiceItems.some((item) => getLineItemTotal(item) === null)) {
+        Alert.alert('بيانات ناقصة', 'أدخل الكمية والسعر الإفرادي لكل بند حتى يُحسب الإجمالي تلقائيًا.');
         return;
       }
-      finalCostAmount = printedInvoiceTotal > 0 ? printedInvoiceTotal : invoiceItemsTotal!;
+      if (invoiceItemsTotal === null || invoiceItemsTotal <= 0) return;
+      finalCostAmount = invoiceItemsTotal;
     } else if (costHasQty) {
       if (computedCostTotal === null) return; // qty/price not filled
       finalCostAmount = computedCostTotal;
@@ -569,8 +544,8 @@ export default function ManagerProjectDetails() {
           const totalPrice = getLineItemTotal(item);
           return {
             itemName: item.itemName.trim(),
-            quantity: !isNaN(quantity) && quantity > 0 ? quantity : null,
-            unitPrice: !isNaN(unitPrice) && unitPrice > 0 ? unitPrice : null,
+            quantity: !isNaN(quantity) && quantity >= 0 ? quantity : null,
+            unitPrice: !isNaN(unitPrice) && unitPrice >= 0 ? unitPrice : null,
             totalPrice,
             calculatedTotal: item.calculatedTotal,
             difference: item.difference,
@@ -595,10 +570,7 @@ export default function ManagerProjectDetails() {
           return {
             invoiceIndex,
             invoicePhotoUrl: photoUrls[invoiceIndex] ?? null,
-             invoiceTotal: (() => {
-               const value = parseFloat(invoiceAnalysisTotals[invoiceIndex] ?? '');
-               return !isNaN(value) && value >= 0 ? value : null;
-             })(),
+             invoiceTotal: items.reduce((sum, item) => sum + (item.totalPrice ?? 0), 0),
             items,
             subtotal: items.reduce((sum, item) => sum + (item.totalPrice ?? 0), 0),
           };
@@ -628,8 +600,7 @@ export default function ManagerProjectDetails() {
           setIsAddCostMode(false);
           setCostAmount(''); setCostDesc(''); setCostSupplierId(null); setCostHasQty(false);
           setCostQty(''); setCostUnitPrice('');
-          setInvoiceImages([]); setInvoiceAnalysis([]); setInvoiceAnalysisError(null);
-           setInvoiceAnalysisTotals({});
+           setInvoiceImages([]); setInvoiceAnalysis([]); setInvoiceAnalysisError(null);
           setSelectedCraftsmanId(null);
           invalidate();
         }
@@ -710,7 +681,7 @@ export default function ManagerProjectDetails() {
   const updateEditInvoiceItem = (
     invoiceIndex: number,
     itemIndex: number,
-    field: keyof CostItem,
+    field: 'itemName' | 'quantity' | 'unitPrice',
     value: string,
   ) => {
     setEditInvoiceGroups((groups) => groups.map((group) => {
@@ -725,7 +696,11 @@ export default function ManagerProjectDetails() {
             ...item,
             [field]: Number.isFinite(numericValue) ? numericValue : null,
           };
-          return updated;
+           const totalPrice = updated.quantity !== null && updated.quantity >= 0
+             && updated.unitPrice !== null && updated.unitPrice >= 0
+             ? Math.round((updated.quantity * updated.unitPrice + Number.EPSILON) * 100) / 100
+             : null;
+           return { ...updated, totalPrice };
         }),
       };
     }));
@@ -750,22 +725,21 @@ export default function ManagerProjectDetails() {
     )));
   };
 
-  const updateEditInvoiceTotal = (invoiceIndex: number, value: string) => {
-    setEditInvoiceGroups((groups) => groups.map((group) => (
-      group.invoiceIndex === invoiceIndex
-        ? { ...group, invoiceTotal: value.trim() === '' ? null : Number(value) || null }
-        : group
-    )));
-  };
-
   const editInvoiceItemsTotal = useMemo(() => editInvoiceGroups.reduce((sum, group) => (
     sum + group.items.reduce((groupSum, item) => {
-      return groupSum + (item.totalPrice !== null && Number.isFinite(item.totalPrice) ? item.totalPrice : 0);
+      return groupSum + (getCostItemTotal(item) ?? 0);
     }, 0)
   ), 0), [editInvoiceGroups]);
 
   const handleSaveCost = () => {
     if (!editingCost) return;
+    const hasIncompleteInvoiceItem = editInvoiceGroups.some((group) =>
+      group.items.some((item) => item.itemName.trim() && getCostItemTotal(item) === null)
+    );
+    if (hasIncompleteInvoiceItem) {
+      Alert.alert('بيانات ناقصة', 'أدخل الكمية والسعر الإفرادي لكل بند حتى يُحسب الإجمالي تلقائيًا.');
+      return;
+    }
     let finalAmount: number;
     let finalDesc: string;
     if (editCostHasQty) {
@@ -777,24 +751,27 @@ export default function ManagerProjectDetails() {
       if (isNaN(finalAmount) || finalAmount <= 0) return;
       finalDesc = editCostDesc.trim();
     }
-    const normalizedGroups = editInvoiceGroups.length > 0
-      ? editInvoiceGroups.map((group) => ({
-          ...group,
-          items: group.items
-            .filter((item) => item.itemName.trim())
-            .map((item) => ({
-              itemName: item.itemName.trim(),
-              quantity: item.quantity,
-              unitPrice: item.unitPrice,
-              totalPrice: item.totalPrice,
-            })),
-          subtotal: group.items.reduce((sum, item) => (
-            sum + (item.totalPrice !== null && Number.isFinite(item.totalPrice) ? item.totalPrice : 0)
-          ), 0),
-        }))
-      : undefined;
-    if (normalizedGroups?.some((group) => group.items.length > 0)) {
-      finalAmount = normalizedGroups.reduce((sum, group) => sum + group.subtotal, 0);
+     const normalizedGroups = editInvoiceGroups.length > 0
+       ? editInvoiceGroups.map((group) => {
+           const items = group.items
+             .filter((item) => item.itemName.trim())
+             .map((item) => ({
+               itemName: item.itemName.trim(),
+               quantity: item.quantity,
+               unitPrice: item.unitPrice,
+               totalPrice: getCostItemTotal(item),
+             }));
+           const subtotal = items.reduce((sum, item) => sum + (item.totalPrice ?? 0), 0);
+           return {
+             ...group,
+             invoiceTotal: items.length > 0 ? subtotal : null,
+             items,
+             subtotal,
+           };
+         })
+       : undefined;
+     if (normalizedGroups?.some((group) => group.items.length > 0)) {
+       finalAmount = normalizedGroups.reduce((sum, group) => sum + group.subtotal, 0);
     }
     updateCostMutation.mutate(
       {
@@ -1075,7 +1052,7 @@ export default function ManagerProjectDetails() {
             {invoiceImages.length > 0 && (
               <>
                 <Text style={[s.selectedPhotoText, { color: colors.primary }]}>
-                  تم اختيار {invoiceImages.length} {invoiceImages.length === 1 ? 'صورة' : 'صور'}
+                   تم اختيار {invoiceImages.length} {invoiceImages.length === 1 ? 'صورة' : 'صور'} من أصل {MAX_INVOICE_IMAGES}
                 </Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.invoiceThumbnailList}>
                   {invoiceImages.map((image, index) => (
@@ -1089,7 +1066,6 @@ export default function ManagerProjectDetails() {
                         onPress={() => {
                           setInvoiceImages((items) => items.filter((_, itemIndex) => itemIndex !== index));
                           setInvoiceAnalysis([]);
-                          setInvoiceAnalysisTotals({});
                           setInvoiceAnalysisError(null);
                         }}
                       >
@@ -1125,34 +1101,9 @@ export default function ManagerProjectDetails() {
                         <Text style={[s.invoiceGroupLabel, { color: colors.primary }]}>
                           فاتورة {item.invoiceIndex + 1}
                         </Text>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <Text style={[s.analysisResultText, { color: colors.mutedForeground, flex: 1 }]}>
-                            الإجمالي المذكور في الفاتورة
-                          </Text>
-                          <TextInput
-                            style={[s.input, { flex: 1, height: 38, paddingHorizontal: 8, backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                            value={invoiceAnalysisTotals[item.invoiceIndex] ?? ''}
-                            onChangeText={(value) => updateInvoiceAnalysisTotal(item.invoiceIndex, value)}
-                            placeholder="غير واضح"
-                            placeholderTextColor={colors.mutedForeground}
-                            keyboardType="decimal-pad"
-                            textAlign="right"
-                          />
-                        </View>
-                        {(() => {
-                          const comparison = getInvoiceComparison(item.invoiceIndex);
-                          if (!comparison) return null;
-                          return (
-                            <Text style={[s.analysisHint, { color: comparison.mismatch ? colors.destructive : colors.primary }]}>
-                              المحسوب من البنود: {formatJOD(comparison.calculatedTotal)}
-                              {comparison.expectedTotal === null
-                                ? ' — أدخل إجمالي الفاتورة للمقارنة'
-                                : comparison.mismatch
-                                  ? ` — يوجد فرق ${formatJOD(Math.abs(comparison.calculatedTotal - comparison.expectedTotal))}`
-                                  : ' — مطابق ضمن هامش 0.01 د.أ'}
-                            </Text>
-                          );
-                        })()}
+                        <Text style={[s.analysisHint, { color: colors.primary }]}>
+                          إجمالي الفاتورة يُحسب تلقائيًا من مجموع بنودها
+                        </Text>
                       </View>
                     )}
                     <View style={[
@@ -1200,33 +1151,24 @@ export default function ManagerProjectDetails() {
                           keyboardType="decimal-pad"
                           textAlign="right"
                         />
-                        <TextInput
-                          style={[s.input, s.invoiceLineItemField, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                          value={item.totalPrice}
-                          onChangeText={(value) => updateInvoiceLineItem(item.id, 'totalPrice', value)}
-                          placeholder="الإجمالي"
-                          placeholderTextColor={colors.mutedForeground}
-                          keyboardType="decimal-pad"
-                          textAlign="right"
-                        />
+                        <View style={[s.input, s.invoiceLineItemField, { backgroundColor: colors.card, borderColor: colors.border, justifyContent: 'center' }]}>
+                          <Text style={{ color: colors.primary, fontFamily: 'Cairo_700Bold', textAlign: 'right' }}>
+                            {getLineItemTotal(item) !== null ? formatJOD(getLineItemTotal(item)!) : 'يُحسب تلقائيًا'}
+                          </Text>
+                        </View>
                       </View>
                       {(() => {
                         const calculatedTotal = getCalculatedLineItemTotal(item);
-                        const declaredTotal = getDeclaredLineItemTotal(item);
-                        if (calculatedTotal === null || declaredTotal === null) {
+                        if (calculatedTotal === null) {
                           return (
                             <Text style={[s.analysisHint, { color: colors.mutedForeground }]}>
-                              لا يمكن إجراء المقارنة حتى تتوفر الكمية والسعر الإفرادي والإجمالي.
+                              أدخل الكمية والسعر الإفرادي لحساب إجمالي هذا البند.
                             </Text>
                           );
                         }
-                        const mismatch = isLineItemMismatch(item);
                         return (
-                          <Text style={[s.analysisHint, { color: mismatch ? colors.destructive : colors.primary }]}>
-                            المحسوب: {formatJOD(calculatedTotal)} — المذكور: {formatJOD(declaredTotal)}
-                            {mismatch
-                              ? ` — فرق ${formatJOD(Math.abs(declaredTotal - calculatedTotal))} ويحتاج مراجعة`
-                              : ' — مطابق ضمن هامش 0.01 د.أ'}
+                          <Text style={[s.analysisHint, { color: colors.primary }]}>
+                            الإجمالي المحتسب تلقائيًا: {formatJOD(calculatedTotal)}
                           </Text>
                         );
                       })()}
@@ -1240,7 +1182,7 @@ export default function ManagerProjectDetails() {
                 <View style={[s.invoiceTotalRow, { borderTopColor: colors.border }]}>
                   <Text style={[s.analysisResultText, { color: colors.mutedForeground }]}>إجمالي البنود</Text>
                   <Text style={[s.analysisResultText, { color: colors.primary }]}>
-                    {invoiceItemsTotal !== null ? formatJOD(invoiceItemsTotal) : 'غير واضح'}
+                    {invoiceItemsTotal !== null ? formatJOD(invoiceItemsTotal) : 'أدخل الكمية والسعر الإفرادي'}
                   </Text>
                 </View>
                 <Text style={[s.analysisHint, { color: colors.mutedForeground }]}>راجع القيم المعبأة قبل الحفظ.</Text>
@@ -1601,15 +1543,9 @@ export default function ManagerProjectDetails() {
                   {editInvoiceGroups.map((group) => (
                     <View key={group.invoiceIndex} style={{ marginTop: 8 }}>
                       <Text style={[s.invoiceGroupLabel, { color: colors.primary }]}>فاتورة {group.invoiceIndex + 1}</Text>
-                      <TextInput
-                        style={[s.input, { height: 40, marginBottom: 8, backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                        value={group.invoiceTotal === null || group.invoiceTotal === undefined ? '' : String(group.invoiceTotal)}
-                        onChangeText={(value) => updateEditInvoiceTotal(group.invoiceIndex, value)}
-                        placeholder="إجمالي الفاتورة المذكور"
-                        placeholderTextColor={colors.mutedForeground}
-                        keyboardType="decimal-pad"
-                        textAlign="right"
-                      />
+                      <Text style={[s.analysisHint, { color: colors.primary, marginBottom: 8 }]}>
+                        إجمالي الفاتورة يُحسب تلقائيًا من مجموع بنودها
+                      </Text>
                       {group.items.map((item, itemIndex) => (
                         <View key={`${group.invoiceIndex}_${itemIndex}`} style={[s.invoiceLineItem, { borderColor: colors.border }]}>
                           <View style={s.invoiceLineItemHeader}>
@@ -1627,7 +1563,7 @@ export default function ManagerProjectDetails() {
                             textAlign="right"
                           />
                           <View style={s.invoiceLineItemFields}>
-                            {(['quantity', 'unitPrice', 'totalPrice'] as const).map((field) => (
+                            {(['quantity', 'unitPrice'] as const).map((field) => (
                               <TextInput
                                 key={field}
                                 style={[s.input, s.invoiceLineItemField, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
@@ -1639,6 +1575,15 @@ export default function ManagerProjectDetails() {
                                 textAlign="right"
                               />
                             ))}
+                            <View style={[s.input, s.invoiceLineItemField, { backgroundColor: colors.card, borderColor: colors.border, justifyContent: 'center' }]}>
+                              <Text style={{ color: colors.primary, fontFamily: 'Cairo_700Bold', textAlign: 'right' }}>
+                                {item.quantity !== null && item.quantity >= 0 && item.unitPrice !== null && item.unitPrice >= 0
+                                  ? formatJOD(getCostItemTotal(item)!)
+                                  : item.totalPrice !== null
+                                    ? `محفوظ سابقًا: ${formatJOD(item.totalPrice)}`
+                                    : 'يُحسب تلقائيًا'}
+                              </Text>
+                            </View>
                           </View>
                         </View>
                       ))}
@@ -1646,6 +1591,12 @@ export default function ManagerProjectDetails() {
                         <Feather name="plus" size={16} color={colors.primary} />
                         <Text style={[s.addInvoiceItemText, { color: colors.primary }]}>إضافة بند</Text>
                       </Pressable>
+                      <View style={[s.invoiceTotalRow, { borderTopColor: colors.border }]}>
+                        <Text style={[s.analysisResultText, { color: colors.mutedForeground }]}>إجمالي الفاتورة</Text>
+                        <Text style={[s.analysisResultText, { color: colors.primary }]}>
+                          {formatJOD(group.items.reduce((sum, item) => sum + (getCostItemTotal(item) ?? 0), 0))}
+                        </Text>
+                      </View>
                     </View>
                   ))}
                   <View style={[s.invoiceTotalRow, { borderTopColor: colors.border }]}>

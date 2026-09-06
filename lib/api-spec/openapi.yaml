@@ -1643,10 +1643,10 @@ components:
         itemName: { type: string }
         quantity: { type: number, nullable: true }
         unitPrice: { type: number, nullable: true }
-        totalPrice: { type: number, nullable: true }
-        calculatedTotal: { type: number, nullable: true, description: Quantity multiplied by unit price for verification only }
-        difference: { type: number, nullable: true, description: Printed line total minus calculated total }
-        hasMismatch: { type: boolean, description: Whether the printed and calculated totals differ by more than 0.01 }
+        totalPrice: { type: number, nullable: true, description: Derived line total from quantity multiplied by unit price when both are available }
+        calculatedTotal: { type: number, nullable: true, description: Server-calculated quantity multiplied by unit price }
+        difference: { type: number, nullable: true, description: Legacy comparison value when an older printed total is available }
+        hasMismatch: { type: boolean, description: Legacy comparison flag for older printed totals }
       required: [itemName, quantity, unitPrice, totalPrice]
     CostInvoiceGroup:
       type: object
@@ -1881,7 +1881,7 @@ components:
         images:
           type: array
           minItems: 1
-          maxItems: 10
+          maxItems: 20
           items:
             $ref: "#/components/schemas/AnalyzeInvoiceImage"
       required: [images]

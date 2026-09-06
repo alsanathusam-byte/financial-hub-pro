@@ -10,7 +10,7 @@ import type { AnalyzeInvoiceImage } from './analyzeInvoiceImage';
 export interface AnalyzeInvoiceRequest {
   /**
      * @minItems 1
-     * @maxItems 10
+     * @maxItems 20
      */
   images: AnalyzeInvoiceImage[];
 }
