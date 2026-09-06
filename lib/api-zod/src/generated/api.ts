@@ -2084,14 +2084,20 @@ export const AnalyzeInvoicePhotoResponse = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
+  "difference": zod.number().nullish().describe('Declared line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the declared and calculated line totals differ by more than 0.01')
 }))
 })).min(1).describe('Items grouped by the input image, in the same order'),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
+  "difference": zod.number().nullish().describe('Declared line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the declared and calculated line totals differ by more than 0.01')
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
@@ -2099,7 +2105,10 @@ export const AnalyzeInvoicePhotoResponse = zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
-  "totalPrice": zod.number().nullable()
+  "totalPrice": zod.number().nullable(),
+  "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
+  "difference": zod.number().nullish().describe('Declared line total minus calculated total'),
+  "hasMismatch": zod.boolean().optional().describe('Whether the declared and calculated line totals differ by more than 0.01')
 }))
 })).min(1).optional()
 })

@@ -40,6 +40,9 @@ type InvoiceLineItem = {
   quantity: string;
   unitPrice: string;
   totalPrice: string;
+  calculatedTotal: number | null;
+  difference: number | null;
+  hasMismatch: boolean;
 };
 
 const INVOICE_MISMATCH_TOLERANCE = 0.01;
@@ -50,10 +53,17 @@ function toNumericInput(value: number): string {
   return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(3)));
 }
 
-function getLineItemTotal(item: Pick<InvoiceLineItem, 'quantity' | 'unitPrice' | 'totalPrice'>): number | null {
+function getCalculatedLineItemTotal(item: Pick<InvoiceLineItem, 'quantity' | 'unitPrice'>): number | null {
   const quantity = parseFloat(item.quantity);
   const unitPrice = parseFloat(item.unitPrice);
-  if (!isNaN(quantity) && quantity > 0 && !isNaN(unitPrice) && unitPrice > 0) return quantity * unitPrice;
+  return !isNaN(quantity) && quantity > 0 && !isNaN(unitPrice) && unitPrice > 0
+    ? quantity * unitPrice
+    : null;
+}
+
+function getLineItemTotal(item: Pick<InvoiceLineItem, 'quantity' | 'unitPrice' | 'totalPrice'>): number | null {
+  const calculatedTotal = getCalculatedLineItemTotal(item);
+  if (calculatedTotal !== null) return calculatedTotal;
   const explicitTotal = parseFloat(item.totalPrice);
   if (!isNaN(explicitTotal) && explicitTotal > 0) return explicitTotal;
   return null;
@@ -338,7 +348,7 @@ export default function ManagerProjectDetails() {
     }
     const result = await ImagePicker.launchCameraAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true, quality: 0.7, base64: true,
+      allowsEditing: true, quality: 1, base64: true,
     });
     if (!result.canceled) {
       addPickedInvoiceImages(result.assets);
@@ -356,7 +366,7 @@ export default function ManagerProjectDetails() {
       allowsEditing: false,
       allowsMultipleSelection: true,
       selectionLimit: 10,
-      quality: 0.7,
+      quality: 1,
       base64: true,
       preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
     });
@@ -396,6 +406,9 @@ export default function ManagerProjectDetails() {
         quantity: item.quantity !== null ? toNumericInput(item.quantity) : '',
         unitPrice: item.unitPrice !== null ? toNumericInput(item.unitPrice) : '',
         totalPrice: item.totalPrice !== null ? toNumericInput(item.totalPrice) : '',
+        calculatedTotal: item.calculatedTotal ?? null,
+        difference: item.difference ?? null,
+        hasMismatch: item.hasMismatch ?? false,
       })));
       const invoiceTotals = analyzedInvoices.reduce<Record<number, string>>((totals, invoice) => {
         if (invoice.invoiceTotal !== null && invoice.invoiceTotal !== undefined && Number.isFinite(invoice.invoiceTotal)) {
@@ -425,11 +438,17 @@ export default function ManagerProjectDetails() {
       if (item.id !== id) return item;
       const updated = { ...item, [field]: value };
       if (field === 'quantity' || field === 'unitPrice') {
-        const quantity = parseFloat(updated.quantity);
-        const unitPrice = parseFloat(updated.unitPrice);
-        updated.totalPrice = !isNaN(quantity) && quantity > 0 && !isNaN(unitPrice) && unitPrice > 0
-          ? toNumericInput(quantity * unitPrice)
+        const calculatedTotal = getCalculatedLineItemTotal(updated);
+        updated.totalPrice = calculatedTotal !== null
+          ? toNumericInput(calculatedTotal)
           : updated.totalPrice;
+        updated.calculatedTotal = calculatedTotal;
+        const declaredTotal = getDeclaredLineItemTotal(updated);
+        updated.difference = calculatedTotal !== null && declaredTotal !== null
+          ? declaredTotal - calculatedTotal
+          : null;
+        updated.hasMismatch = updated.difference !== null
+          && Math.abs(updated.difference) > INVOICE_MISMATCH_TOLERANCE;
       }
       return updated;
     }));
@@ -447,6 +466,9 @@ export default function ManagerProjectDetails() {
       quantity: '',
       unitPrice: '',
       totalPrice: '',
+      calculatedTotal: null,
+      difference: null,
+      hasMismatch: false,
     }]);
   };
 
@@ -491,9 +513,7 @@ export default function ManagerProjectDetails() {
     invoiceComparisons.find((comparison) => comparison.invoiceIndex === invoiceIndex);
 
   const isLineItemMismatch = (item: InvoiceLineItem) => {
-    const calculatedTotal = parseFloat(item.quantity) > 0 && parseFloat(item.unitPrice) > 0
-      ? parseFloat(item.quantity) * parseFloat(item.unitPrice)
-      : null;
+    const calculatedTotal = getCalculatedLineItemTotal(item);
     const declaredTotal = getDeclaredLineItemTotal(item);
     return calculatedTotal !== null && declaredTotal !== null
       && isInvoiceMismatch(calculatedTotal, declaredTotal);
@@ -1206,11 +1226,26 @@ export default function ManagerProjectDetails() {
                           textAlign="right"
                         />
                       </View>
-                      {isLineItemMismatch(item) && (
-                        <Text style={[s.analysisHint, { color: colors.destructive }]}>
-                          الكمية × السعر الإفرادي لا يساوي الإجمالي المدخل لهذا البند.
-                        </Text>
-                      )}
+                      {(() => {
+                        const calculatedTotal = getCalculatedLineItemTotal(item);
+                        const declaredTotal = getDeclaredLineItemTotal(item);
+                        if (calculatedTotal === null || declaredTotal === null) {
+                          return (
+                            <Text style={[s.analysisHint, { color: colors.mutedForeground }]}>
+                              لا يمكن إجراء المقارنة حتى تتوفر الكمية والسعر الإفرادي والإجمالي.
+                            </Text>
+                          );
+                        }
+                        const mismatch = isLineItemMismatch(item);
+                        return (
+                          <Text style={[s.analysisHint, { color: mismatch ? colors.destructive : colors.primary }]}>
+                            المحسوب: {formatJOD(calculatedTotal)} — المذكور: {formatJOD(declaredTotal)}
+                            {mismatch
+                              ? ` — فرق ${formatJOD(Math.abs(declaredTotal - calculatedTotal))} ويحتاج مراجعة`
+                              : ' — مطابق ضمن هامش 0.01 د.أ'}
+                          </Text>
+                        );
+                      })()}
                     </View>
                   </React.Fragment>
                 ))}

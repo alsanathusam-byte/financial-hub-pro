@@ -1926,6 +1926,9 @@ components:
         quantity: { type: number, nullable: true }
         unitPrice: { type: number, nullable: true }
         totalPrice: { type: number, nullable: true }
+        calculatedTotal: { type: number, nullable: true, description: Server-calculated quantity multiplied by unit price }
+        difference: { type: number, nullable: true, description: Declared line total minus calculated total }
+        hasMismatch: { type: boolean, description: Whether the declared and calculated line totals differ by more than 0.01 }
       required: [itemName, quantity, unitPrice, totalPrice]
     AnalyzeInvoiceGroup:
       type: object

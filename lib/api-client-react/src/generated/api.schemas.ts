@@ -703,6 +703,12 @@ export interface AnalyzeInvoiceItem {
   quantity: number | null;
   unitPrice: number | null;
   totalPrice: number | null;
+  /** Server-calculated quantity multiplied by unit price */
+  calculatedTotal?: number | null;
+  /** Declared line total minus calculated total */
+  difference?: number | null;
+  /** Whether the declared and calculated line totals differ by more than 0.01 */
+  hasMismatch?: boolean;
 }
 
 export interface AnalyzeInvoice {
