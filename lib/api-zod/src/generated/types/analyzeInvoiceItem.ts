@@ -11,6 +11,8 @@ export interface AnalyzeInvoiceItem {
   quantity: number | null;
   unitPrice: number | null;
   totalPrice: number | null;
+  /** Line total read directly from the invoice image */
+  printedTotal?: number | null;
   /** Server-calculated quantity multiplied by unit price */
   calculatedTotal?: number | null;
   /** Declared line total minus calculated total */

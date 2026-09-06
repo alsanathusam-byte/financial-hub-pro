@@ -151,6 +151,8 @@ export interface CostItem {
   unitPrice: number | null;
   /** Derived line total from quantity multiplied by unit price when both are available */
   totalPrice: number | null;
+  /** Line total read directly from the invoice image */
+  printedTotal?: number | null;
   /** Server-calculated quantity multiplied by unit price */
   calculatedTotal?: number | null;
   /** Legacy comparison value when an older printed total is available */
@@ -716,6 +718,8 @@ export interface AnalyzeInvoiceItem {
   quantity: number | null;
   unitPrice: number | null;
   totalPrice: number | null;
+  /** Line total read directly from the invoice image */
+  printedTotal?: number | null;
   /** Server-calculated quantity multiplied by unit price */
   calculatedTotal?: number | null;
   /** Declared line total minus calculated total */
@@ -733,6 +737,8 @@ export interface AnalyzeInvoice {
 
 export interface AnalyzeInvoiceGroup {
   invoiceIndex: number;
+  /** Final total read directly from the invoice image */
+  invoiceTotal?: number | null;
   items: AnalyzeInvoiceItem[];
 }
 

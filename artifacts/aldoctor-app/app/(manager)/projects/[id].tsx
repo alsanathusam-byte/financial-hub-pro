@@ -36,10 +36,12 @@ type InvoiceImage = {
 type InvoiceLineItem = {
   id: string;
   invoiceIndex: number;
+  invoiceTotal: number | null;
   itemName: string;
   quantity: string;
   unitPrice: string;
   totalPrice: string;
+  printedTotal: string;
   calculatedTotal: number | null;
   difference: number | null;
   hasMismatch: boolean;
@@ -73,8 +75,8 @@ function getCostItemTotal(item: Pick<CostItem, 'quantity' | 'unitPrice' | 'total
   return item.totalPrice !== null && item.totalPrice >= 0 ? item.totalPrice : null;
 }
 
-function getDeclaredLineItemTotal(item: Pick<InvoiceLineItem, 'totalPrice'>): number | null {
-  const total = parseFloat(item.totalPrice);
+function getDeclaredLineItemTotal(item: Pick<InvoiceLineItem, 'printedTotal'>): number | null {
+  const total = parseFloat(item.printedTotal);
   return !isNaN(total) && total >= 0 ? total : null;
 }
 
@@ -409,21 +411,28 @@ export default function ManagerProjectDetails() {
             invoiceTotal: null,
             items: group.items,
           }));
-      const lineItems = analyzedInvoices.flatMap((invoice) => invoice.items.map((item, index) => ({
+       const lineItems = analyzedInvoices.flatMap((invoice) => invoice.items.map((item, index) => {
+         const calculatedTotal = item.quantity !== null && item.unitPrice !== null
+           ? Math.round((item.quantity * item.unitPrice + Number.EPSILON) * 100) / 100
+           : null;
+         const printedTotal = item.printedTotal ?? item.totalPrice;
+         const difference = calculatedTotal !== null && printedTotal !== null
+           ? Math.round((printedTotal - calculatedTotal + Number.EPSILON) * 100) / 100
+           : null;
+         return {
         id: `${Date.now()}_${invoice.imageIndex}_${index}`,
         invoiceIndex: invoice.imageIndex,
+         invoiceTotal: invoice.invoiceTotal ?? null,
         itemName: item.itemName,
         quantity: item.quantity !== null ? toNumericInput(item.quantity) : '',
         unitPrice: item.unitPrice !== null ? toNumericInput(item.unitPrice) : '',
-         totalPrice: item.quantity !== null && item.unitPrice !== null
-           ? toNumericInput(Math.round((item.quantity * item.unitPrice + Number.EPSILON) * 100) / 100)
-           : '',
-         calculatedTotal: item.quantity !== null && item.unitPrice !== null
-           ? Math.round((item.quantity * item.unitPrice + Number.EPSILON) * 100) / 100
-           : null,
-         difference: null,
-         hasMismatch: false,
-      })));
+         totalPrice: calculatedTotal !== null ? toNumericInput(calculatedTotal) : '',
+         printedTotal: printedTotal !== null ? toNumericInput(printedTotal) : '',
+         calculatedTotal,
+         difference,
+         hasMismatch: difference !== null && Math.abs(difference) > INVOICE_MISMATCH_TOLERANCE,
+       };
+       }));
       setInvoiceAnalysis(lineItems);
       setCostHasQty(false);
       setCostQty('');
@@ -443,12 +452,16 @@ export default function ManagerProjectDetails() {
     setInvoiceAnalysis((items) => items.map((item) => {
       if (item.id !== id) return item;
       const updated = { ...item, [field]: value };
-      if (field === 'quantity' || field === 'unitPrice') {
+       if (field === 'quantity' || field === 'unitPrice' || field === 'printedTotal') {
         const calculatedTotal = getCalculatedLineItemTotal(updated);
+         const declaredTotal = getDeclaredLineItemTotal(updated);
         updated.calculatedTotal = calculatedTotal;
         updated.totalPrice = calculatedTotal === null ? '' : toNumericInput(calculatedTotal);
-        updated.difference = null;
-        updated.hasMismatch = false;
+         updated.difference = calculatedTotal !== null && declaredTotal !== null
+           ? Math.round((declaredTotal - calculatedTotal + Number.EPSILON) * 100) / 100
+           : null;
+         updated.hasMismatch = updated.difference !== null
+           && Math.abs(updated.difference) > INVOICE_MISMATCH_TOLERANCE;
       }
       return updated;
     }));
@@ -462,10 +475,12 @@ export default function ManagerProjectDetails() {
     setInvoiceAnalysis((items) => [...items, {
       id: `${Date.now()}_${items.length}`,
       invoiceIndex: 0,
+       invoiceTotal: null,
       itemName: '',
       quantity: '',
       unitPrice: '',
       totalPrice: '',
+       printedTotal: '',
       calculatedTotal: null,
       difference: null,
       hasMismatch: false,
@@ -547,6 +562,7 @@ export default function ManagerProjectDetails() {
             quantity: !isNaN(quantity) && quantity >= 0 ? quantity : null,
             unitPrice: !isNaN(unitPrice) && unitPrice >= 0 ? unitPrice : null,
             totalPrice,
+             printedTotal: getDeclaredLineItemTotal(item),
             calculatedTotal: item.calculatedTotal,
             difference: item.difference,
             hasMismatch: item.hasMismatch,
@@ -567,12 +583,14 @@ export default function ManagerProjectDetails() {
           const items = costItems
             .filter((item) => item.invoiceIndex === invoiceIndex)
             .map(({ invoiceIndex: _index, ...item }) => item);
+           const invoiceItemsTotal = items.reduce((sum, item) => sum + (item.totalPrice ?? 0), 0);
+           const printedInvoiceTotal = validInvoiceItems.find((item) => item.invoiceIndex === invoiceIndex)?.invoiceTotal ?? null;
           return {
             invoiceIndex,
             invoicePhotoUrl: photoUrls[invoiceIndex] ?? null,
-             invoiceTotal: items.reduce((sum, item) => sum + (item.totalPrice ?? 0), 0),
+              invoiceTotal: printedInvoiceTotal,
             items,
-            subtotal: items.reduce((sum, item) => sum + (item.totalPrice ?? 0), 0),
+              subtotal: invoiceItemsTotal,
           };
         }) : [{
           invoiceIndex: 0,
@@ -719,7 +737,7 @@ export default function ManagerProjectDetails() {
       group.invoiceIndex === invoiceIndex
         ? {
             ...group,
-            items: [...group.items, { itemName: '', quantity: null, unitPrice: null, totalPrice: null }],
+            items: [...group.items, { itemName: '', quantity: null, unitPrice: null, totalPrice: null, printedTotal: null }],
           }
         : group
     )));
@@ -760,11 +778,12 @@ export default function ManagerProjectDetails() {
                quantity: item.quantity,
                unitPrice: item.unitPrice,
                totalPrice: getCostItemTotal(item),
+               printedTotal: item.printedTotal ?? null,
              }));
            const subtotal = items.reduce((sum, item) => sum + (item.totalPrice ?? 0), 0);
            return {
              ...group,
-             invoiceTotal: items.length > 0 ? subtotal : null,
+              invoiceTotal: group.invoiceTotal ?? null,
              items,
              subtotal,
            };
@@ -1101,9 +1120,23 @@ export default function ManagerProjectDetails() {
                         <Text style={[s.invoiceGroupLabel, { color: colors.primary }]}>
                           فاتورة {item.invoiceIndex + 1}
                         </Text>
-                        <Text style={[s.analysisHint, { color: colors.primary }]}>
-                          إجمالي الفاتورة يُحسب تلقائيًا من مجموع بنودها
-                        </Text>
+                         <Text style={[s.analysisHint, { color: colors.foreground }]}>
+                           الإجمالي الظاهر على الفاتورة: {item.invoiceTotal !== null ? formatJOD(item.invoiceTotal) : 'غير واضح'}
+                         </Text>
+                         {(() => {
+                           const groupItems = invoiceAnalysis.filter((line) => line.invoiceIndex === item.invoiceIndex);
+                           const calculatedGroupTotal = groupItems.every((line) => getCalculatedLineItemTotal(line) !== null)
+                             ? groupItems.reduce((sum, line) => sum + (getCalculatedLineItemTotal(line) ?? 0), 0)
+                             : null;
+                           const invoiceMismatch = item.invoiceTotal !== null
+                             && calculatedGroupTotal !== null
+                             && isInvoiceMismatch(calculatedGroupTotal, item.invoiceTotal);
+                           return invoiceMismatch ? (
+                             <Text style={[s.analysisHint, { color: colors.destructive }]}>
+                               ⚠ مجموع البنود المحسوب {formatJOD(calculatedGroupTotal)} لا يطابق إجمالي الفاتورة.
+                             </Text>
+                           ) : null;
+                         })()}
                       </View>
                     )}
                     <View style={[
@@ -1151,24 +1184,32 @@ export default function ManagerProjectDetails() {
                           keyboardType="decimal-pad"
                           textAlign="right"
                         />
-                        <View style={[s.input, s.invoiceLineItemField, { backgroundColor: colors.card, borderColor: colors.border, justifyContent: 'center' }]}>
-                          <Text style={{ color: colors.primary, fontFamily: 'Cairo_700Bold', textAlign: 'right' }}>
-                            {getLineItemTotal(item) !== null ? formatJOD(getLineItemTotal(item)!) : 'يُحسب تلقائيًا'}
-                          </Text>
-                        </View>
+                         <TextInput
+                           style={[s.input, s.invoiceLineItemField, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                           value={item.printedTotal}
+                           onChangeText={(value) => updateInvoiceLineItem(item.id, 'printedTotal', value)}
+                           placeholder="الإجمالي على الفاتورة"
+                           placeholderTextColor={colors.mutedForeground}
+                           keyboardType="decimal-pad"
+                           textAlign="right"
+                         />
                       </View>
                       {(() => {
                         const calculatedTotal = getCalculatedLineItemTotal(item);
-                        if (calculatedTotal === null) {
+                         const printedTotal = getDeclaredLineItemTotal(item);
+                         if (calculatedTotal === null || printedTotal === null) {
                           return (
                             <Text style={[s.analysisHint, { color: colors.mutedForeground }]}>
-                              أدخل الكمية والسعر الإفرادي لحساب إجمالي هذا البند.
+                               أدخل الكمية والسعر الإفرادي والإجمالي الظاهر على الفاتورة للمقارنة.
                             </Text>
                           );
                         }
+                         const mismatch = isInvoiceMismatch(calculatedTotal, printedTotal);
                         return (
-                          <Text style={[s.analysisHint, { color: colors.primary }]}>
-                            الإجمالي المحتسب تلقائيًا: {formatJOD(calculatedTotal)}
+                           <Text style={[s.analysisHint, { color: mismatch ? colors.destructive : colors.mutedForeground }]}>
+                             {mismatch
+                               ? `⚠ المطبوع: ${formatJOD(printedTotal)} — المحسوب: ${formatJOD(calculatedTotal)} — يوجد اختلاف`
+                               : '✓ الإجمالي المطبوع يطابق الكمية × السعر الإفرادي'}
                           </Text>
                         );
                       })()}
@@ -1179,12 +1220,6 @@ export default function ManagerProjectDetails() {
                   <Feather name="plus" size={16} color={colors.primary} />
                   <Text style={[s.addInvoiceItemText, { color: colors.primary }]}>إضافة بند</Text>
                 </Pressable>
-                <View style={[s.invoiceTotalRow, { borderTopColor: colors.border }]}>
-                  <Text style={[s.analysisResultText, { color: colors.mutedForeground }]}>إجمالي البنود</Text>
-                  <Text style={[s.analysisResultText, { color: colors.primary }]}>
-                    {invoiceItemsTotal !== null ? formatJOD(invoiceItemsTotal) : 'أدخل الكمية والسعر الإفرادي'}
-                  </Text>
-                </View>
                 <Text style={[s.analysisHint, { color: colors.mutedForeground }]}>راجع القيم المعبأة قبل الحفظ.</Text>
               </View>
             )}
@@ -1637,6 +1672,12 @@ export default function ManagerProjectDetails() {
         formatJOD={formatJOD}
         visible={viewingCostDetails !== null}
         onClose={() => setViewingCostDetails(null)}
+        onEdit={() => {
+          if (!viewingCostDetails) return;
+          const costToEdit = viewingCostDetails;
+          setViewingCostDetails(null);
+          openEditCost(costToEdit);
+        }}
         onViewInvoice={(invoiceIndex, invoicePhotoUrl) => {
           const urls = viewingCostDetails ? invoiceUrlsForCost(viewingCostDetails) : [];
           if (urls.length === 0) return;

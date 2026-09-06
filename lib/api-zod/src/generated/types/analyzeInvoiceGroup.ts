@@ -9,5 +9,7 @@ import type { AnalyzeInvoiceItem } from './analyzeInvoiceItem';
 
 export interface AnalyzeInvoiceGroup {
   invoiceIndex: number;
+  /** Final total read directly from the invoice image */
+  invoiceTotal?: number | null;
   items: AnalyzeInvoiceItem[];
 }

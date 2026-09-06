@@ -1661,6 +1661,7 @@ components:
         quantity: { type: number, nullable: true }
         unitPrice: { type: number, nullable: true }
         totalPrice: { type: number, nullable: true, description: Derived line total from quantity multiplied by unit price when both are available }
+        printedTotal: { type: number, nullable: true, description: Line total read directly from the invoice image }
         calculatedTotal: { type: number, nullable: true, description: Server-calculated quantity multiplied by unit price }
         difference: { type: number, nullable: true, description: Legacy comparison value when an older printed total is available }
         hasMismatch: { type: boolean, description: Legacy comparison flag for older printed totals }
@@ -1946,6 +1947,7 @@ components:
         quantity: { type: number, nullable: true }
         unitPrice: { type: number, nullable: true }
         totalPrice: { type: number, nullable: true }
+        printedTotal: { type: number, nullable: true, description: Line total read directly from the invoice image }
         calculatedTotal: { type: number, nullable: true, description: Server-calculated quantity multiplied by unit price }
         difference: { type: number, nullable: true, description: Declared line total minus calculated total }
         hasMismatch: { type: boolean, description: Whether the declared and calculated line totals differ by more than 0.01 }
@@ -1954,6 +1956,7 @@ components:
       type: object
       properties:
         invoiceIndex: { type: integer }
+        invoiceTotal: { type: number, nullable: true, description: Final total read directly from the invoice image }
         items:
           type: array
           items:

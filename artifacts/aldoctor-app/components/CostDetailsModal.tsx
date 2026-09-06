@@ -9,6 +9,7 @@ type CostDetailsModalProps = {
   formatJOD: (amount: number) => string;
   visible: boolean;
   onClose: () => void;
+  onEdit?: () => void;
   onViewInvoice?: (invoiceIndex: number, invoicePhotoUrl?: string | null) => void;
 };
 
@@ -57,7 +58,7 @@ function formatNumber(value: number | null): string {
   });
 }
 
-export function CostDetailsModal({ cost, colors, formatJOD, visible, onClose, onViewInvoice }: CostDetailsModalProps) {
+export function CostDetailsModal({ cost, colors, formatJOD, visible, onClose, onEdit, onViewInvoice }: CostDetailsModalProps) {
   const invoiceGroups = getCostInvoiceGroups(cost);
 
   return (
@@ -73,9 +74,21 @@ export function CostDetailsModal({ cost, colors, formatJOD, visible, onClose, on
                 </Text>
               )}
             </View>
-            <Pressable accessibilityLabel="إغلاق تفاصيل المصروف" onPress={onClose}>
-              <Feather name="x" size={22} color={colors.foreground} />
-            </Pressable>
+            <View style={styles.headerActions}>
+              {onEdit && (
+                <Pressable
+                  accessibilityLabel="تعديل بنود المصروف"
+                  onPress={onEdit}
+                  style={[styles.editButton, { backgroundColor: colors.accent + '1A' }]}
+                >
+                  <Feather name="edit-2" size={15} color={colors.accent} />
+                  <Text style={[styles.editButtonText, { color: colors.accent }]}>تعديل</Text>
+                </Pressable>
+              )}
+              <Pressable accessibilityLabel="إغلاق تفاصيل المصروف" onPress={onClose}>
+                <Feather name="x" size={22} color={colors.foreground} />
+              </Pressable>
+            </View>
           </View>
 
           {cost && (
@@ -110,7 +123,7 @@ export function CostDetailsModal({ cost, colors, formatJOD, visible, onClose, on
                             ? item.quantity * item.unitPrice
                             : null
                         );
-                        const printedTotal = item.totalPrice;
+                        const printedTotal = item.printedTotal ?? item.totalPrice;
                         const difference = printedTotal !== null && calculatedTotal !== null
                           ? printedTotal - calculatedTotal
                           : null;
@@ -144,8 +157,15 @@ export function CostDetailsModal({ cost, colors, formatJOD, visible, onClose, on
                         </View>
                       )}
                       <View style={[styles.subtotalRow, { borderTopColor: colors.border }]}>
-                        <Text style={[styles.subtotalLabel, { color: colors.foreground }]}>مجموع الفاتورة</Text>
-                        <Text style={[styles.subtotalValue, { color: colors.primary }]}>{formatJOD(group.subtotal)}</Text>
+                         <View style={styles.subtotalLabels}>
+                           <Text style={[styles.subtotalLabel, { color: colors.foreground }]}>مجموع البنود المحسوب</Text>
+                           {group.invoiceTotal !== null && group.invoiceTotal !== undefined ? (
+                             <Text style={[styles.invoiceTotalLabel, { color: colors.mutedForeground }]}>
+                               الظاهر على الفاتورة: {formatJOD(group.invoiceTotal)}
+                             </Text>
+                           ) : null}
+                         </View>
+                         <Text style={[styles.subtotalValue, { color: colors.primary }]}>{formatJOD(group.subtotal)}</Text>
                       </View>
                     </View>
                   </View>
@@ -184,6 +204,9 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     marginBottom: 16,
   },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  editButton: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 6 },
+  editButtonText: { fontFamily: 'Cairo_700Bold', fontSize: 11 },
   titleWrap: { flex: 1, marginRight: 12 },
   title: { fontFamily: 'Cairo_700Bold', fontSize: 18 },
   subtitle: { fontFamily: 'Cairo_400Regular', fontSize: 13, marginTop: 3 },
@@ -203,7 +226,9 @@ const styles = StyleSheet.create({
   validationText: { width: '100%', fontFamily: 'Cairo_400Regular', fontSize: 10, textAlign: 'right', paddingHorizontal: 6, paddingBottom: 5 },
   headerText: { fontFamily: 'Cairo_700Bold', fontSize: 11 },
   subtotalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 42, borderTopWidth: 1, paddingHorizontal: 10 },
+  subtotalLabels: { flex: 1, gap: 2 },
   subtotalLabel: { fontFamily: 'Cairo_700Bold', fontSize: 12 },
+  invoiceTotalLabel: { fontFamily: 'Cairo_400Regular', fontSize: 10 },
   subtotalValue: { fontFamily: 'Cairo_700Bold', fontSize: 13 },
   grandTotal: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, paddingTop: 12, marginTop: 12 },
   grandTotalLabel: { fontFamily: 'Cairo_700Bold', fontSize: 14 },

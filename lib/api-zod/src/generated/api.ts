@@ -337,6 +337,7 @@ export const GetProjectSummaryResponse = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
   "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
@@ -350,6 +351,7 @@ export const GetProjectSummaryResponse = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
   "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
@@ -553,6 +555,7 @@ export const TransferProjectCostResponse = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
   "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
@@ -566,6 +569,7 @@ export const TransferProjectCostResponse = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
   "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
@@ -752,6 +756,7 @@ export const GetSupplierResponse = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
   "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
@@ -765,6 +770,7 @@ export const GetSupplierResponse = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
   "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
@@ -1189,6 +1195,7 @@ export const ListCostsResponseItem = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
   "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
@@ -1202,6 +1209,7 @@ export const ListCostsResponseItem = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
   "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
@@ -1237,6 +1245,7 @@ export const CreateCostBody = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
   "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
@@ -1250,6 +1259,7 @@ export const CreateCostBody = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
   "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
@@ -1277,6 +1287,7 @@ export const CreateCostResponse = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
   "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
@@ -1290,6 +1301,7 @@ export const CreateCostResponse = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
   "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
@@ -1328,6 +1340,7 @@ export const UpdateCostBody = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
   "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
@@ -1341,6 +1354,7 @@ export const UpdateCostBody = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
   "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
@@ -1368,6 +1382,7 @@ export const UpdateCostResponse = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
   "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
@@ -1381,6 +1396,7 @@ export const UpdateCostResponse = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
   "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
@@ -1749,6 +1765,7 @@ export const GetSupervisorReportResponse = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
   "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
@@ -1762,6 +1779,7 @@ export const GetSupervisorReportResponse = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
   "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
@@ -1853,6 +1871,7 @@ export const GetAccountantReportResponse = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
   "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
@@ -1866,6 +1885,7 @@ export const GetAccountantReportResponse = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
   "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
@@ -1941,6 +1961,7 @@ export const GetCraftsmanReportResponse = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
   "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
@@ -1954,6 +1975,7 @@ export const GetCraftsmanReportResponse = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
   "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
@@ -2192,6 +2214,7 @@ export const AnalyzeInvoicePhotoResponse = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable(),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Declared line total minus calculated total'),
   "hasMismatch": zod.boolean().optional().describe('Whether the declared and calculated line totals differ by more than 0.01')
@@ -2202,17 +2225,20 @@ export const AnalyzeInvoicePhotoResponse = zod.object({
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable(),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Declared line total minus calculated total'),
   "hasMismatch": zod.boolean().optional().describe('Whether the declared and calculated line totals differ by more than 0.01')
 })).optional(),
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
+  "invoiceTotal": zod.number().nullish().describe('Final total read directly from the invoice image'),
   "items": zod.array(zod.object({
   "itemName": zod.string(),
   "quantity": zod.number().nullable(),
   "unitPrice": zod.number().nullable(),
   "totalPrice": zod.number().nullable(),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
   "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
   "difference": zod.number().nullish().describe('Declared line total minus calculated total'),
   "hasMismatch": zod.boolean().optional().describe('Whether the declared and calculated line totals differ by more than 0.01')

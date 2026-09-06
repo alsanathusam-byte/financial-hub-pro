@@ -58,6 +58,7 @@ type ApiCostItem = {
   quantity: number | null;
   unitPrice: number | null;
   totalPrice: number | null;
+  printedTotal?: number | null;
   calculatedTotal?: number | null;
   difference?: number | null;
   hasMismatch?: boolean;
@@ -82,8 +83,9 @@ function normalizeCostItem(item: ApiCostItem): ApiCostItem {
     && item.unitPrice !== null && item.unitPrice >= 0
     ? roundMoney(item.quantity * item.unitPrice)
     : null;
-  const difference = item.totalPrice !== null && calculatedTotal !== null
-    ? roundMoney(item.totalPrice - calculatedTotal)
+  const printedTotal = item.printedTotal ?? null;
+  const difference = printedTotal !== null && calculatedTotal !== null
+    ? roundMoney(printedTotal - calculatedTotal)
     : null;
   return {
     itemName: item.itemName.trim(),
@@ -92,6 +94,7 @@ function normalizeCostItem(item: ApiCostItem): ApiCostItem {
     // Use the deterministic quantity × unit price result whenever possible.
     // Preserve an existing total only for legacy rows missing one of those inputs.
     totalPrice: calculatedTotal ?? item.totalPrice ?? null,
+    printedTotal,
     calculatedTotal,
     difference,
     hasMismatch: difference !== null && Math.abs(difference) > INVOICE_MISMATCH_TOLERANCE,
@@ -111,6 +114,10 @@ function parseCostItemsValue(value: unknown): ApiCostItem[] {
       quantity: asNumberOrNull(raw.quantity),
       unitPrice: asNumberOrNull(raw.unitPrice),
       totalPrice: asNumberOrNull(raw.totalPrice),
+       printedTotal: asNumberOrNull(raw.printedTotal),
+       calculatedTotal: asNumberOrNull(raw.calculatedTotal),
+       difference: asNumberOrNull(raw.difference),
+       hasMismatch: typeof raw.hasMismatch === "boolean" ? raw.hasMismatch : undefined,
     })];
   });
 }
@@ -179,13 +186,11 @@ function parseCostInvoiceGroups(
         invoicePhotoUrl: typeof raw["invoicePhotoUrl"] === "string" && raw["invoicePhotoUrl"]
           ? raw["invoicePhotoUrl"]
           : photoUrls[index] ?? null,
-        // invoiceTotal is derived from the line items. The stored/AI value is
-        // retained only as a legacy fallback when there are no line items.
-        invoiceTotal: items.length > 0
-          ? subtotal
-          : typeof raw["invoiceTotal"] === "number" && Number.isFinite(raw["invoiceTotal"]) && raw["invoiceTotal"] >= 0
-            ? raw["invoiceTotal"]
-            : null,
+        invoiceTotal: typeof raw["invoiceTotal"] === "number"
+          && Number.isFinite(raw["invoiceTotal"])
+          && raw["invoiceTotal"] >= 0
+          ? roundMoney(raw["invoiceTotal"])
+          : null,
         items,
         subtotal,
       };
@@ -237,7 +242,7 @@ function serializeCostInvoiceGroups(groups: ApiCostInvoiceGroup[] | undefined): 
       return {
         invoiceIndex: group.invoiceIndex ?? index,
         invoicePhotoUrl: group.invoicePhotoUrl ?? null,
-        invoiceTotal: items.length > 0 ? subtotal : group.invoiceTotal ?? null,
+        invoiceTotal: group.invoiceTotal ?? null,
         items,
         subtotal,
       };
@@ -252,7 +257,7 @@ function normalizeInvoiceGroups(groups: ApiCostInvoiceGroup[]): ApiCostInvoiceGr
     return {
       invoiceIndex: group.invoiceIndex ?? index,
       invoicePhotoUrl: group.invoicePhotoUrl ?? null,
-      invoiceTotal: items.length > 0 ? subtotal : group.invoiceTotal ?? null,
+      invoiceTotal: group.invoiceTotal ?? null,
       items,
       subtotal,
     };
