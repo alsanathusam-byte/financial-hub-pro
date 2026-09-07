@@ -70,6 +70,20 @@ export default function UsersScreen() {
     );
   };
 
+  const handleActivate = (user: User) => {
+    updateUserMutation.mutate(
+      { id: user.id, data: { active: true } },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getListUsersQueryKey() });
+        },
+        onError: (err: any) => {
+          Alert.alert('تعذر تفعيل المستخدم', err.message || 'حدث خطأ أثناء تفعيل المستخدم');
+        },
+      }
+    );
+  };
+
   const handleOpenEdit = (user: User) => {
     setEditingUser(user);
     setEditName(user.name);
@@ -196,9 +210,23 @@ export default function UsersScreen() {
             
             <View style={{ flexDirection: 'row', gap: 8 }}>
               {!item.active && (
-                <View style={[styles.badge, { backgroundColor: colors.destructive + '1A' }]}>
-                  <Text style={[styles.badgeText, { color: colors.destructive }]}>معطل</Text>
-                </View>
+                <>
+                  <View style={[styles.badge, { backgroundColor: colors.destructive + '1A' }]}>
+                    <Text style={[styles.badgeText, { color: colors.destructive }]}>معطل</Text>
+                  </View>
+                  <Pressable
+                    style={[
+                      styles.activateButton,
+                      {
+                        backgroundColor: updateUserMutation.isPending ? colors.muted : colors.primary,
+                      },
+                    ]}
+                    onPress={() => handleActivate(item)}
+                    disabled={updateUserMutation.isPending}
+                  >
+                    <Text style={[styles.activateButtonText, { color: colors.primaryForeground }]}>تفعيل</Text>
+                  </Pressable>
+                </>
               )}
               {item.active && (
                 <>
@@ -480,6 +508,18 @@ const styles = StyleSheet.create({
   badgeText: {
     fontFamily: 'Cairo_600SemiBold',
     fontSize: 12,
+  },
+  activateButton: {
+    minWidth: 64,
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  activateButtonText: {
+    fontFamily: 'Cairo_600SemiBold',
+    fontSize: 13,
   },
   fab: {
     position: 'absolute',
