@@ -61,6 +61,7 @@
     "@expo-google-fonts/cairo": "^0.4.2",
     "date-fns": "^3.6.0",
     "date-fns-jalali": "4.4.0-0",
+    "expo-image-manipulator": "~14.0.8",
     "expo-secure-store": "^57.0.3"
   }
 }

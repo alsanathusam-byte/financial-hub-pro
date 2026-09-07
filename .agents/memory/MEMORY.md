@@ -6,4 +6,4 @@
 - [Multi-invoice storage](multi-invoice-storage.md) — multiple invoice URLs use the existing text field while preserving the legacy single-URL API.
 - [Expo SDK 57 compatibility](expo-sdk-57-compatibility.md) — SDK 57 uses splash-screen plugin config, TypeScript 6 needs explicit baseUrl deprecation handling, and web needs a SecureStore fallback.
 - [Orval parameter export collisions](orval-param-export-collision.md) — new query params can collide between generated zod schemas and types; resolve with explicit index re-exports.
-- [Invoice totals](invoice-printed-total.md) — keep the printed invoice amount separate from calculated line totals; persist both and use calculated totals for accounting.
+- [Invoice totals and photo retention](invoice-printed-total.md) — keep printed amounts separate from calculated totals; retain invoice evidence for at least two years.

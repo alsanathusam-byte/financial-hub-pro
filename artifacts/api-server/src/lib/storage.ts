@@ -54,3 +54,32 @@ export function getObjectFile(key: string): File {
   const { bucketName, objectName } = parseObjectPath(fullPath);
   return objectStorageClient.bucket(bucketName).file(objectName);
 }
+
+export async function deleteObject(key: string): Promise<void> {
+  await getObjectFile(key).delete({ ignoreNotFound: true });
+}
+
+export function getStoredObjectKey(value: string): string | null {
+  const marker = "/api/objects/";
+  const markerIndex = value.indexOf(marker);
+  if (markerIndex < 0) return null;
+  const rawName = value.slice(markerIndex + marker.length).split("?")[0];
+  try {
+    const key = decodeURIComponent(rawName);
+    if (!key.startsWith("invoices/") || key.includes("..") || key.includes("//")) return null;
+    return key;
+  } catch {
+    return null;
+  }
+}
+
+export async function listObjects(prefix: string): Promise<Array<{ key: string; file: File }>> {
+  const fullPath = `${getPrivateObjectDir()}/${prefix}`;
+  const { bucketName, objectName } = parseObjectPath(fullPath);
+  const objectPrefix = objectName.endsWith("/") ? objectName : `${objectName}/`;
+  const [files] = await objectStorageClient.bucket(bucketName).getFiles({ prefix: objectPrefix });
+  return files.map((file) => ({
+    key: `${prefix}/${file.name.slice(objectPrefix.length)}`,
+    file,
+  }));
+}

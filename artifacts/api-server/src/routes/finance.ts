@@ -24,6 +24,7 @@ import {
 } from "@workspace/api-zod";
 import { requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
 import { addLog } from "../lib/audit";
+import { getStoredObjectKey, deleteObject, listObjects } from "../lib/storage";
 import { lookupNames } from "./entries";
 
 function appendNotes(description: string, notes?: string | null): string {
@@ -53,6 +54,23 @@ function serializeInvoicePhotoUrls(urls: string[] | undefined): string | null {
   return urls.length === 1 ? urls[0] : JSON.stringify(urls);
 }
 
+function getStoredCostPhotoUrls(row: {
+  invoicePhotoUrl: string | null;
+  invoiceGroups: string | null;
+  invoiceItems: string | null;
+  amount: string | number;
+}): string[] {
+  const directUrls = parseInvoicePhotoUrls(row.invoicePhotoUrl);
+  const groups = parseCostInvoiceGroups(row.invoiceGroups, directUrls, Number(row.amount));
+  const fallbackGroups = groups.length > 0
+    ? groups
+    : parseCostInvoiceGroups(row.invoiceItems, directUrls, Number(row.amount));
+  return [...new Set([
+    ...directUrls,
+    ...fallbackGroups.flatMap((group) => group.invoicePhotoUrl ? [group.invoicePhotoUrl] : []),
+  ])];
+}
+
 type ApiCostItem = {
   itemName: string;
   quantity: number | null;
@@ -73,6 +91,37 @@ type ApiCostInvoiceGroup = {
 };
 
 const INVOICE_MISMATCH_TOLERANCE = 0.01;
+const INVOICE_RETENTION_MS = 2 * 365 * 24 * 60 * 60 * 1000;
+
+export async function cleanupExpiredInvoiceImages(): Promise<{ scanned: number; deleted: number }> {
+  const rows = await db
+    .select({
+      invoicePhotoUrl: costsTable.invoicePhotoUrl,
+      invoiceGroups: costsTable.invoiceGroups,
+      invoiceItems: costsTable.invoiceItems,
+      amount: costsTable.amount,
+    })
+    .from(costsTable);
+  const referencedKeys = new Set(
+    rows.flatMap((row) => getStoredCostPhotoUrls(row)
+      .map(getStoredObjectKey)
+      .filter((key): key is string => Boolean(key))),
+  );
+  const objects = await listObjects("invoices");
+  const cutoff = Date.now() - INVOICE_RETENTION_MS;
+  let deleted = 0;
+
+  for (const object of objects) {
+    if (referencedKeys.has(object.key)) continue;
+    const [metadata] = await object.file.getMetadata();
+    const createdAt = metadata.timeCreated ? Date.parse(metadata.timeCreated) : NaN;
+    if (!Number.isFinite(createdAt) || createdAt > cutoff) continue;
+    await deleteObject(object.key);
+    deleted += 1;
+  }
+
+  return { scanned: objects.length, deleted };
+}
 
 function roundMoney(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;

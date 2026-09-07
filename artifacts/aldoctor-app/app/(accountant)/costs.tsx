@@ -17,6 +17,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { getGetAccountantReportQueryKey, getListCostsQueryKey } from '@workspace/api-client-react';
 import * as ImagePicker from 'expo-image-picker';
+import { prepareInvoiceImage } from '@/lib/invoiceImage';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { CostDetailsModal } from '@/components/CostDetailsModal';
@@ -123,14 +124,14 @@ export default function CostsScreen() {
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
       quality: 0.7,
-      base64: true,
     });
-    if (!result.canceled && result.assets[0].base64) {
-      setInvoiceImage({
-        uri: result.assets[0].uri,
-        base64: result.assets[0].base64,
-        type: result.assets[0].mimeType ?? 'image/jpeg',
-      });
+    if (!result.canceled && result.assets[0]) {
+      try {
+        setInvoiceImage(await prepareInvoiceImage(result.assets[0].uri));
+      } catch {
+        Alert.alert('تعذر تجهيز الصورة', 'اختر صورة أخرى وحاول مجددًا.');
+        return;
+      }
       setInvoiceAnalysis([]);
       setInvoiceAnalysisTotal(null);
       setInvoiceAnalysisPrintedTotal(null);
@@ -148,15 +149,15 @@ export default function CostsScreen() {
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: false,
       quality: 0.7,
-      base64: true,
       preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
     });
-    if (!result.canceled && result.assets[0].base64) {
-      setInvoiceImage({
-        uri: result.assets[0].uri,
-        base64: result.assets[0].base64,
-        type: result.assets[0].mimeType ?? 'image/jpeg',
-      });
+    if (!result.canceled && result.assets[0]) {
+      try {
+        setInvoiceImage(await prepareInvoiceImage(result.assets[0].uri));
+      } catch {
+        Alert.alert('تعذر تجهيز الصورة', 'اختر صورة أخرى وحاول مجددًا.');
+        return;
+      }
       setInvoiceAnalysis([]);
       setInvoiceAnalysisTotal(null);
       setInvoiceAnalysisPrintedTotal(null);

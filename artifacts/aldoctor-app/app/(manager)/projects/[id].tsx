@@ -18,6 +18,7 @@ import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import * as ImagePicker from 'expo-image-picker';
+import { prepareInvoiceImage } from '@/lib/invoiceImage';
 import { useQueryClient } from '@tanstack/react-query';
 import { getGetProjectSummaryQueryKey, getListProjectsQueryKey, getListUsersQueryKey, getListCostInquiriesQueryKey } from '@workspace/api-client-react';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
@@ -327,16 +328,17 @@ export default function ManagerProjectDetails() {
   };
 
   // ── Invoice image and AI analysis ───────────────────────────
-  const addPickedInvoiceImages = (assets: ImagePicker.ImagePickerAsset[]) => {
-    const pickedImages = assets
-      .filter((asset): asset is ImagePicker.ImagePickerAsset & { base64: string } => Boolean(asset.base64))
-      .map((asset) => ({
-        uri: asset.uri,
-        base64: asset.base64,
-        type: asset.mimeType ?? 'image/jpeg',
-      }));
+  const addPickedInvoiceImages = async (assets: ImagePicker.ImagePickerAsset[]) => {
+    const pickedImages: InvoiceImage[] = [];
+    for (const asset of assets) {
+      try {
+        pickedImages.push(await prepareInvoiceImage(asset.uri));
+      } catch {
+        // Keep processing the remaining selected images.
+      }
+    }
     if (pickedImages.length === 0) {
-      Alert.alert('تعذر قراءة الصورة', 'اختر صورة أخرى وحاول مجددًا.');
+      Alert.alert('تعذر تجهيز الصورة', 'اختر صورة أخرى وحاول مجددًا.');
       return;
     }
     const availableSlots = MAX_INVOICE_IMAGES - invoiceImages.length;
@@ -363,7 +365,7 @@ export default function ManagerProjectDetails() {
       allowsEditing: true, quality: 1, base64: true,
     });
     if (!result.canceled) {
-      addPickedInvoiceImages(result.assets);
+      await addPickedInvoiceImages(result.assets);
     }
   };
 
@@ -379,11 +381,10 @@ export default function ManagerProjectDetails() {
       allowsMultipleSelection: true,
       selectionLimit: MAX_INVOICE_IMAGES,
       quality: 1,
-      base64: true,
       preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
     });
     if (!result.canceled) {
-      addPickedInvoiceImages(result.assets);
+      await addPickedInvoiceImages(result.assets);
     }
   };
 
