@@ -214,7 +214,13 @@ function parseCostInvoiceGroups(
   }
 
   const rawGroups = Array.isArray(parsed)
-    ? parsed
+    ? parsed.every((group) =>
+      group
+      && typeof group === "object"
+      && Array.isArray((group as Record<string, unknown>)["items"]),
+    )
+      ? parsed
+      : null
     : parsed && typeof parsed === "object"
       ? (parsed as Record<string, unknown>)["invoiceGroups"]
       : null;
@@ -320,7 +326,7 @@ function invoiceGroupsTotal(groups: ApiCostInvoiceGroup[]): number {
 export function toApiCost(c: typeof costsTable.$inferSelect, names: Names): Record<string, unknown> {
   const invoicePhotoUrls = parseInvoicePhotoUrls(c.invoicePhotoUrl);
   const columnInvoiceGroups = parseCostInvoiceGroups(c.invoiceGroups, invoicePhotoUrls, Number(c.amount));
-  const invoiceGroups = columnInvoiceGroups.length > 0
+  const invoiceGroups = c.invoiceGroups !== null
     ? columnInvoiceGroups
     : parseCostInvoiceGroups(c.invoiceItems, invoicePhotoUrls, Number(c.amount));
   const derivedAmount = invoiceGroups.some((group) => group.items.some((item) => item.totalPrice !== null))
