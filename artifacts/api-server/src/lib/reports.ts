@@ -69,10 +69,10 @@ export async function buildSupervisorReport(
 
   // Only submitted work counts toward totals; drafts still appear in the lists.
   const totalFormwork = fwRows
-    .filter((e) => e.status === "submitted")
+    .filter((e) => e.status === "submitted" && !e.movedToCosts)
     .reduce((s, e) => s + Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount), 0);
   const totalPours = pourRows
-    .filter((e) => e.status === "submitted")
+    .filter((e) => e.status === "submitted" && !e.movedToCosts)
     .reduce((s, e) => s + Number(e.cost), 0);
   const totalEntries = totalFormwork + totalPours;
   const totalPaid = payRows.reduce((s, p) => s + Number(p.amount), 0);
@@ -96,7 +96,7 @@ export async function buildSupervisorReport(
   const totalWork = totalEntries + totalCosts;
 
   const workerMap = new Map<number, { totalDays: number; totalAmount: number }>();
-  for (const e of fwRows) {
+  for (const e of fwRows.filter((entry) => !entry.movedToCosts)) {
     const w = workerMap.get(e.craftsmanId) ?? { totalDays: 0, totalAmount: 0 };
     w.totalDays += Number(e.days);
     w.totalAmount += Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount);
@@ -225,7 +225,7 @@ export async function buildCraftsmanReport(
 
   const totalEarned =
     fwRows
-      .filter((e) => e.status === "submitted")
+      .filter((e) => e.status === "submitted" && !e.movedToCosts)
       .reduce((s, e) => s + Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount), 0) +
     costs.reduce((s, c) => s + Number(c.amount), 0);
   const totalPaid = payments.reduce((s, p) => s + Number(p.amount), 0);

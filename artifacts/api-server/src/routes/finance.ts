@@ -505,7 +505,12 @@ router.post(
             .from(craftsmenTable)
             .where(eq(craftsmenTable.id, source.craftsmanId));
           const amount = Number(source.days) * Number(source.dailyWage) + Number(source.extraAmount);
-          const description = `يومية طوبار — ${craftsman?.name ?? "عامل"}${source.notes ? ` (${source.notes})` : ""}`;
+          const description = [
+            `يومية طوبار — ${craftsman?.name ?? "عامل"}`,
+            `${Number(source.days)} يوم × ${Number(source.dailyWage).toFixed(3)} د.أ`,
+            Number(source.extraAmount) > 0 ? `إضافي: ${Number(source.extraAmount).toFixed(3)} د.أ` : null,
+            source.notes ? `ملاحظات: ${source.notes}` : null,
+          ].filter(Boolean).join(" — ");
           const [cost] = await tx
             .insert(costsTable)
             .values({
@@ -514,10 +519,11 @@ router.post(
               amount: String(amount),
               description,
               category: "labor",
+              craftsmanId: source.craftsmanId,
               movedToCosts: true,
               transferSourceType: "formwork_entry",
               transferSourceId: sourceId,
-              createdBy: req.user!.id,
+              createdBy: source.createdBy,
             })
             .returning();
           return { status: "transferred" as const, cost: cost! };
@@ -548,12 +554,15 @@ router.post(
             date: source.date,
             projectId,
             amount: String(source.cost),
-            description: `أعمال صب — ${source.description}`,
+            description: [
+              `أعمال صب — ${source.description}`,
+              `${Number(source.numDays)} يوم × ${Number(source.numWorkers)} عامل`,
+            ].join(" — "),
             category: "labor",
             movedToCosts: true,
             transferSourceType: "pour_entry",
             transferSourceId: sourceId,
-            createdBy: req.user!.id,
+            createdBy: source.createdBy,
           })
           .returning();
         return { status: "transferred" as const, cost: cost! };

@@ -8,3 +8,9 @@ Transfers that reclassify a work record into the financial ledger must atomicall
 **Why:** a read-then-write check permits a concurrent edit or deletion after a ledger cost is created, leaving the financial amount detached from its audit source.
 
 **How to apply:** use a conditional state-changing mutation as the transfer claim, preserve the source for audit, exclude it from source totals, and make source-backed ledger records immutable unless an explicit reversal/amendment flow updates both sides atomically.
+
+Source-backed costs must carry the original entry owner and, for formwork, the original craftsman. Reports should exclude the moved source and include the generated cost so the total stays represented exactly once.
+
+**Why:** A manager performs the action, but the work belongs to the supervisor/craftsman; replacing the creator loses their report history and can make totals disappear or double-count.
+
+**How to apply:** copy the source owner/craftsman into the generated cost, preserve the source link, and apply the moved-state filter consistently in project summaries, supervisor reports, craftsman reports, and exports.
