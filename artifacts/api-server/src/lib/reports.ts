@@ -21,6 +21,10 @@ export interface ReportFilters {
 
 type Names = Awaited<ReturnType<typeof lookupNames>>;
 
+function isTransferredWorkCost(cost: typeof costsTable.$inferSelect): boolean {
+  return cost.transferSourceType === "formwork_entry" || cost.transferSourceType === "pour_entry";
+}
+
 export async function buildSupervisorReport(
   filters: ReportFilters,
   names?: Names,
@@ -69,10 +73,10 @@ export async function buildSupervisorReport(
 
   // Only submitted work counts toward totals; drafts still appear in the lists.
   const totalFormwork = fwRows
-    .filter((e) => e.status === "submitted" && !e.movedToCosts)
+    .filter((e) => e.status === "submitted")
     .reduce((s, e) => s + Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount), 0);
   const totalPours = pourRows
-    .filter((e) => e.status === "submitted" && !e.movedToCosts)
+    .filter((e) => e.status === "submitted")
     .reduce((s, e) => s + Number(e.cost), 0);
   const totalEntries = totalFormwork + totalPours;
   const totalPaid = payRows.reduce((s, p) => s + Number(p.amount), 0);
@@ -90,13 +94,14 @@ export async function buildSupervisorReport(
         .where(costConds.length ? and(...costConds) : undefined)
         .orderBy(desc(costsTable.date))
     : [];
+  const supervisorCosts = costRows.filter((cost) => !isTransferredWorkCost(cost));
 
   // Supervisor expenses are part of their total work
-  const totalCosts = costRows.reduce((s, c) => s + Number(c.amount), 0);
+  const totalCosts = supervisorCosts.reduce((s, c) => s + Number(c.amount), 0);
   const totalWork = totalEntries + totalCosts;
 
   const workerMap = new Map<number, { totalDays: number; totalAmount: number }>();
-  for (const e of fwRows.filter((entry) => !entry.movedToCosts)) {
+  for (const e of fwRows) {
     const w = workerMap.get(e.craftsmanId) ?? { totalDays: 0, totalAmount: 0 };
     w.totalDays += Number(e.days);
     w.totalAmount += Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount);
@@ -118,7 +123,7 @@ export async function buildSupervisorReport(
     payments: payRows.map((p) => toApiPayment(p, n)),
     formworkEntries: fwRows.map((e) => toApiFormwork(e, n)),
     pourEntries: pourRows.map((e) => toApiPour(e, n)),
-    costs: costRows.map((c) => toApiCost(c, n)),
+    costs: supervisorCosts.map((c) => toApiCost(c, n)),
     workerTotals,
   };
 }
@@ -225,9 +230,11 @@ export async function buildCraftsmanReport(
 
   const totalEarned =
     fwRows
-      .filter((e) => e.status === "submitted" && !e.movedToCosts)
+      .filter((e) => e.status === "submitted")
       .reduce((s, e) => s + Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount), 0) +
-    costs.reduce((s, c) => s + Number(c.amount), 0);
+    costs
+      .filter((cost) => !isTransferredWorkCost(cost))
+      .reduce((s, c) => s + Number(c.amount), 0);
   const totalPaid = payments.reduce((s, p) => s + Number(p.amount), 0);
 
   return {
@@ -244,6 +251,6 @@ export async function buildCraftsmanReport(
     totalPaid,
     remaining: totalEarned - totalPaid,
     payments: payments.map((p) => toApiPayment(p, n)),
-    costs: costs.map((c) => toApiCost(c, n)),
+    costs: costs.filter((cost) => !isTransferredWorkCost(cost)).map((c) => toApiCost(c, n)),
   };
 }
