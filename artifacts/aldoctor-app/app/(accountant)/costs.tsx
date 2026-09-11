@@ -21,6 +21,7 @@ import { prepareInvoiceImage } from '@/lib/invoiceImage';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { CostDetailsModal } from '@/components/CostDetailsModal';
+import { InvoiceImageViewer } from '@/components/InvoiceImageViewer';
 import { SupplierPicker } from '@/components/SupplierPicker';
 
 const todayDateOnly = () => format(new Date(), 'yyyy-MM-dd');
@@ -672,54 +673,14 @@ export default function CostsScreen() {
         }}
       />
 
-      <Modal
+      <InvoiceImageViewer
         visible={viewingInvoiceImages !== null}
-        animationType="fade"
-        transparent
-        onRequestClose={() => setViewingInvoiceImages(null)}
-      >
-        <View style={styles.invoiceViewerOverlay}>
-          <View style={[styles.invoiceViewer, { backgroundColor: colors.card }]}>
-            <View style={styles.editHeader}>
-              <Text style={[styles.editTitle, { color: colors.foreground }]}>
-                صور الفاتورة {viewingInvoiceImages && viewingInvoiceImages.length > 1 ? `(${invoiceImageIndex + 1}/${viewingInvoiceImages.length})` : ''}
-              </Text>
-              <Pressable onPress={() => setViewingInvoiceImages(null)}>
-                <Feather name="x" size={22} color={colors.foreground} />
-              </Pressable>
-            </View>
-            {viewingInvoiceImages && viewingInvoiceImages[invoiceImageIndex] && (
-              <Image
-                source={{ uri: viewingInvoiceImages[invoiceImageIndex] }}
-                style={styles.invoiceViewerImage}
-                resizeMode="contain"
-              />
-            )}
-            {viewingInvoiceImages && viewingInvoiceImages.length > 1 && (
-              <View style={styles.invoiceViewerActions}>
-                <Pressable
-                  accessibilityLabel="الصورة السابقة"
-                  style={[styles.invoiceViewerButton, { backgroundColor: colors.primary + '1A' }]}
-                  onPress={() => setInvoiceImageIndex((index) => (
-                    index === 0 ? viewingInvoiceImages.length - 1 : index - 1
-                  ))}
-                >
-                  <Feather name="chevron-right" size={22} color={colors.primary} />
-                </Pressable>
-                <Pressable
-                  accessibilityLabel="الصورة التالية"
-                  style={[styles.invoiceViewerButton, { backgroundColor: colors.primary + '1A' }]}
-                  onPress={() => setInvoiceImageIndex((index) => (
-                    index === viewingInvoiceImages.length - 1 ? 0 : index + 1
-                  ))}
-                >
-                  <Feather name="chevron-left" size={22} color={colors.primary} />
-                </Pressable>
-              </View>
-            )}
-          </View>
-        </View>
-      </Modal>
+        images={viewingInvoiceImages}
+        initialIndex={invoiceImageIndex}
+        colors={colors}
+        onIndexChange={setInvoiceImageIndex}
+        onClose={() => setViewingInvoiceImages(null)}
+      />
     </View>
   );
 }
@@ -776,9 +737,4 @@ const styles = StyleSheet.create({
   totalBox: { borderWidth: 1, borderRadius: 8, padding: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
   totalLabel: { fontFamily: 'Cairo_400Regular', fontSize: 14 },
   totalValue: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
-  invoiceViewerOverlay: { flex: 1, backgroundColor: '#000000B8', justifyContent: 'center', alignItems: 'center', padding: 14 },
-  invoiceViewer: { width: '100%', maxWidth: 560, borderRadius: 16, padding: 14 },
-  invoiceViewerImage: { width: '100%', height: 460, borderRadius: 10, backgroundColor: '#00000012' },
-  invoiceViewerActions: { flexDirection: 'row', justifyContent: 'center', gap: 14, marginTop: 14 },
-  invoiceViewerButton: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center' },
 });

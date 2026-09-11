@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Linking, Modal, Image } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Linking, Modal } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { useGetProjectSummary, useListCostInquiries, useExportReport, ExportRequestReportType, ExportRequestFormat, CostEntry } from '@workspace/api-client-react';
 import { useLocalSearchParams } from 'expo-router';
@@ -7,6 +7,7 @@ import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { CostDetailsModal } from '@/components/CostDetailsModal';
+import { InvoiceImageViewer } from '@/components/InvoiceImageViewer';
 import { CostInquiryThread } from '@/components/CostInquiryThread';
 
 export default function OwnerProjectDetails() {
@@ -195,54 +196,14 @@ export default function OwnerProjectDetails() {
          }}
        />
 
-       <Modal
+       <InvoiceImageViewer
          visible={viewingInvoiceImages !== null}
-         animationType="fade"
-         transparent
-         onRequestClose={() => setViewingInvoiceImages(null)}
-       >
-         <View style={styles.invoiceViewerOverlay}>
-           <View style={[styles.invoiceViewer, { backgroundColor: colors.card }]}>
-             <View style={styles.invoiceViewerHeader}>
-               <Text style={[styles.invoiceViewerTitle, { color: colors.foreground }]}>
-                 صور الفاتورة {viewingInvoiceImages && viewingInvoiceImages.length > 1 ? `(${invoiceImageIndex + 1}/${viewingInvoiceImages.length})` : ''}
-               </Text>
-               <Pressable onPress={() => setViewingInvoiceImages(null)}>
-                 <Feather name="x" size={22} color={colors.foreground} />
-               </Pressable>
-             </View>
-             {viewingInvoiceImages && viewingInvoiceImages[invoiceImageIndex] && (
-               <Image
-                 source={{ uri: viewingInvoiceImages[invoiceImageIndex] }}
-                 style={styles.invoiceViewerImage}
-                 resizeMode="contain"
-               />
-             )}
-             {viewingInvoiceImages && viewingInvoiceImages.length > 1 && (
-               <View style={styles.invoiceViewerActions}>
-                 <Pressable
-                   accessibilityLabel="الصورة السابقة"
-                   style={[styles.invoiceViewerButton, { backgroundColor: colors.primary + '1A' }]}
-                   onPress={() => setInvoiceImageIndex((index) => (
-                     index === 0 ? viewingInvoiceImages.length - 1 : index - 1
-                   ))}
-                 >
-                   <Feather name="chevron-right" size={22} color={colors.primary} />
-                 </Pressable>
-                 <Pressable
-                   accessibilityLabel="الصورة التالية"
-                   style={[styles.invoiceViewerButton, { backgroundColor: colors.primary + '1A' }]}
-                   onPress={() => setInvoiceImageIndex((index) => (
-                     index === viewingInvoiceImages.length - 1 ? 0 : index + 1
-                   ))}
-                 >
-                   <Feather name="chevron-left" size={22} color={colors.primary} />
-                 </Pressable>
-               </View>
-             )}
-           </View>
-         </View>
-       </Modal>
+         images={viewingInvoiceImages}
+         initialIndex={invoiceImageIndex}
+         colors={colors}
+         onIndexChange={setInvoiceImageIndex}
+         onClose={() => setViewingInvoiceImages(null)}
+       />
     </View>
   );
 }
@@ -342,13 +303,6 @@ const styles = StyleSheet.create({
   listItemFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   listItemSubtitle: { fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'left' },
   invoiceButton: { width: 30, height: 30, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
-  invoiceViewerOverlay: { flex: 1, backgroundColor: '#00000070', justifyContent: 'center', alignItems: 'center', padding: 16 },
-  invoiceViewer: { width: '100%', maxWidth: 640, maxHeight: '82%', borderRadius: 16, padding: 16 },
-  invoiceViewerHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  invoiceViewerTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18 },
-  invoiceViewerImage: { width: '100%', height: 480 },
-  invoiceViewerActions: { flexDirection: 'row', justifyContent: 'center', gap: 12, marginTop: 12 },
-  invoiceViewerButton: { width: 42, height: 42, borderRadius: 21, justifyContent: 'center', alignItems: 'center' },
   emptyState: { alignItems: 'center', paddingVertical: 64 },
   emptyInquiryText: { fontFamily: 'Cairo_400Regular', fontSize: 13, textAlign: 'center', paddingVertical: 12 },
   emptyTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18 }
