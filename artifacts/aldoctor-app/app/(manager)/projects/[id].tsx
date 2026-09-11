@@ -134,9 +134,16 @@ export default function ManagerProjectDetails() {
   const createInquiryMutation = useCreateCostInquiry();
 
   type TabId = 'overview' | 'costs' | 'labor';
+  type LaborSection = 'formworkEntries' | 'formworkCosts' | 'pourEntries' | 'manualCosts';
   const [activeTab, setActiveTab]     = useState<TabId>('overview');
   const [isAddCostMode, setIsAddCostMode] = useState(false);
   const [isAddLaborMode, setIsAddLaborMode] = useState(false);
+  const [expandedLaborSections, setExpandedLaborSections] = useState<Record<LaborSection, boolean>>({
+    formworkEntries: false,
+    formworkCosts: false,
+    pourEntries: false,
+    manualCosts: false,
+  });
 
   // ── Add cost form ──────────────────────────────────────────
   const [costAmount, setCostAmount]   = useState('');
@@ -186,6 +193,10 @@ export default function ManagerProjectDetails() {
 
   const formatJOD = (n: number) =>
     `${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
+
+  const toggleLaborSection = (section: LaborSection) => {
+    setExpandedLaborSections(current => ({ ...current, [section]: !current[section] }));
+  };
 
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: getGetProjectSummaryQueryKey(projectId) });
@@ -1405,61 +1416,125 @@ export default function ManagerProjectDetails() {
               <Text style={[s.laborTotalValue, { color: colors.primary }]}>{formatJOD(totalLabor)}</Text>
             </View>
 
-            <Text style={[s.laborSectionTitle, { color: colors.foreground }]}>يوميات مسؤول الطوبار</Text>
-            {summary.formworkEntries.map(entry => (
-              <FormworkEntryCard
-                key={`formwork_${entry.id}`}
-                entry={entry}
-                colors={colors}
-                formatJOD={formatJOD}
-                onTransfer={entry.movedToCosts ? undefined : () => handleTransferCost('formwork_entry', entry.id, 'يومية الطوبار')}
+            <Pressable
+              style={[s.laborSectionHeader, { backgroundColor: colors.card, borderColor: colors.border }]}
+              onPress={() => toggleLaborSection('formworkEntries')}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: expandedLaborSections.formworkEntries }}
+            >
+              <Text style={[s.laborSectionTitle, { color: colors.foreground }]}>يوميات مسؤول الطوبار</Text>
+              <Feather
+                name={expandedLaborSections.formworkEntries ? 'chevron-up' : 'chevron-down'}
+                size={20}
+                color={colors.mutedForeground}
               />
-            ))}
-            {summary.formworkEntries.length === 0 && (
-              <Text style={[s.emptyLaborText, { color: colors.mutedForeground }]}>لا توجد يوميات طوبار لهذا المشروع</Text>
+            </Pressable>
+            {expandedLaborSections.formworkEntries && (
+              <>
+                {summary.formworkEntries.map(entry => (
+                  <FormworkEntryCard
+                    key={`formwork_${entry.id}`}
+                    entry={entry}
+                    colors={colors}
+                    formatJOD={formatJOD}
+                    onTransfer={entry.movedToCosts ? undefined : () => handleTransferCost('formwork_entry', entry.id, 'يومية الطوبار')}
+                  />
+                ))}
+                {summary.formworkEntries.length === 0 && (
+                  <Text style={[s.emptyLaborText, { color: colors.mutedForeground }]}>لا توجد يوميات طوبار لهذا المشروع</Text>
+                )}
+              </>
             )}
 
-            <Text style={[s.laborSectionTitle, { color: colors.foreground }]}>مصاريف مسؤول الطوبار الإضافية</Text>
-            {formworkSupervisorCosts.map(cost => (
-              <CostCard
-                key={`supervisor_cost_${cost.id}`}
-                cost={cost}
-                colors={colors}
-                formatJOD={formatJOD}
-                onPress={() => setViewingCostDetails(cost)}
-                editable={false}
-                onTransfer={() => handleTransferCost('cost', cost.id, 'مصروف مسؤول الطوبار')}
-                onViewInvoice={() => { setInvoiceImageIndex(0); setViewingInvoiceImages(invoiceUrlsForCost(cost)); }}
+            <Pressable
+              style={[s.laborSectionHeader, { backgroundColor: colors.card, borderColor: colors.border }]}
+              onPress={() => toggleLaborSection('formworkCosts')}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: expandedLaborSections.formworkCosts }}
+            >
+              <Text style={[s.laborSectionTitle, { color: colors.foreground }]}>مصاريف مسؤول الطوبار الإضافية</Text>
+              <Feather
+                name={expandedLaborSections.formworkCosts ? 'chevron-up' : 'chevron-down'}
+                size={20}
+                color={colors.mutedForeground}
               />
-            ))}
-            {formworkSupervisorCosts.length === 0 && (
-              <Text style={[s.emptyLaborText, { color: colors.mutedForeground }]}>لا توجد مصاريف إضافية لمسؤول الطوبار</Text>
+            </Pressable>
+            {expandedLaborSections.formworkCosts && (
+              <>
+                {formworkSupervisorCosts.map(cost => (
+                  <CostCard
+                    key={`supervisor_cost_${cost.id}`}
+                    cost={cost}
+                    colors={colors}
+                    formatJOD={formatJOD}
+                    onPress={() => setViewingCostDetails(cost)}
+                    editable={false}
+                    onTransfer={() => handleTransferCost('cost', cost.id, 'مصروف مسؤول الطوبار')}
+                    onViewInvoice={() => { setInvoiceImageIndex(0); setViewingInvoiceImages(invoiceUrlsForCost(cost)); }}
+                  />
+                ))}
+                {formworkSupervisorCosts.length === 0 && (
+                  <Text style={[s.emptyLaborText, { color: colors.mutedForeground }]}>لا توجد مصاريف إضافية لمسؤول الطوبار</Text>
+                )}
+              </>
             )}
 
-            <Text style={[s.laborSectionTitle, { color: colors.foreground }]}>أعمال مسؤول الصب</Text>
-            {summary.pourEntries.map(entry => (
-              <PourEntryCard
-                key={`pour_${entry.id}`}
-                entry={entry}
-                colors={colors}
-                formatJOD={formatJOD}
-                onTransfer={entry.movedToCosts ? undefined : () => handleTransferCost('pour_entry', entry.id, 'إدخال الصب')}
+            <Pressable
+              style={[s.laborSectionHeader, { backgroundColor: colors.card, borderColor: colors.border }]}
+              onPress={() => toggleLaborSection('pourEntries')}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: expandedLaborSections.pourEntries }}
+            >
+              <Text style={[s.laborSectionTitle, { color: colors.foreground }]}>أعمال مسؤول الصب</Text>
+              <Feather
+                name={expandedLaborSections.pourEntries ? 'chevron-up' : 'chevron-down'}
+                size={20}
+                color={colors.mutedForeground}
               />
-            ))}
-            {summary.pourEntries.length === 0 && (
-              <Text style={[s.emptyLaborText, { color: colors.mutedForeground }]}>لا توجد إدخالات صب لهذا المشروع</Text>
+            </Pressable>
+            {expandedLaborSections.pourEntries && (
+              <>
+                {summary.pourEntries.map(entry => (
+                  <PourEntryCard
+                    key={`pour_${entry.id}`}
+                    entry={entry}
+                    colors={colors}
+                    formatJOD={formatJOD}
+                    onTransfer={entry.movedToCosts ? undefined : () => handleTransferCost('pour_entry', entry.id, 'إدخال الصب')}
+                  />
+                ))}
+                {summary.pourEntries.length === 0 && (
+                  <Text style={[s.emptyLaborText, { color: colors.mutedForeground }]}>لا توجد إدخالات صب لهذا المشروع</Text>
+                )}
+              </>
             )}
 
-            <Text style={[s.laborSectionTitle, { color: colors.foreground }]}>بنود يدوية أضافها المدير</Text>
-            {manualLaborCosts.map(cost => (
-              <CostCard key={`manual_labor_${cost.id}`} cost={cost} colors={colors} formatJOD={formatJOD}
-                onPress={() => setViewingCostDetails(cost)}
-                onEdit={() => openEditCost(cost)} onDelete={() => handleDeleteCost(cost)}
-                onViewInvoice={() => { setInvoiceImageIndex(0); setViewingInvoiceImages(invoiceUrlsForCost(cost)); }}
-                onTransfer={() => handleTransferCost('cost', cost.id, 'بند يدوي')} />
-            ))}
-            {manualLaborCosts.length === 0 && (
-              <Text style={[s.emptyLaborText, { color: colors.mutedForeground }]}>لا توجد بنود يدوية لهذا المشروع</Text>
+            <Pressable
+              style={[s.laborSectionHeader, { backgroundColor: colors.card, borderColor: colors.border }]}
+              onPress={() => toggleLaborSection('manualCosts')}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: expandedLaborSections.manualCosts }}
+            >
+              <Text style={[s.laborSectionTitle, { color: colors.foreground }]}>بنود يدوية أضافها المدير</Text>
+              <Feather
+                name={expandedLaborSections.manualCosts ? 'chevron-up' : 'chevron-down'}
+                size={20}
+                color={colors.mutedForeground}
+              />
+            </Pressable>
+            {expandedLaborSections.manualCosts && (
+              <>
+                {manualLaborCosts.map(cost => (
+                  <CostCard key={`manual_labor_${cost.id}`} cost={cost} colors={colors} formatJOD={formatJOD}
+                    onPress={() => setViewingCostDetails(cost)}
+                    onEdit={() => openEditCost(cost)} onDelete={() => handleDeleteCost(cost)}
+                    onViewInvoice={() => { setInvoiceImageIndex(0); setViewingInvoiceImages(invoiceUrlsForCost(cost)); }}
+                    onTransfer={() => handleTransferCost('cost', cost.id, 'بند يدوي')} />
+                ))}
+                {manualLaborCosts.length === 0 && (
+                  <Text style={[s.emptyLaborText, { color: colors.mutedForeground }]}>لا توجد بنود يدوية لهذا المشروع</Text>
+                )}
+              </>
             )}
           </View>
         )}
@@ -2057,6 +2132,7 @@ const s = StyleSheet.create({
   expensesTotal:    { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, borderRadius: 10, borderWidth: 1, marginBottom: 16 },
   laborTotalLabel:  { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
   laborTotalValue:  { fontFamily: 'Cairo_700Bold', fontSize: 18 },
+  laborSectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, marginTop: 10 },
   laborSectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 16, marginTop: 8, marginBottom: 10 },
   emptyLaborText:  { fontFamily: 'Cairo_400Regular', fontSize: 13, textAlign: 'center', paddingVertical: 16 },
   projectPaymentsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', borderBottomWidth: 1, paddingBottom: 8, marginTop: 24, marginBottom: 10 },
