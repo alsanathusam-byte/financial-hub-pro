@@ -1844,7 +1844,10 @@ function transferSourceLabel(sourceType?: string | null): string | null {
 }
 
 function costDisplayName(cost: CostEntry): string {
-  return cost.supplierName?.trim() || cost.items?.find((item) => item.itemName.trim())?.itemName || cost.description;
+  return cost.description?.trim()
+    || cost.items?.find((item) => item.itemName.trim())?.itemName
+    || cost.supplierName?.trim()
+    || 'مصروف';
 }
 
 function CostCard({ cost, colors, formatJOD, onPress, onEdit, onDelete, onTransfer, onViewInvoice, onAskInquiry, editable = true }: {
@@ -1872,9 +1875,16 @@ function CostCard({ cost, colors, formatJOD, onPress, onEdit, onDelete, onTransf
         <Text style={[s.listItemAmount, { color: colors.primary }]}>{formatJOD(cost.amount)}</Text>
       </View>
       <View style={s.listItemFooter}>
-        <Text style={[s.listItemDate, { color: colors.mutedForeground }]}>
-          {format(new Date(cost.date), 'dd MMM yyyy', { locale: ar })}
-        </Text>
+        <View style={s.costMeta}>
+          <Text style={[s.listItemDate, { color: colors.mutedForeground }]}>
+            {format(new Date(cost.date), 'dd MMM yyyy', { locale: ar })}
+          </Text>
+          {cost.supplierName?.trim() && (
+            <Text style={[s.listItemSupplier, { color: colors.mutedForeground }]} numberOfLines={1}>
+              {cost.supplierName.trim()}
+            </Text>
+          )}
+        </View>
         <View style={s.costActions}>
           {sourceLabel && (
             <View style={[s.movedBadge, { backgroundColor: colors.primary + '16' }]}>
@@ -2065,7 +2075,9 @@ const s = StyleSheet.create({
   listItemTitle:    { fontFamily: 'Cairo_700Bold', fontSize: 15, flex: 1, marginRight: 8 },
   listItemAmount:   { fontFamily: 'Cairo_700Bold', fontSize: 15 },
   listItemFooter:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  costMeta:         { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 },
   listItemDate:     { fontFamily: 'Cairo_400Regular', fontSize: 13 },
+  listItemSupplier: { fontFamily: 'Cairo_400Regular', fontSize: 13, flexShrink: 1 },
   actionBtn:        { width: 30, height: 30, borderRadius: 15, justifyContent: 'center', alignItems: 'center' },
   costActions:      { flexDirection: 'row', alignItems: 'center', gap: 8 },
   transferBtn:      { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 8, borderWidth: 1 },
