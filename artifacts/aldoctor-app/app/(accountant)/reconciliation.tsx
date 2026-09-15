@@ -60,11 +60,11 @@ export default function ReconciliationScreen() {
       title: payment.source === 'manager_payment' ? 'دفعة من المدير' : 'مبلغ مستلم تم تسجيله',
       amountStr: `+${formatJOD(payment.amount)}`,
       icon: 'arrow-down-left',
-      sortDate: new Date(payment.date).getTime(),
+      sortDate: new Date(payment.createdAt).getTime(),
     })) || []),
-    ...(report?.budgets.map(b => ({ ...b, type: 'in', title: 'ميزانية مستلمة', amountStr: `+${formatJOD(b.amount)}`, icon: 'arrow-down-left', sortDate: new Date(b.date).getTime() })) || []),
-    ...(report?.payments.map(p => ({ ...p, type: 'out', title: `دفعة لـ ${p.craftsmanName || p.payeeUserName || 'مجهول'}`, amountStr: `-${formatJOD(p.amount)}`, icon: 'user-check', sortDate: new Date(p.date).getTime() })) || []),
-    ...(report?.costs.map(c => ({ ...c, type: 'out', title: c.description, amountStr: `-${formatJOD(c.amount)}`, icon: 'shopping-bag', sortDate: new Date(c.date).getTime() })) || [])
+    ...(report?.budgets.map(b => ({ ...b, type: 'in', title: 'ميزانية مستلمة', amountStr: `+${formatJOD(b.amount)}`, icon: 'arrow-down-left', sortDate: new Date(b.createdAt).getTime() })) || []),
+    ...(report?.payments.map(p => ({ ...p, type: 'out', title: `دفعة لـ ${p.craftsmanName || p.payeeUserName || 'مجهول'}`, amountStr: `-${formatJOD(p.amount)}`, icon: 'user-check', sortDate: new Date(p.createdAt).getTime() })) || []),
+    ...(report?.costs.map(c => ({ ...c, type: 'out', title: c.description, amountStr: `-${formatJOD(c.amount)}`, icon: 'shopping-bag', sortDate: new Date(c.createdAt).getTime() })) || [])
   ].sort((a, b) => b.sortDate - a.sortDate);
 
   const filteredTransactions = allTransactions.filter(t => {
@@ -169,7 +169,7 @@ export default function ReconciliationScreen() {
                 </Text>
               </View>
               <Text style={[styles.transactionSubtitle, { color: colors.mutedForeground }]}>
-                {format(new Date(item.date), 'dd MMM yyyy - hh:mm a', { locale: ar })}
+                {format(new Date(item.createdAt), 'dd MMM yyyy - hh:mm a', { locale: ar })}
                 {(item as any).projectName ? ` • ${(item as any).projectName}` : ''}
               </Text>
             </View>

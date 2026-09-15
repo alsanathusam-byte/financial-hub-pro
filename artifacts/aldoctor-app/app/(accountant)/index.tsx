@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, RefreshControl, Modal, TextInput } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { useCreateAccountantPayment, useGetAccountantReport } from '@workspace/api-client-react';
@@ -53,6 +53,36 @@ export default function AccountantHome() {
       },
     );
   };
+
+  const recentTransactions = useMemo(() => [
+    ...(report?.accountantPayments ?? []).map((payment) => ({
+      id: `ap_${payment.id}`,
+      type: 'in' as const,
+      title: payment.source === 'manager_payment' ? 'دفعة من المدير' : 'مبلغ مستلم تم تسجيله',
+      amount: payment.amount,
+      icon: 'arrow-down-left',
+      createdAt: payment.createdAt,
+      details: payment.notes,
+    })),
+    ...(report?.payments ?? []).map((payment) => ({
+      id: `p_${payment.id}`,
+      type: 'out' as const,
+      title: `دفعة لـ ${payment.craftsmanName || payment.payeeUserName || 'مجهول'}`,
+      amount: payment.amount,
+      icon: 'arrow-up-right',
+      createdAt: payment.createdAt,
+      details: payment.projectName,
+    })),
+    ...(report?.costs ?? []).map((cost) => ({
+      id: `c_${cost.id}`,
+      type: 'out' as const,
+      title: cost.description,
+      amount: cost.amount,
+      icon: 'shopping-bag',
+      createdAt: cost.createdAt,
+      details: cost.projectName,
+    })),
+  ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 8), [report]);
 
   if (isLoading) {
     return (
@@ -133,62 +163,27 @@ export default function AccountantHome() {
           </Pressable>
         </View>
 
-        {report?.accountantPayments.slice(0, 3).map((payment) => (
-          <View key={`ap_${payment.id}`} style={[styles.listItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={[styles.listItemIcon, { backgroundColor: '#10B9811A' }]}>
-              <Feather name="arrow-down-left" size={20} color="#10B981" />
-            </View>
-            <View style={styles.listItemContent}>
-              <Text style={[styles.listItemTitle, { color: colors.foreground }]}>
-                {payment.source === 'manager_payment' ? 'دفعة من المدير' : 'مبلغ مستلم تم تسجيله'}
-              </Text>
-              <Text style={[styles.listItemSubtitle, { color: colors.mutedForeground }]}>
-                {format(new Date(payment.date), 'dd MMM yyyy', { locale: ar })}
-                {payment.notes ? ` • ${payment.notes}` : ''}
-              </Text>
-            </View>
-            <Text style={[styles.listItemAmount, { color: '#10B981' }]}>
-              +{formatJOD(payment.amount)}
-            </Text>
-          </View>
-        ))}
-
-        {report?.payments.slice(0, 3).map((payment) => (
-          <View key={`p_${payment.id}`} style={[styles.listItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={styles.listItemIcon}>
-              <Feather name="arrow-up-right" size={20} color={colors.destructive} />
-            </View>
-            <View style={styles.listItemContent}>
-              <Text style={[styles.listItemTitle, { color: colors.foreground }]}>
-                دفعة لـ {payment.craftsmanName || payment.payeeUserName || 'مجهول'}
-              </Text>
-              <Text style={[styles.listItemSubtitle, { color: colors.mutedForeground }]}>
-                {format(new Date(payment.date), 'dd MMM yyyy', { locale: ar })}
-                {payment.projectName ? ` • ${payment.projectName}` : ''}
+        {recentTransactions.map((transaction) => {
+          const isIncoming = transaction.type === 'in';
+          const amountColor = isIncoming ? '#10B981' : colors.destructive;
+          return (
+            <View key={transaction.id} style={[styles.listItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={[styles.listItemIcon, { backgroundColor: isIncoming ? '#10B9811A' : colors.destructive + '1A' }]}>
+                <Feather name={transaction.icon as any} size={20} color={amountColor} />
+              </View>
+              <View style={styles.listItemContent}>
+                <Text style={[styles.listItemTitle, { color: colors.foreground }]}>{transaction.title}</Text>
+                <Text style={[styles.listItemSubtitle, { color: colors.mutedForeground }]}>
+                  {format(new Date(transaction.createdAt), 'dd MMM yyyy - hh:mm a', { locale: ar })}
+                  {transaction.details ? ` • ${transaction.details}` : ''}
+                </Text>
+              </View>
+              <Text style={[styles.listItemAmount, { color: amountColor }]}>
+                {isIncoming ? '+' : '-'}{formatJOD(transaction.amount)}
               </Text>
             </View>
-            <Text style={[styles.listItemAmount, { color: colors.destructive }]}>
-              -{formatJOD(payment.amount)}
-            </Text>
-          </View>
-        ))}
-
-        {report?.costs.slice(0, 2).map((cost) => (
-          <View key={`c_${cost.id}`} style={[styles.listItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={styles.listItemIcon}>
-              <Feather name="shopping-bag" size={20} color={colors.destructive} />
-            </View>
-            <View style={styles.listItemContent}>
-              <Text style={[styles.listItemTitle, { color: colors.foreground }]}>{cost.description}</Text>
-              <Text style={[styles.listItemSubtitle, { color: colors.mutedForeground }]}>
-                {format(new Date(cost.date), 'dd MMM yyyy', { locale: ar })} • {cost.projectName}
-              </Text>
-            </View>
-            <Text style={[styles.listItemAmount, { color: colors.destructive }]}>
-              -{formatJOD(cost.amount)}
-            </Text>
-          </View>
-        ))}
+          );
+        })}
 
         {(!report || (report.accountantPayments.length === 0 && report.payments.length === 0 && report.costs.length === 0)) && (
           <View style={styles.emptyState}>
