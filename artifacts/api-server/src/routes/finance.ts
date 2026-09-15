@@ -18,6 +18,7 @@ import {
   CreateBudgetBody,
   UpdateBudgetBody,
   CreateAccountantPaymentBody,
+  UpdateAccountantPaymentBody,
   CreatePaymentBody,
   TransferProjectCostBody,
   UpdatePaymentBody,
@@ -694,7 +695,10 @@ router.patch("/costs/:id", async (req: AuthedRequest, res: Response): Promise<vo
     res.status(404).json({ message: "غير موجود" });
     return;
   }
-  if (req.user!.role === "formwork_supervisor" && existing.createdBy !== req.user!.id) {
+  if (
+    (req.user!.role === "formwork_supervisor" || req.user!.role === "accountant") &&
+    existing.createdBy !== req.user!.id
+  ) {
     res.status(403).json({ message: "غير مصرح — يمكنك فقط تعديل مدخلاتك" });
     return;
   }
@@ -778,7 +782,10 @@ router.delete("/costs/:id", async (req: AuthedRequest, res: Response): Promise<v
     res.status(404).json({ message: "غير موجود" });
     return;
   }
-  if (req.user!.role === "formwork_supervisor" && existing.createdBy !== req.user!.id) {
+  if (
+    (req.user!.role === "formwork_supervisor" || req.user!.role === "accountant") &&
+    existing.createdBy !== req.user!.id
+  ) {
     res.status(403).json({ message: "غير مصرح — يمكنك فقط حذف مدخلاتك" });
     return;
   }
@@ -976,6 +983,87 @@ router.post("/accountant-payments", async (req: AuthedRequest, res: Response): P
   res.status(201).json(toApiAccountantPayment(row, names));
 });
 
+router.patch("/accountant-payments/:id", async (req: AuthedRequest, res: Response): Promise<void> => {
+  const id = parseInt(String(req.params["id"]), 10);
+  const parsed = UpdateAccountantPaymentBody.safeParse(req.body);
+  if (
+    !Number.isInteger(id) ||
+    !parsed.success ||
+    (parsed.data.amount !== undefined && (!Number.isFinite(parsed.data.amount) || parsed.data.amount <= 0)) ||
+    (parsed.data.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(parsed.data.date))
+  ) {
+    res.status(400).json({ message: "بيانات الدفعة غير صالحة" });
+    return;
+  }
+  const [existing] = await db.select().from(accountantPaymentsTable).where(eq(accountantPaymentsTable.id, id));
+  if (!existing) {
+    res.status(404).json({ message: "الدفعة غير موجودة" });
+    return;
+  }
+  if (
+    req.user!.role === "accountant" &&
+    (existing.accountantId !== req.user!.id || existing.createdBy !== req.user!.id || existing.source !== "accountant_receipt")
+  ) {
+    res.status(403).json({ message: "يمكنك فقط تعديل المبالغ المستلمة التي سجلتها بنفسك" });
+    return;
+  }
+
+  const data = parsed.data;
+  const nextDate = data.date ?? existing.date;
+  const nextAmount = data.amount ?? Number(existing.amount);
+  const [counterpart] = await db
+    .select({ id: accountantPaymentsTable.id })
+    .from(accountantPaymentsTable)
+    .where(and(
+      eq(accountantPaymentsTable.accountantId, existing.accountantId),
+      eq(accountantPaymentsTable.date, nextDate),
+      eq(accountantPaymentsTable.amount, String(nextAmount)),
+      ne(accountantPaymentsTable.source, existing.source),
+      ne(accountantPaymentsTable.id, id),
+    ))
+    .limit(1);
+  if (counterpart) {
+    res.status(409).json({ message: "هذه الدفعة مسجلة بالفعل من الطرف الآخر" });
+    return;
+  }
+
+  const update: Record<string, unknown> = {};
+  if (data.date !== undefined) update["date"] = data.date;
+  if (data.amount !== undefined) update["amount"] = String(data.amount);
+  if (data.notes !== undefined) update["notes"] = data.notes.trim() || null;
+  const [row] = await db
+    .update(accountantPaymentsTable)
+    .set(update)
+    .where(eq(accountantPaymentsTable.id, id))
+    .returning();
+  await addLog(req.user!.id, "update", "accountant_payment", id, `تعديل مبلغ مستلم (${Number(row!.amount)} د.أ)`);
+  const names = await lookupNames();
+  res.json(toApiAccountantPayment(row!, names));
+});
+
+router.delete("/accountant-payments/:id", async (req: AuthedRequest, res: Response): Promise<void> => {
+  const id = parseInt(String(req.params["id"]), 10);
+  if (!Number.isInteger(id)) {
+    res.status(400).json({ message: "معرف غير صالح" });
+    return;
+  }
+  const [existing] = await db.select().from(accountantPaymentsTable).where(eq(accountantPaymentsTable.id, id));
+  if (!existing) {
+    res.status(404).json({ message: "الدفعة غير موجودة" });
+    return;
+  }
+  if (
+    req.user!.role === "accountant" &&
+    (existing.accountantId !== req.user!.id || existing.createdBy !== req.user!.id || existing.source !== "accountant_receipt")
+  ) {
+    res.status(403).json({ message: "يمكنك فقط حذف المبالغ المستلمة التي سجلتها بنفسك" });
+    return;
+  }
+  await db.delete(accountantPaymentsTable).where(eq(accountantPaymentsTable.id, id));
+  await addLog(req.user!.id, "delete", "accountant_payment", id, `حذف مبلغ مستلم (${Number(existing.amount)} د.أ)`);
+  res.json({ ok: true });
+});
+
 // ---- Payments ----
 router.get("/payments", async (req: AuthedRequest, res: Response): Promise<void> => {
   const conditions = rangeFilters(req, paymentsTable);
@@ -1031,6 +1119,15 @@ router.patch("/payments/:id", async (req: AuthedRequest, res: Response): Promise
     res.status(400).json({ message: "بيانات غير صالحة" });
     return;
   }
+  const [existing] = await db.select().from(paymentsTable).where(eq(paymentsTable.id, id));
+  if (!existing) {
+    res.status(404).json({ message: "غير موجود" });
+    return;
+  }
+  if (req.user!.role === "accountant" && existing.createdBy !== req.user!.id) {
+    res.status(403).json({ message: "يمكنك فقط تعديل الدفعات التي سجلتها بنفسك" });
+    return;
+  }
   const d = parsed.data;
   const update: Record<string, unknown> = {};
   if (d.date !== undefined) update["date"] = d.date;
@@ -1053,6 +1150,15 @@ router.delete("/payments/:id", async (req: AuthedRequest, res: Response): Promis
   const id = parseInt(String(req.params["id"]), 10);
   if (!Number.isInteger(id)) {
     res.status(400).json({ message: "معرف غير صالح" });
+    return;
+  }
+  const [existing] = await db.select().from(paymentsTable).where(eq(paymentsTable.id, id));
+  if (!existing) {
+    res.status(404).json({ message: "غير موجود" });
+    return;
+  }
+  if (req.user!.role === "accountant" && existing.createdBy !== req.user!.id) {
+    res.status(403).json({ message: "يمكنك فقط حذف الدفعات التي سجلتها بنفسك" });
     return;
   }
   const [row] = await db.delete(paymentsTable).where(eq(paymentsTable.id, id)).returning();

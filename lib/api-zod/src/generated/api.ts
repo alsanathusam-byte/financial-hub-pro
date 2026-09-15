@@ -1560,6 +1560,49 @@ export const CreateAccountantPaymentResponse = zod.object({
 
 
 /**
+ * @summary Update an accountant ledger payment (accountants may update only receipts they recorded)
+ */
+export const UpdateAccountantPaymentParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const updateAccountantPaymentBodyAmountExclusiveMin = 0;
+
+
+
+export const UpdateAccountantPaymentBody = zod.object({
+  "date": zod.string().optional(),
+  "amount": zod.number().gt(updateAccountantPaymentBodyAmountExclusiveMin).optional(),
+  "notes": zod.string().optional()
+})
+
+export const UpdateAccountantPaymentResponse = zod.object({
+  "id": zod.int(),
+  "date": zod.string(),
+  "amount": zod.number(),
+  "accountantId": zod.int(),
+  "accountantName": zod.string(),
+  "notes": zod.string().nullish(),
+  "source": zod.enum(['manager_payment', 'accountant_receipt']),
+  "createdBy": zod.int(),
+  "createdByName": zod.string(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Delete an accountant ledger payment (accountants may delete only receipts they recorded)
+ */
+export const DeleteAccountantPaymentParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const DeleteAccountantPaymentResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+/**
  * @summary List payments to craftsmen/supervisors
  */
 export const ListPaymentsQueryParams = zod.object({

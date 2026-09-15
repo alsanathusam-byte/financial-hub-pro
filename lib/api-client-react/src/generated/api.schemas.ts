@@ -565,6 +565,13 @@ export interface CreateAccountantPaymentRequest {
   notes?: string;
 }
 
+export interface UpdateAccountantPaymentRequest {
+  date?: string;
+  /** @exclusiveMinimum 0 */
+  amount?: number;
+  notes?: string;
+}
+
 export interface CreatePaymentRequest {
   date: string;
   amount: number;

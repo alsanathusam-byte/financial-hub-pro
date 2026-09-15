@@ -1,12 +1,40 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, RefreshControl, Modal, TextInput } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, RefreshControl, Modal, TextInput, Alert } from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import { useCreateAccountantPayment, useGetAccountantReport } from '@workspace/api-client-react';
+import {
+  useCreateAccountantPayment,
+  useDeleteAccountantPayment,
+  useDeleteCost,
+  useDeletePayment,
+  useDeleteSupplierPayment,
+  useGetAccountantReport,
+  useUpdateAccountantPayment,
+  useUpdateCost,
+  useUpdatePayment,
+  useUpdateSupplierPayment,
+} from '@workspace/api-client-react';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
+
+type RecentTransactionKind = 'accountant_payment' | 'payment' | 'cost' | 'supplier_payment';
+
+type RecentTransaction = {
+  id: string;
+  recordId: number;
+  kind: RecentTransactionKind;
+  type: 'in' | 'out';
+  title: string;
+  amount: number;
+  icon: string;
+  createdAt: string;
+  details?: string | null;
+  notes?: string | null;
+  description?: string;
+  editable: boolean;
+};
 
 export default function AccountantHome() {
   const colors = useColors();
@@ -15,9 +43,21 @@ export default function AccountantHome() {
   const [receiptAmount, setReceiptAmount] = useState('');
   const [receiptNotes, setReceiptNotes] = useState('');
   const [receiptError, setReceiptError] = useState<string | null>(null);
+  const [editingTransaction, setEditingTransaction] = useState<RecentTransaction | null>(null);
+  const [editAmount, setEditAmount] = useState('');
+  const [editDetails, setEditDetails] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
 
   const { data: report, isLoading, refetch, isRefetching } = useGetAccountantReport();
   const createAccountantPaymentMutation = useCreateAccountantPayment();
+  const updateAccountantPaymentMutation = useUpdateAccountantPayment();
+  const deleteAccountantPaymentMutation = useDeleteAccountantPayment();
+  const updatePaymentMutation = useUpdatePayment();
+  const deletePaymentMutation = useDeletePayment();
+  const updateCostMutation = useUpdateCost();
+  const deleteCostMutation = useDeleteCost();
+  const updateSupplierPaymentMutation = useUpdateSupplierPayment();
+  const deleteSupplierPaymentMutation = useDeleteSupplierPayment();
 
   const formatJOD = (amount: number) => {
     return `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
@@ -54,44 +94,155 @@ export default function AccountantHome() {
     );
   };
 
-  const recentTransactions = useMemo(() => [
+  const recentTransactions = useMemo<RecentTransaction[]>(() => [
     ...(report?.accountantPayments ?? []).map((payment) => ({
       id: `ap_${payment.id}`,
+      recordId: payment.id,
+      kind: 'accountant_payment' as const,
       type: 'in' as const,
       title: payment.source === 'manager_payment' ? 'دفعة من المدير' : 'مبلغ مستلم تم تسجيله',
       amount: payment.amount,
       icon: 'arrow-down-left',
       createdAt: payment.createdAt,
       details: payment.notes,
+      notes: payment.notes,
+      editable: payment.source === 'accountant_receipt',
     })),
     ...(report?.payments ?? []).map((payment) => ({
       id: `p_${payment.id}`,
+      recordId: payment.id,
+      kind: 'payment' as const,
       type: 'out' as const,
       title: `دفعة لـ ${payment.craftsmanName || payment.payeeUserName || 'مجهول'}`,
       amount: payment.amount,
       icon: 'arrow-up-right',
       createdAt: payment.createdAt,
       details: payment.projectName,
+      notes: payment.notes,
+      editable: true,
     })),
     ...(report?.costs ?? []).map((cost) => ({
       id: `c_${cost.id}`,
+      recordId: cost.id,
+      kind: 'cost' as const,
       type: 'out' as const,
       title: cost.description,
       amount: cost.amount,
       icon: 'shopping-bag',
       createdAt: cost.createdAt,
       details: cost.projectName,
+      description: cost.description,
+      editable: true,
     })),
     ...(report?.supplierPayments ?? []).map((payment) => ({
       id: `supplier_${payment.id}`,
+      recordId: payment.id,
+      kind: 'supplier_payment' as const,
       type: 'out' as const,
       title: `دفعة للمورد: ${payment.supplierName}`,
       amount: payment.amount,
       icon: 'briefcase',
       createdAt: payment.createdAt,
       details: payment.notes,
+      notes: payment.notes,
+      editable: true,
     })),
   ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 8), [report]);
+
+  const openEditTransaction = (transaction: RecentTransaction) => {
+    setEditingTransaction(transaction);
+    setEditAmount(transaction.amount.toString());
+    setEditDetails(transaction.kind === 'cost' ? transaction.description ?? '' : transaction.notes ?? '');
+    setEditError(null);
+  };
+
+  const closeEditTransaction = () => {
+    setEditingTransaction(null);
+    setEditError(null);
+  };
+
+  const handleSaveTransaction = () => {
+    if (!editingTransaction) return;
+    const amount = parseFloat(editAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setEditError('الرجاء إدخال مبلغ صحيح');
+      return;
+    }
+    if (editingTransaction.kind === 'cost' && !editDetails.trim()) {
+      setEditError('الرجاء إدخال وصف المصروف');
+      return;
+    }
+
+    const callbacks = {
+      onSuccess: () => {
+        closeEditTransaction();
+        refetch();
+      },
+      onError: (error: Error) => setEditError(error.message || 'فشل تعديل الحركة'),
+    };
+    switch (editingTransaction.kind) {
+      case 'accountant_payment':
+        updateAccountantPaymentMutation.mutate(
+          { id: editingTransaction.recordId, data: { amount, notes: editDetails.trim() } },
+          callbacks,
+        );
+        break;
+      case 'payment':
+        updatePaymentMutation.mutate(
+          { id: editingTransaction.recordId, data: { amount, notes: editDetails.trim() } },
+          callbacks,
+        );
+        break;
+      case 'cost':
+        updateCostMutation.mutate(
+          { id: editingTransaction.recordId, data: { amount, description: editDetails.trim() } },
+          callbacks,
+        );
+        break;
+      case 'supplier_payment':
+        updateSupplierPaymentMutation.mutate(
+          { id: editingTransaction.recordId, data: { amount, notes: editDetails.trim() } },
+          callbacks,
+        );
+        break;
+    }
+  };
+
+  const handleDeleteTransaction = (transaction: RecentTransaction) => {
+    Alert.alert('حذف الحركة', `هل أنت متأكد من حذف "${transaction.title}"؟`, [
+      { text: 'إلغاء', style: 'cancel' },
+      {
+        text: 'حذف',
+        style: 'destructive',
+        onPress: () => {
+          const callbacks = {
+            onSuccess: () => refetch(),
+            onError: () => Alert.alert('خطأ', 'فشل حذف الحركة'),
+          };
+          switch (transaction.kind) {
+            case 'accountant_payment':
+              deleteAccountantPaymentMutation.mutate({ id: transaction.recordId }, callbacks);
+              break;
+            case 'payment':
+              deletePaymentMutation.mutate({ id: transaction.recordId }, callbacks);
+              break;
+            case 'cost':
+              deleteCostMutation.mutate({ id: transaction.recordId }, callbacks);
+              break;
+            case 'supplier_payment':
+              deleteSupplierPaymentMutation.mutate({ id: transaction.recordId }, callbacks);
+              break;
+          }
+        },
+      },
+    ]);
+  };
+
+  const isEditPending =
+    updateAccountantPaymentMutation.isPending ||
+    updatePaymentMutation.isPending ||
+    updateCostMutation.isPending ||
+    updateSupplierPaymentMutation.isPending;
 
   if (isLoading) {
     return (
@@ -187,9 +338,29 @@ export default function AccountantHome() {
                   {transaction.details ? ` • ${transaction.details}` : ''}
                 </Text>
               </View>
-              <Text style={[styles.listItemAmount, { color: amountColor }]}>
-                {isIncoming ? '+' : '-'}{formatJOD(transaction.amount)}
-              </Text>
+              <View style={styles.listItemEnd}>
+                <Text style={[styles.listItemAmount, { color: amountColor }]}>
+                  {isIncoming ? '+' : '-'}{formatJOD(transaction.amount)}
+                </Text>
+                {transaction.editable && (
+                  <View style={styles.listItemActions}>
+                    <Pressable
+                      accessibilityLabel="تعديل الحركة"
+                      onPress={() => openEditTransaction(transaction)}
+                      style={[styles.listItemAction, { backgroundColor: colors.accent + '1A' }]}
+                    >
+                      <Feather name="edit-2" size={14} color={colors.accent} />
+                    </Pressable>
+                    <Pressable
+                      accessibilityLabel="حذف الحركة"
+                      onPress={() => handleDeleteTransaction(transaction)}
+                      style={[styles.listItemAction, { backgroundColor: colors.destructive + '1A' }]}
+                    >
+                      <Feather name="trash-2" size={14} color={colors.destructive} />
+                    </Pressable>
+                  </View>
+                )}
+              </View>
             </View>
           );
         })}
@@ -256,6 +427,65 @@ export default function AccountantHome() {
           </Pressable>
         </KeyboardAwareScrollViewCompat>
       </Modal>
+
+      <Modal
+        visible={editingTransaction !== null}
+        animationType="slide"
+        presentationStyle="formSheet"
+        onRequestClose={closeEditTransaction}
+      >
+        <KeyboardAwareScrollViewCompat
+          style={{ flex: 1, backgroundColor: colors.background }}
+          contentContainerStyle={{ padding: 16 }}
+          bottomOffset={64}
+        >
+          <View style={styles.modalHeader}>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>تعديل الحركة</Text>
+            <Pressable accessibilityLabel="إغلاق" onPress={closeEditTransaction}>
+              <Feather name="x" size={24} color={colors.foreground} />
+            </Pressable>
+          </View>
+          <Text style={[styles.modalDescription, { color: colors.mutedForeground }]}>
+            {editingTransaction?.title}
+          </Text>
+          <View style={styles.inputGroup}>
+            <Text style={[styles.inputLabel, { color: colors.foreground }]}>المبلغ (د.أ) *</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+              value={editAmount}
+              onChangeText={setEditAmount}
+              keyboardType="decimal-pad"
+              textAlign="right"
+            />
+          </View>
+          <View style={styles.inputGroup}>
+            <Text style={[styles.inputLabel, { color: colors.foreground }]}>
+              {editingTransaction?.kind === 'cost' ? 'الوصف *' : 'ملاحظات'}
+            </Text>
+            <TextInput
+              style={[styles.textArea, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+              value={editDetails}
+              onChangeText={setEditDetails}
+              multiline
+              numberOfLines={4}
+              textAlign="right"
+              textAlignVertical="top"
+            />
+          </View>
+          {editError && <Text style={[styles.receiptError, { color: colors.destructive }]}>{editError}</Text>}
+          <Pressable
+            style={[styles.submitReceiptButton, { backgroundColor: isEditPending ? colors.muted : colors.primary }]}
+            onPress={handleSaveTransaction}
+            disabled={isEditPending}
+          >
+            {isEditPending ? (
+              <ActivityIndicator color={colors.primaryForeground} />
+            ) : (
+              <Text style={[styles.submitReceiptButtonText, { color: colors.primaryForeground }]}>حفظ التعديل</Text>
+            )}
+          </Pressable>
+        </KeyboardAwareScrollViewCompat>
+      </Modal>
     </ScrollView>
   );
 }
@@ -287,6 +517,9 @@ const styles = StyleSheet.create({
   listItemTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15, marginBottom: 4 },
   listItemSubtitle: { fontFamily: 'Cairo_400Regular', fontSize: 12 },
   listItemAmount: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
+  listItemEnd: { alignItems: 'flex-end', gap: 8 },
+  listItemActions: { flexDirection: 'row', gap: 6 },
+  listItemAction: { width: 30, height: 30, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
   emptyState: { alignItems: 'center', padding: 32 },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, marginBottom: 12 },
   modalTitle: { fontFamily: 'Cairo_700Bold', fontSize: 20 },

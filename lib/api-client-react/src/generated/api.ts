@@ -80,6 +80,7 @@ import type {
   SupplierPaymentUpdate,
   SupplierUpdate,
   TransferProjectCostRequest,
+  UpdateAccountantPaymentRequest,
   UpdateBudgetRequest,
   UpdateCostRequest,
   UpdateCraftsmanRequest,
@@ -3710,6 +3711,149 @@ export const useCreateAccountantPayment = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getCreateAccountantPaymentMutationOptions(options));
+    }
+
+export const getUpdateAccountantPaymentUrl = (id: number,) => {
+
+
+
+
+  return `/api/accountant-payments/${id}`
+}
+
+/**
+ * @summary Update an accountant ledger payment (accountants may update only receipts they recorded)
+ */
+export const updateAccountantPayment = async (id: number,
+    updateAccountantPaymentRequest: UpdateAccountantPaymentRequest, options?: Parameters<typeof customFetch>[1]): Promise<AccountantPayment> => {
+
+  return customFetch<AccountantPayment>(getUpdateAccountantPaymentUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updateAccountantPaymentRequest)
+  }
+);}
+
+
+
+
+
+export const getUpdateAccountantPaymentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAccountantPayment>>, TError,{id: number;data: BodyType<UpdateAccountantPaymentRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAccountantPayment>>, TError,{id: number;data: BodyType<UpdateAccountantPaymentRequest>}, TContext> => {
+
+const mutationKey = ['updateAccountantPayment'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAccountantPayment>>, {id: number;data: BodyType<UpdateAccountantPaymentRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateAccountantPayment(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAccountantPaymentMutationResult = NonNullable<Awaited<ReturnType<typeof updateAccountantPayment>>>
+    export type UpdateAccountantPaymentMutationBody = BodyType<UpdateAccountantPaymentRequest>
+    export type UpdateAccountantPaymentMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Update an accountant ledger payment (accountants may update only receipts they recorded)
+ */
+export const useUpdateAccountantPayment = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAccountantPayment>>, TError,{id: number;data: BodyType<UpdateAccountantPaymentRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateAccountantPayment>>,
+        TError,
+        {id: number;data: BodyType<UpdateAccountantPaymentRequest>},
+        TContext
+      > => {
+      return useMutation(getUpdateAccountantPaymentMutationOptions(options));
+    }
+
+export const getDeleteAccountantPaymentUrl = (id: number,) => {
+
+
+
+
+  return `/api/accountant-payments/${id}`
+}
+
+/**
+ * @summary Delete an accountant ledger payment (accountants may delete only receipts they recorded)
+ */
+export const deleteAccountantPayment = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<OkResponse> => {
+
+  return customFetch<OkResponse>(getDeleteAccountantPaymentUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteAccountantPaymentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAccountantPayment>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAccountantPayment>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['deleteAccountantPayment'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAccountantPayment>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteAccountantPayment(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAccountantPaymentMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAccountantPayment>>>
+
+    export type DeleteAccountantPaymentMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Delete an accountant ledger payment (accountants may delete only receipts they recorded)
+ */
+export const useDeleteAccountantPayment = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAccountantPayment>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAccountantPayment>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getDeleteAccountantPaymentMutationOptions(options));
     }
 
 export const getListPaymentsUrl = (params?: ListPaymentsParams,) => {

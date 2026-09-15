@@ -91,6 +91,7 @@ export * from './supplierUpdate';
 export * from './toParamParameter';
 export * from './transferProjectCostRequest';
 export * from './transferProjectCostRequestSourceType';
+export * from './updateAccountantPaymentRequest';
 export * from './updateBudgetRequest';
 export * from './updateCostRequest';
 export * from './updateCraftsmanRequest';

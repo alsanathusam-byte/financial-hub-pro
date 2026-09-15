@@ -277,7 +277,7 @@ router.post("/suppliers/:id/payments", requireRole("manager", "accountant"), asy
   res.status(201).json(toApiPayment(row!, names, supplier!.name));
 });
 
-router.patch("/supplier-payments/:id", requireAuth, requireRole("manager"), async (req: AuthedRequest, res: Response): Promise<void> => {
+router.patch("/supplier-payments/:id", requireAuth, requireRole("manager", "accountant"), async (req: AuthedRequest, res: Response): Promise<void> => {
   const id = parseInt(String(req.params["id"]), 10);
   const parsed = UpdateSupplierPaymentBody.safeParse(req.body);
   if (!Number.isInteger(id) || !parsed.success || (parsed.data.amount !== undefined && (!Number.isFinite(parsed.data.amount) || parsed.data.amount <= 0)) || (parsed.data.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(parsed.data.date))) {
@@ -290,7 +290,15 @@ router.patch("/supplier-payments/:id", requireAuth, requireRole("manager"), asyn
     res.status(404).json({ message: "الدفعة غير موجودة" });
     return;
   }
+  if (req.user!.role === "accountant" && existingPayment.createdBy !== req.user!.id) {
+    res.status(403).json({ message: "يمكنك فقط تعديل دفعات الموردين التي سجلتها بنفسك" });
+    return;
+  }
   if (parsed.data.projectId !== undefined) {
+    if (req.user!.role === "accountant" && parsed.data.projectId !== null) {
+      res.status(400).json({ message: "لا يمكن للمحاسب ربط دفعة المورد بمشروع" });
+      return;
+    }
     if (parsed.data.projectId !== null && !await projectExists(parsed.data.projectId)) {
       res.status(404).json({ message: "المشروع غير موجود" });
       return;
@@ -307,17 +315,22 @@ router.patch("/supplier-payments/:id", requireAuth, requireRole("manager"), asyn
   res.json(toApiPayment(row!, names, supplier!.name));
 });
 
-router.delete("/supplier-payments/:id", requireAuth, requireRole("manager"), async (req: AuthedRequest, res: Response): Promise<void> => {
+router.delete("/supplier-payments/:id", requireAuth, requireRole("manager", "accountant"), async (req: AuthedRequest, res: Response): Promise<void> => {
   const id = parseInt(String(req.params["id"]), 10);
   if (!Number.isInteger(id)) {
     res.status(400).json({ message: "معرف غير صالح" });
     return;
   }
-  const [row] = await db.delete(supplierPaymentsTable).where(eq(supplierPaymentsTable.id, id)).returning();
-  if (!row) {
+  const [existingPayment] = await db.select().from(supplierPaymentsTable).where(eq(supplierPaymentsTable.id, id));
+  if (!existingPayment) {
     res.status(404).json({ message: "الدفعة غير موجودة" });
     return;
   }
+  if (req.user!.role === "accountant" && existingPayment.createdBy !== req.user!.id) {
+    res.status(403).json({ message: "يمكنك فقط حذف دفعات الموردين التي سجلتها بنفسك" });
+    return;
+  }
+  const [row] = await db.delete(supplierPaymentsTable).where(eq(supplierPaymentsTable.id, id)).returning();
   await addLog(req.user!.id, "delete", "supplier_payment", id, `حذف دفعة المورد (${Number(row.amount)} د.أ)`);
   res.json({ ok: true });
 });

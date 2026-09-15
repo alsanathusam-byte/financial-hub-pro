@@ -528,7 +528,7 @@ paths:
     patch:
       operationId: updateSupplierPayment
       tags: [suppliers]
-      summary: Update supplier payment (manager only)
+      summary: Update supplier payment (manager or owning accountant)
       parameters:
         - $ref: "#/components/parameters/IdParam"
       requestBody:
@@ -547,7 +547,7 @@ paths:
     delete:
       operationId: deleteSupplierPayment
       tags: [suppliers]
-      summary: Delete supplier payment (manager only)
+      summary: Delete supplier payment (manager or owning accountant)
       parameters:
         - $ref: "#/components/parameters/IdParam"
       responses:
@@ -872,6 +872,39 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AccountantPayment"
+  /accountant-payments/{id}:
+    patch:
+      operationId: updateAccountantPayment
+      tags: [accountant-payments]
+      summary: Update an accountant ledger payment (accountants may update only receipts they recorded)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAccountantPaymentRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountantPayment"
+    delete:
+      operationId: deleteAccountantPayment
+      tags: [accountant-payments]
+      summary: Delete an accountant ledger payment (accountants may delete only receipts they recorded)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
   /payments:
     get:
       operationId: listPayments
@@ -1732,6 +1765,12 @@ components:
           description: Required when the manager records a payment; ignored for an accountant's own receipt
         notes: { type: string }
       required: [date, amount]
+    UpdateAccountantPaymentRequest:
+      type: object
+      properties:
+        date: { type: string }
+        amount: { type: number, exclusiveMinimum: 0 }
+        notes: { type: string }
     Payment:
       type: object
       properties:
