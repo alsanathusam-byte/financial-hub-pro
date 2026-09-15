@@ -520,7 +520,7 @@ export default function SupervisorDetailScreen() {
                 <View style={{ flex: 1, marginRight: 10 }}>
                   <Text style={[s.cardAmount, { color: '#10B981', fontSize: 16 }]}>{formatJOD(item.amount)}</Text>
                   <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground, marginTop: 2 }}>
-                    {format(new Date(item.date), 'dd MMM yyyy', { locale: ar })}
+                    {format(new Date(item.date), 'dd MMM yyyy', { locale: ar })} - {format(new Date(item.createdAt), 'hh:mm a', { locale: ar })}
                   </Text>
                   {item.notes && (
                     <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground, marginTop: 4 }}>
