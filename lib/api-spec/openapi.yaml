@@ -1839,7 +1839,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CostEntry"
-      required: [totalReceived, totalSpent, remaining, budgets, accountantPayments, payments, costs]
+        supplierPayments:
+          type: array
+          items:
+            $ref: "#/components/schemas/SupplierPayment"
+      required: [totalReceived, totalSpent, remaining, budgets, accountantPayments, payments, costs, supplierPayments]
     CraftsmanReport:
       type: object
       properties:
