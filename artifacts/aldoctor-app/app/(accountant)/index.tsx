@@ -82,6 +82,15 @@ export default function AccountantHome() {
       createdAt: cost.createdAt,
       details: cost.projectName,
     })),
+    ...(report?.supplierPayments ?? []).map((payment) => ({
+      id: `supplier_${payment.id}`,
+      type: 'out' as const,
+      title: `دفعة للمورد: ${payment.supplierName}`,
+      amount: payment.amount,
+      icon: 'briefcase',
+      createdAt: payment.createdAt,
+      details: payment.notes,
+    })),
   ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 8), [report]);
 
   if (isLoading) {
@@ -133,7 +142,7 @@ export default function AccountantHome() {
             <View style={[styles.iconContainer, { backgroundColor: colors.primary + '1A' }]}>
               <Feather name="user-check" size={24} color={colors.primary} />
             </View>
-            <Text style={[styles.actionTitle, { color: colors.foreground }]}>دفع لصنايعي</Text>
+            <Text style={[styles.actionTitle, { color: colors.foreground }]}>دفع لصنايعي أو مورد</Text>
           </Pressable>
 
           <Pressable
@@ -185,7 +194,7 @@ export default function AccountantHome() {
           );
         })}
 
-        {(!report || (report.accountantPayments.length === 0 && report.payments.length === 0 && report.costs.length === 0)) && (
+        {(!report || (report.accountantPayments.length === 0 && report.payments.length === 0 && report.costs.length === 0 && report.supplierPayments.length === 0)) && (
           <View style={styles.emptyState}>
             <Text style={{ fontFamily: 'Cairo_400Regular', color: colors.mutedForeground }}>لا يوجد حركات مسجلة</Text>
           </View>

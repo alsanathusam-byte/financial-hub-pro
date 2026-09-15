@@ -8,9 +8,12 @@ import {
   formworkEntriesTable,
   paymentsTable,
   pourEntriesTable,
+  suppliersTable,
+  supplierPaymentsTable,
 } from "@workspace/db";
 import { lookupNames, toApiFormwork, toApiPour } from "../routes/entries";
 import { toApiAccountantPayment, toApiBudget, toApiCost, toApiPayment } from "../routes/finance";
+import { toApiPayment as toApiSupplierPayment } from "../routes/suppliers";
 
 export interface ReportFilters {
   from?: string;
@@ -137,21 +140,25 @@ export async function buildAccountantReport(
   const accountantPaymentConds: SQL[] = [];
   const payConds: SQL[] = [];
   const costConds: SQL[] = [];
+  const supplierPaymentConds: SQL[] = [];
   if (filters.from) {
     budConds.push(gte(budgetsTable.date, filters.from));
     accountantPaymentConds.push(gte(accountantPaymentsTable.date, filters.from));
     payConds.push(gte(paymentsTable.date, filters.from));
     costConds.push(gte(costsTable.date, filters.from));
+    supplierPaymentConds.push(gte(supplierPaymentsTable.date, filters.from));
   }
   if (filters.to) {
     budConds.push(lte(budgetsTable.date, filters.to));
     accountantPaymentConds.push(lte(accountantPaymentsTable.date, filters.to));
     payConds.push(lte(paymentsTable.date, filters.to));
     costConds.push(lte(costsTable.date, filters.to));
+    supplierPaymentConds.push(lte(supplierPaymentsTable.date, filters.to));
   }
   if (filters.userId) {
     payConds.push(eq(paymentsTable.createdBy, filters.userId));
     costConds.push(eq(costsTable.createdBy, filters.userId));
+    supplierPaymentConds.push(eq(supplierPaymentsTable.createdBy, filters.userId));
     // Budgets assigned to this accountant, plus unassigned ones.
     budConds.push(
       or(eq(budgetsTable.accountantId, filters.userId), isNull(budgetsTable.accountantId))!,
@@ -178,13 +185,21 @@ export async function buildAccountantReport(
     .from(costsTable)
     .where(costConds.length ? and(...costConds) : undefined)
     .orderBy(desc(costsTable.date));
+  const supplierPayments = await db
+    .select()
+    .from(supplierPaymentsTable)
+    .where(supplierPaymentConds.length ? and(...supplierPaymentConds) : undefined)
+    .orderBy(desc(supplierPaymentsTable.date), desc(supplierPaymentsTable.createdAt));
+  const supplierRows = await db.select({ id: suppliersTable.id, name: suppliersTable.name }).from(suppliersTable);
+  const supplierNames = new Map(supplierRows.map((supplier) => [supplier.id, supplier.name]));
 
   const totalReceived =
     budgets.reduce((s, b) => s + Number(b.amount), 0) +
     accountantPayments.reduce((s, payment) => s + Number(payment.amount), 0);
   const totalSpent =
     payments.reduce((s, p) => s + Number(p.amount), 0) +
-    costs.reduce((s, c) => s + Number(c.amount), 0);
+    costs.reduce((s, c) => s + Number(c.amount), 0) +
+    supplierPayments.reduce((s, payment) => s + Number(payment.amount), 0);
 
   return {
     totalReceived,
@@ -194,6 +209,9 @@ export async function buildAccountantReport(
     accountantPayments: accountantPayments.map((payment) => toApiAccountantPayment(payment, n)),
     payments: payments.map((p) => toApiPayment(p, n)),
     costs: costs.map((c) => toApiCost(c, n)),
+    supplierPayments: supplierPayments.map((payment) =>
+      toApiSupplierPayment(payment, n, supplierNames.get(payment.supplierId) ?? ""),
+    ),
   };
 }
 

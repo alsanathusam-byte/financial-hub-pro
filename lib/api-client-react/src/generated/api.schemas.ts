@@ -634,6 +634,7 @@ export interface AccountantReport {
   accountantPayments: AccountantPayment[];
   payments: Payment[];
   costs: CostEntry[];
+  supplierPayments: SupplierPayment[];
 }
 
 export interface CraftsmanReport {

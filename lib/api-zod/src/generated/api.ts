@@ -1901,6 +1901,19 @@ export const GetAccountantReportResponse = zod.object({
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
+})),
+  "supplierPayments": zod.array(zod.object({
+  "id": zod.int(),
+  "supplierId": zod.int(),
+  "supplierName": zod.string(),
+  "projectId": zod.int().nullable(),
+  "projectName": zod.string().nullable(),
+  "date": zod.string(),
+  "amount": zod.number(),
+  "notes": zod.string().nullish(),
+  "createdBy": zod.int(),
+  "createdByName": zod.string(),
+  "createdAt": zod.string()
 }))
 })
 

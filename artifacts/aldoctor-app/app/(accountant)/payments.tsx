@@ -36,6 +36,17 @@ const SUPERVISOR_LABELS: Record<string, string> = {
 // Craftsmen categories managed by supervisors — exclude from the payee list
 const EXCLUDED_CRAFTSMAN_CATEGORIES = ['طوبار', 'صب'];
 type AddMode = 'payment' | 'supplier';
+type PaymentRow = {
+  id: string;
+  kind: 'craftsman' | 'supplier';
+  recipientName: string;
+  amount: number;
+  date: string;
+  createdAt: string;
+  projectName?: string | null;
+  notes?: string | null;
+  payment?: Payment;
+};
 
 export default function PaymentsScreen() {
   const colors = useColors();
@@ -207,7 +218,29 @@ export default function PaymentsScreen() {
     ]);
   };
 
-  const payments = report?.payments ?? [];
+  const paymentRows = useMemo<PaymentRow[]>(() => [
+    ...(report?.payments ?? []).map((payment) => ({
+      id: `payment_${payment.id}`,
+      kind: 'craftsman' as const,
+      recipientName: payment.craftsmanName || payment.payeeUserName || 'مجهول',
+      amount: payment.amount,
+      date: payment.date,
+      createdAt: payment.createdAt,
+      projectName: payment.projectName,
+      notes: payment.notes,
+      payment,
+    })),
+    ...(report?.supplierPayments ?? []).map((payment) => ({
+      id: `supplier_${payment.id}`,
+      kind: 'supplier' as const,
+      recipientName: payment.supplierName,
+      amount: payment.amount,
+      date: payment.date,
+      createdAt: payment.createdAt,
+      projectName: payment.projectName,
+      notes: payment.notes,
+    })),
+  ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()), [report]);
 
   // ── Add-mode form ──────────────────────────────────────────
   if (isAddMode) {
@@ -378,8 +411,8 @@ export default function PaymentsScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <FlatList
-        data={payments}
-        keyExtractor={(item) => item.id.toString()}
+        data={paymentRows}
+        keyExtractor={(item) => item.id}
         contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
         onRefresh={refetch}
         refreshing={isRefetching}
@@ -405,7 +438,7 @@ export default function PaymentsScreen() {
           <View style={[styles.paymentCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={styles.paymentHeader}>
               <Text style={[styles.paymentTo, { color: colors.foreground }]}>
-                {item.craftsmanName || item.payeeUserName || 'مجهول'}
+                {item.kind === 'supplier' ? `دفعة للمورد: ${item.recipientName}` : `دفعة لـ ${item.recipientName}`}
               </Text>
               <Text style={[styles.paymentAmount, { color: colors.destructive }]}>-{formatJOD(item.amount)}</Text>
             </View>
@@ -421,14 +454,16 @@ export default function PaymentsScreen() {
                   <Text style={[styles.paymentSub, { color: colors.mutedForeground }]} numberOfLines={1}>{item.notes}</Text>
                 )}
               </View>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Pressable onPress={() => openEdit(item)} style={[styles.actionBtn, { backgroundColor: colors.accent + '1A' }]}>
-                  <Feather name="edit-2" size={14} color={colors.accent} />
-                </Pressable>
-                <Pressable onPress={() => handleDelete(item)} style={[styles.actionBtn, { backgroundColor: colors.destructive + '1A' }]}>
-                  <Feather name="trash-2" size={14} color={colors.destructive} />
-                </Pressable>
-              </View>
+              {item.kind === 'craftsman' && item.payment && (
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Pressable onPress={() => openEdit(item.payment!)} style={[styles.actionBtn, { backgroundColor: colors.accent + '1A' }]}>
+                    <Feather name="edit-2" size={14} color={colors.accent} />
+                  </Pressable>
+                  <Pressable onPress={() => handleDelete(item.payment!)} style={[styles.actionBtn, { backgroundColor: colors.destructive + '1A' }]}>
+                    <Feather name="trash-2" size={14} color={colors.destructive} />
+                  </Pressable>
+                </View>
+              )}
             </View>
           </View>
         )}
