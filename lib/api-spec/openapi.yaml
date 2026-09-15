@@ -508,7 +508,7 @@ paths:
     post:
       operationId: createSupplierPayment
       tags: [suppliers]
-      summary: Record supplier payment (manager only)
+      summary: Record supplier payment (manager or accountant; accountants cannot attach a project)
       parameters:
         - $ref: "#/components/parameters/IdParam"
       requestBody:

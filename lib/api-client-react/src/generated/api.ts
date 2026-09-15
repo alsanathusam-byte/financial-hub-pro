@@ -2159,7 +2159,7 @@ export const getCreateSupplierPaymentUrl = (id: number,) => {
 }
 
 /**
- * @summary Record supplier payment (manager only)
+ * @summary Record supplier payment (manager or accountant; accountants cannot attach a project)
  */
 export const createSupplierPayment = async (id: number,
     supplierPaymentInput: SupplierPaymentInput, options?: Parameters<typeof customFetch>[1]): Promise<SupplierPayment> => {
@@ -2209,7 +2209,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateSupplierPaymentMutationError = ErrorType<unknown>
 
     /**
- * @summary Record supplier payment (manager only)
+ * @summary Record supplier payment (manager or accountant; accountants cannot attach a project)
  */
 export const useCreateSupplierPayment = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSupplierPayment>>, TError,{id: number;data: BodyType<SupplierPaymentInput>}, TContext>, request?: SecondParameter<typeof customFetch>}

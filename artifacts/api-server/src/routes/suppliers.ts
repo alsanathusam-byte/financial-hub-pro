@@ -244,15 +244,20 @@ router.get("/suppliers/:id/payments", requireRole("manager"), async (req: Authed
   res.json(rows.map((payment) => toApiPayment(payment, names, supplier!.name)));
 });
 
-router.post("/suppliers/:id/payments", requireRole("manager"), async (req: AuthedRequest, res: Response): Promise<void> => {
+router.post("/suppliers/:id/payments", requireRole("manager", "accountant"), async (req: AuthedRequest, res: Response): Promise<void> => {
   const supplierId = parseInt(String(req.params["id"]), 10);
   const parsed = CreateSupplierPaymentBody.safeParse(req.body);
   if (!Number.isInteger(supplierId) || !parsed.success || !Number.isFinite(parsed.data.amount) || parsed.data.amount <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(parsed.data.date)) {
     res.status(400).json({ message: "بيانات الدفعة غير صالحة" });
     return;
   }
-  if (!await findSupplier(supplierId)) {
+  const supplier = await findSupplier(supplierId);
+  if (!supplier) {
     res.status(404).json({ message: "المورد غير موجود" });
+    return;
+  }
+  if (req.user!.role === "accountant" && parsed.data.projectId != null) {
+    res.status(400).json({ message: "لا يمكن للمحاسب ربط دفعة المورد بمشروع" });
     return;
   }
   if (parsed.data.projectId !== null && parsed.data.projectId !== undefined && !await projectExists(parsed.data.projectId)) {
@@ -269,7 +274,6 @@ router.post("/suppliers/:id/payments", requireRole("manager"), async (req: Authe
   }).returning();
   await addLog(req.user!.id, "create", "supplier_payment", row!.id, `دفعة للمورد (${parsed.data.amount} د.أ)`);
   const names = await lookupNames();
-  const supplier = await findSupplier(supplierId);
   res.status(201).json(toApiPayment(row!, names, supplier!.name));
 });
 

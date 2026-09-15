@@ -878,7 +878,7 @@ export const ListSupplierPaymentsResponse = zod.array(ListSupplierPaymentsRespon
 
 
 /**
- * @summary Record supplier payment (manager only)
+ * @summary Record supplier payment (manager or accountant; accountants cannot attach a project)
  */
 export const CreateSupplierPaymentParams = zod.object({
   "id": zod.coerce.number().int()

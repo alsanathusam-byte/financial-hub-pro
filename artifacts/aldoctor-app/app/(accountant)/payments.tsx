@@ -8,13 +8,15 @@ import { Feather } from '@expo/vector-icons';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import {
   useCreatePayment, useUpdatePayment, useDeletePayment,
+  useCreateSupplierPayment,
   useListCraftsmen, useListUsers, useListProjects,
   useGetAccountantReport, Payment,
-  getListPaymentsQueryKey, getGetAccountantReportQueryKey,
+  getListPaymentsQueryKey, getGetAccountantReportQueryKey, getListSuppliersQueryKey,
 } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
+import { SupplierPicker } from '@/components/SupplierPicker';
 
 const todayDateOnly = () => format(new Date(), 'yyyy-MM-dd');
 
@@ -33,12 +35,14 @@ const SUPERVISOR_LABELS: Record<string, string> = {
 };
 // Craftsmen categories managed by supervisors — exclude from the payee list
 const EXCLUDED_CRAFTSMAN_CATEGORIES = ['طوبار', 'صب'];
+type AddMode = 'payment' | 'supplier';
 
 export default function PaymentsScreen() {
   const colors = useColors();
   const queryClient = useQueryClient();
 
   const createPaymentMutation = useCreatePayment();
+  const createSupplierPaymentMutation = useCreateSupplierPayment();
   const updatePaymentMutation = useUpdatePayment();
   const deletePaymentMutation = useDeletePayment();
 
@@ -48,10 +52,12 @@ export default function PaymentsScreen() {
   const { data: report, isLoading: isLoadingReport, refetch, isRefetching } = useGetAccountantReport();
 
   const [isAddMode, setIsAddMode] = useState(false);
+  const [addMode, setAddMode] = useState<AddMode>('payment');
 
   // ── Create form state ──────────────────────────────────────
   const [amount, setAmount] = useState('');
   const [selectedPayee, setSelectedPayee] = useState<Payee | null>(null);
+  const [selectedSupplierId, setSelectedSupplierId] = useState<number | null>(null);
   const [projectId, setProjectId] = useState<number | null>(null);
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +71,7 @@ export default function PaymentsScreen() {
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: getListPaymentsQueryKey() });
     queryClient.invalidateQueries({ queryKey: getGetAccountantReportQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getListSuppliersQueryKey() });
   };
 
   const formatJOD = (n: number) =>
@@ -73,9 +80,16 @@ export default function PaymentsScreen() {
   const resetCreateForm = () => {
     setAmount('');
     setSelectedPayee(null);
+    setSelectedSupplierId(null);
     setProjectId(null);
     setNotes('');
     setError(null);
+  };
+
+  const openCreateForm = (mode: AddMode) => {
+    resetCreateForm();
+    setAddMode(mode);
+    setIsAddMode(true);
   };
 
   // Build unified payee list: supervisors first, then other craftsmen
@@ -109,6 +123,32 @@ export default function PaymentsScreen() {
     setError(null);
     if (!amount || isNaN(parseFloat(amount))) {
       setError('الرجاء إدخال مبلغ صحيح');
+      return;
+    }
+    if (addMode === 'supplier') {
+      if (!selectedSupplierId) {
+        setError('الرجاء اختيار المورد');
+        return;
+      }
+      createSupplierPaymentMutation.mutate(
+        {
+          id: selectedSupplierId,
+          data: {
+            amount: parseFloat(amount),
+            date: todayDateOnly(),
+            notes: notes.trim() || undefined,
+          },
+        },
+        {
+          onSuccess: () => {
+            invalidate();
+            resetCreateForm();
+            setIsAddMode(false);
+            Alert.alert('تم الحفظ', 'تم تسجيل دفعة المورد بنجاح');
+          },
+          onError: (err: any) => setError(err.message || 'فشل تسجيل دفعة المورد'),
+        },
+      );
       return;
     }
     if (!selectedPayee) {
