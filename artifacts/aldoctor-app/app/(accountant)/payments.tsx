@@ -219,7 +219,9 @@ export default function PaymentsScreen() {
           bottomOffset={20}
         >
           <View style={styles.addHeader}>
-            <Text style={[styles.addTitle, { color: colors.foreground }]}>تسجيل دفعة جديدة</Text>
+            <Text style={[styles.addTitle, { color: colors.foreground }]}>
+              {addMode === 'supplier' ? 'تسجيل دفعة مورد' : 'تسجيل دفعة جديدة'}
+            </Text>
             <Pressable onPress={() => { resetCreateForm(); setIsAddMode(false); }}>
               <Feather name="x" size={24} color={colors.foreground} />
             </Pressable>
@@ -237,47 +239,57 @@ export default function PaymentsScreen() {
               />
             </View>
 
-            {/* Payee dropdown */}
-            <View style={styles.inputGroup}>
-              <Text style={[styles.label, { color: colors.foreground }]}>المستلِم *</Text>
-              <Pressable
-                style={[styles.dropdown, { backgroundColor: colors.background, borderColor: selectedPayee ? colors.primary : colors.input }]}
-                onPress={() => setPayeeModalVisible(true)}
-              >
-                {selectedPayee ? (
-                  <View style={styles.dropdownSelected}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.dropdownSelectedName, { color: colors.foreground }]}>{selectedPayee.label}</Text>
-                      <Text style={[styles.dropdownSelectedSub, { color: colors.mutedForeground }]}>{selectedPayee.sublabel}</Text>
+            {addMode === 'supplier' ? (
+              <SupplierPicker
+                value={selectedSupplierId}
+                onChange={setSelectedSupplierId}
+                label="المورد *"
+              />
+            ) : (
+              /* Payee dropdown */
+              <View style={styles.inputGroup}>
+                <Text style={[styles.label, { color: colors.foreground }]}>المستلِم *</Text>
+                <Pressable
+                  style={[styles.dropdown, { backgroundColor: colors.background, borderColor: selectedPayee ? colors.primary : colors.input }]}
+                  onPress={() => setPayeeModalVisible(true)}
+                >
+                  {selectedPayee ? (
+                    <View style={styles.dropdownSelected}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.dropdownSelectedName, { color: colors.foreground }]}>{selectedPayee.label}</Text>
+                        <Text style={[styles.dropdownSelectedSub, { color: colors.mutedForeground }]}>{selectedPayee.sublabel}</Text>
+                      </View>
+                      <Pressable onPress={() => setSelectedPayee(null)} hitSlop={8}>
+                        <Feather name="x-circle" size={18} color={colors.mutedForeground} />
+                      </Pressable>
                     </View>
-                    <Pressable onPress={() => setSelectedPayee(null)} hitSlop={8}>
-                      <Feather name="x-circle" size={18} color={colors.mutedForeground} />
-                    </Pressable>
-                  </View>
-                ) : (
-                  <View style={styles.dropdownPlaceholderRow}>
-                    <Text style={[styles.dropdownPlaceholder, { color: colors.mutedForeground }]}>اختر المستلِم...</Text>
-                    <Feather name="chevron-down" size={18} color={colors.mutedForeground} />
-                  </View>
-                )}
-              </Pressable>
-            </View>
-
-            {/* Project (optional) */}
-            <View style={styles.inputGroup}>
-              <Text style={[styles.label, { color: colors.foreground }]}>المشروع (اختياري)</Text>
-              <View style={styles.chipContainer}>
-                {projects?.map(project => (
-                  <Pressable
-                    key={project.id}
-                    style={[styles.chip, { backgroundColor: projectId === project.id ? colors.primary : colors.background, borderColor: projectId === project.id ? colors.primary : colors.border }]}
-                    onPress={() => setProjectId(projectId === project.id ? null : project.id)}
-                  >
-                    <Text style={[styles.chipText, { color: projectId === project.id ? colors.primaryForeground : colors.foreground }]}>{project.name}</Text>
-                  </Pressable>
-                ))}
+                  ) : (
+                    <View style={styles.dropdownPlaceholderRow}>
+                      <Text style={[styles.dropdownPlaceholder, { color: colors.mutedForeground }]}>اختر المستلِم...</Text>
+                      <Feather name="chevron-down" size={18} color={colors.mutedForeground} />
+                    </View>
+                  )}
+                </Pressable>
               </View>
-            </View>
+            )}
+
+            {addMode === 'payment' && (
+              /* Project (optional) */
+              <View style={styles.inputGroup}>
+                <Text style={[styles.label, { color: colors.foreground }]}>المشروع (اختياري)</Text>
+                <View style={styles.chipContainer}>
+                  {projects?.map(project => (
+                    <Pressable
+                      key={project.id}
+                      style={[styles.chip, { backgroundColor: projectId === project.id ? colors.primary : colors.background, borderColor: projectId === project.id ? colors.primary : colors.border }]}
+                      onPress={() => setProjectId(projectId === project.id ? null : project.id)}
+                    >
+                      <Text style={[styles.chipText, { color: projectId === project.id ? colors.primaryForeground : colors.foreground }]}>{project.name}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            )}
 
             {/* Notes */}
             <View style={styles.inputGroup}>
@@ -293,12 +305,15 @@ export default function PaymentsScreen() {
             {error && <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>}
 
             <Pressable
-              style={[styles.button, { backgroundColor: createPaymentMutation.isPending ? colors.muted : colors.primary }]}
-              onPress={handleCreate} disabled={createPaymentMutation.isPending}
+              style={[styles.button, { backgroundColor: (addMode === 'supplier' ? createSupplierPaymentMutation.isPending : createPaymentMutation.isPending) ? colors.muted : colors.primary }]}
+              onPress={handleCreate}
+              disabled={addMode === 'supplier' ? createSupplierPaymentMutation.isPending : createPaymentMutation.isPending}
             >
-              {createPaymentMutation.isPending
+              {(addMode === 'supplier' ? createSupplierPaymentMutation.isPending : createPaymentMutation.isPending)
                 ? <ActivityIndicator color={colors.primaryForeground} />
-                : <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>تسجيل الدفعة</Text>}
+                : <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>
+                    {addMode === 'supplier' ? 'تسجيل دفعة المورد' : 'تسجيل الدفعة'}
+                  </Text>}
             </Pressable>
           </View>
         </KeyboardAwareScrollViewCompat>
@@ -369,13 +384,22 @@ export default function PaymentsScreen() {
         onRefresh={refetch}
         refreshing={isRefetching}
         ListHeaderComponent={
-          <Pressable
-            style={[styles.addBtn, { backgroundColor: colors.primary + '1A', borderColor: colors.primary }]}
-            onPress={() => setIsAddMode(true)}
-          >
-            <Feather name="plus-circle" size={20} color={colors.primary} />
-            <Text style={{ fontFamily: 'Cairo_700Bold', color: colors.primary }}>تسجيل دفعة جديدة</Text>
-          </Pressable>
+          <View style={styles.addActions}>
+            <Pressable
+              style={[styles.addBtn, { backgroundColor: colors.primary + '1A', borderColor: colors.primary }]}
+              onPress={() => openCreateForm('payment')}
+            >
+              <Feather name="plus-circle" size={20} color={colors.primary} />
+              <Text style={{ fontFamily: 'Cairo_700Bold', color: colors.primary }}>دفعة عمال</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.addBtn, { backgroundColor: colors.accent + '1A', borderColor: colors.accent }]}
+              onPress={() => openCreateForm('supplier')}
+            >
+              <Feather name="briefcase" size={20} color={colors.accent} />
+              <Text style={{ fontFamily: 'Cairo_700Bold', color: colors.accent }}>دفعة مورد</Text>
+            </Pressable>
+          </View>
         }
         renderItem={({ item }) => (
           <View style={[styles.paymentCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -468,7 +492,8 @@ const styles = StyleSheet.create({
   card:                   { borderWidth: 1, borderRadius: 16, padding: 16 },
   addHeader:              { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
   addTitle:               { fontFamily: 'Cairo_700Bold', fontSize: 20 },
-  addBtn:                 { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 14, borderRadius: 12, borderWidth: 1, marginBottom: 16 },
+  addActions:             { flexDirection: 'row', gap: 8, marginBottom: 16 },
+  addBtn:                 { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, padding: 14, borderRadius: 12, borderWidth: 1 },
   inputGroup:             { marginBottom: 20 },
   label:                  { fontFamily: 'Cairo_600SemiBold', fontSize: 15, marginBottom: 12, textAlign: 'left' },
   input:                  { fontFamily: 'Cairo_400Regular', height: 52, borderWidth: 1, borderRadius: 8, paddingHorizontal: 16, fontSize: 16 },
