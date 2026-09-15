@@ -995,6 +995,7 @@ from?: FromParamParameter;
 to?: ToParamParameter;
 entityType?: string;
 userId?: number;
+projectId?: ProjectIdParamParameter;
 };
 
 export type GetSupervisorReportParams = {

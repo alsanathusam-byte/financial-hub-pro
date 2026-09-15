@@ -1669,7 +1669,8 @@ export const ListLogsQueryParams = zod.object({
   "from": zod.date().optional(),
   "to": zod.date().optional(),
   "entityType": zod.coerce.string().optional(),
-  "userId": zod.coerce.number().int().optional()
+  "userId": zod.coerce.number().int().optional(),
+  "projectId": zod.coerce.number().int().optional()
 })
 
 export const ListLogsResponseItem = zod.object({

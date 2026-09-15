@@ -964,6 +964,7 @@ paths:
           in: query
           required: false
           schema: { type: integer }
+        - $ref: "#/components/parameters/ProjectIdParam"
       responses:
         "200":
           description: Log entries

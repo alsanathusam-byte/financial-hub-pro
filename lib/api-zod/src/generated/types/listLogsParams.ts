@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { FromParamParameter } from './fromParamParameter';
+import type { ProjectIdParamParameter } from './projectIdParamParameter';
 import type { ToParamParameter } from './toParamParameter';
 
 export type ListLogsParams = {
@@ -13,4 +14,5 @@ from?: FromParamParameter;
 to?: ToParamParameter;
 entityType?: string;
 userId?: number;
+projectId?: ProjectIdParamParameter;
 };

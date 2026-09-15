@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, Modal } from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import { useListLogs, LogEntry } from '@workspace/api-client-react';
+import { useListLogs, useListProjects, LogEntry } from '@workspace/api-client-react';
 import { Feather } from '@expo/vector-icons';
-import { format } from 'date-fns';
+import { format, subMonths } from 'date-fns';
 import { ar } from 'date-fns/locale';
+import { DayPickerDropdown } from '@/components/DayPickerDropdown';
 
 function extractAmount(description: string): string | null {
   const match = description.match(/(\d+(?:\.\d+)?)\s*د\.أ/);
@@ -16,8 +17,25 @@ function extractAmount(description: string): string | null {
 
 export default function LogsScreen() {
   const colors = useColors();
-  const { data: logs, isLoading, refetch, isRefetching } = useListLogs();
+  const [fromDate, setFromDate] = useState(() => format(subMonths(new Date(), 2), 'yyyy-MM-dd'));
+  const [toDate, setToDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
+  const [selectedProjectId, setSelectedProjectId] = useState<number | undefined>(undefined);
+  const [projectPickerOpen, setProjectPickerOpen] = useState(false);
   const [selectedLog, setSelectedLog] = useState<LogEntry | null>(null);
+  const { data: projects } = useListProjects();
+  const logParams = useMemo(() => ({
+    ...(fromDate ? { from: fromDate } : {}),
+    ...(toDate ? { to: toDate } : {}),
+    ...(selectedProjectId ? { projectId: selectedProjectId } : {}),
+  }), [fromDate, toDate, selectedProjectId]);
+  const { data: logs, isLoading, refetch, isRefetching } = useListLogs(logParams);
+  const selectedProject = projects?.find(project => project.id === selectedProjectId);
+
+  const resetFilters = () => {
+    setFromDate(format(subMonths(new Date(), 2), 'yyyy-MM-dd'));
+    setToDate(format(new Date(), 'yyyy-MM-dd'));
+    setSelectedProjectId(undefined);
+  };
 
   const getActionIcon = (action: string) => {
     switch (action) {
@@ -76,6 +94,55 @@ export default function LogsScreen() {
         contentContainerStyle={styles.listContent}
         onRefresh={refetch}
         refreshing={isRefetching}
+        ListHeaderComponent={
+          <View style={[styles.filterCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={styles.filterHeader}>
+              <Text style={[styles.filterTitle, { color: colors.foreground }]}>تصفية سجل الحركات</Text>
+              <Pressable onPress={resetFilters} hitSlop={8}>
+                <Text style={[styles.resetText, { color: colors.primary }]}>آخر شهرين</Text>
+              </Pressable>
+            </View>
+            <View style={styles.filterRow}>
+              <View style={styles.filterField}>
+                <Text style={[styles.filterLabel, { color: colors.mutedForeground }]}>من تاريخ</Text>
+                <DayPickerDropdown
+                  value={fromDate}
+                  onSelect={setFromDate}
+                  placeholder="البداية"
+                  onClear={() => setFromDate('')}
+                  daysBack={730}
+                />
+              </View>
+              <View style={styles.filterField}>
+                <Text style={[styles.filterLabel, { color: colors.mutedForeground }]}>إلى تاريخ</Text>
+                <DayPickerDropdown
+                  value={toDate}
+                  onSelect={setToDate}
+                  placeholder="النهاية"
+                  onClear={() => setToDate('')}
+                  daysBack={730}
+                />
+              </View>
+            </View>
+            <Text style={[styles.filterLabel, { color: colors.mutedForeground }]}>المشروع</Text>
+            <Pressable
+              style={[styles.projectTrigger, { backgroundColor: colors.background, borderColor: colors.border }]}
+              onPress={() => setProjectPickerOpen(true)}
+            >
+              <Text style={[styles.projectTriggerText, { color: selectedProject ? colors.foreground : colors.mutedForeground }]} numberOfLines={1}>
+                {selectedProject?.name ?? 'كل المشاريع'}
+              </Text>
+              <View style={styles.projectTriggerActions}>
+                {selectedProjectId && (
+                  <Pressable hitSlop={6} onPress={(event) => { event.stopPropagation(); setSelectedProjectId(undefined); }}>
+                    <Feather name="x" size={14} color={colors.mutedForeground} />
+                  </Pressable>
+                )}
+                <Feather name="chevron-down" size={17} color={colors.mutedForeground} />
+              </View>
+            </Pressable>
+          </View>
+        }
         renderItem={({ item }) => {
           const amount = extractAmount(item.description);
           return (
@@ -121,6 +188,48 @@ export default function LogsScreen() {
           </View>
         }
       />
+
+      <Modal
+        visible={projectPickerOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setProjectPickerOpen(false)}
+      >
+        <Pressable style={styles.overlay} onPress={() => setProjectPickerOpen(false)}>
+          <Pressable style={[styles.projectSheet, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => {}}>
+            <View style={[styles.detailHeader, { borderBottomColor: colors.border }]}>
+              <Text style={[styles.detailTitle, { color: colors.foreground }]}>اختر المشروع</Text>
+              <Pressable onPress={() => setProjectPickerOpen(false)}>
+                <Feather name="x" size={24} color={colors.foreground} />
+              </Pressable>
+            </View>
+            <Pressable
+              style={[styles.projectOption, { borderBottomColor: colors.border, backgroundColor: selectedProjectId === undefined ? colors.primary + '15' : 'transparent' }]}
+              onPress={() => { setSelectedProjectId(undefined); setProjectPickerOpen(false); }}
+            >
+              <Text style={[styles.projectOptionText, { color: selectedProjectId === undefined ? colors.primary : colors.foreground }]}>كل المشاريع</Text>
+              {selectedProjectId === undefined && <Feather name="check" size={17} color={colors.primary} />}
+            </Pressable>
+            <FlatList
+              data={projects ?? []}
+              keyExtractor={(project) => project.id.toString()}
+              renderItem={({ item }) => {
+                const isSelected = item.id === selectedProjectId;
+                return (
+                  <Pressable
+                    style={[styles.projectOption, { borderBottomColor: colors.border, backgroundColor: isSelected ? colors.primary + '15' : 'transparent' }]}
+                    onPress={() => { setSelectedProjectId(item.id); setProjectPickerOpen(false); }}
+                  >
+                    <Text style={[styles.projectOptionText, { color: isSelected ? colors.primary : colors.foreground }]}>{item.name}</Text>
+                    {isSelected && <Feather name="check" size={17} color={colors.primary} />}
+                  </Pressable>
+                );
+              }}
+              ListEmptyComponent={<Text style={[styles.emptyProjectText, { color: colors.mutedForeground }]}>لا توجد مشاريع</Text>}
+            />
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       <Modal
         visible={selectedLog !== null}
@@ -171,6 +280,16 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   container: { flex: 1 },
   listContent: { padding: 16 },
+  filterCard: { padding: 14, borderWidth: 1, borderRadius: 16, marginBottom: 16 },
+  filterHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  filterTitle: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
+  resetText: { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
+  filterRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  filterField: { flex: 1 },
+  filterLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginBottom: 6 },
+  projectTrigger: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12 },
+  projectTriggerText: { fontFamily: 'Cairo_400Regular', fontSize: 14, flex: 1, textAlign: 'right' },
+  projectTriggerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   logCard: { flexDirection: 'row', padding: 16, borderWidth: 1, borderRadius: 16, marginBottom: 12 },
   iconContainer: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center', marginLeft: 12 },
   logContent: { flex: 1 },
@@ -186,6 +305,10 @@ const styles = StyleSheet.create({
   emptyTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18 },
   overlay: { flex: 1, backgroundColor: '#00000060', justifyContent: 'center', alignItems: 'center', padding: 24 },
   detailModal: { width: '100%', borderRadius: 20, padding: 24, maxWidth: 480 },
+  projectSheet: { width: '100%', maxHeight: '75%', borderRadius: 20, padding: 20, borderWidth: 1 },
+  projectOption: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, borderBottomWidth: StyleSheet.hairlineWidth },
+  projectOptionText: { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
+  emptyProjectText: { fontFamily: 'Cairo_400Regular', fontSize: 13, textAlign: 'center', padding: 24 },
   detailHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
   detailTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18 },
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },

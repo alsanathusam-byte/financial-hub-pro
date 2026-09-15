@@ -1,6 +1,14 @@
 import { Router, type IRouter, type Response } from "express";
-import { and, desc, eq, gte, lte, type SQL } from "drizzle-orm";
-import { db, logsTable } from "@workspace/db";
+import { and, desc, eq, gte, inArray, lte, or, type SQL } from "drizzle-orm";
+import {
+  costsTable,
+  db,
+  formworkEntriesTable,
+  logsTable,
+  paymentsTable,
+  pourEntriesTable,
+  supplierPaymentsTable,
+} from "@workspace/db";
 import { requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
 import { lookupNames } from "./entries";
 
@@ -32,10 +40,45 @@ router.get(
     const to = typeof req.query["to"] === "string" ? req.query["to"] : undefined;
     const entityType = typeof req.query["entityType"] === "string" ? req.query["entityType"] : undefined;
     const userId = req.query["userId"] ? Number(req.query["userId"]) : undefined;
+    const projectId = req.query["projectId"] ? Number(req.query["projectId"]) : undefined;
     if (from) conditions.push(gte(logsTable.createdAt, new Date(`${from}T00:00:00Z`)));
     if (to) conditions.push(lte(logsTable.createdAt, new Date(`${to}T23:59:59Z`)));
     if (entityType) conditions.push(eq(logsTable.entityType, entityType));
     if (userId) conditions.push(eq(logsTable.userId, userId));
+    if (Number.isInteger(projectId)) {
+      const [
+        costRows,
+        formworkRows,
+        pourRows,
+        paymentRows,
+        supplierPaymentRows,
+      ] = await Promise.all([
+        db.select({ id: costsTable.id }).from(costsTable).where(eq(costsTable.projectId, projectId!)),
+        db.select({ id: formworkEntriesTable.id }).from(formworkEntriesTable).where(eq(formworkEntriesTable.projectId, projectId!)),
+        db.select({ id: pourEntriesTable.id }).from(pourEntriesTable).where(eq(pourEntriesTable.projectId, projectId!)),
+        db.select({ id: paymentsTable.id }).from(paymentsTable).where(eq(paymentsTable.projectId, projectId!)),
+        db.select({ id: supplierPaymentsTable.id }).from(supplierPaymentsTable).where(eq(supplierPaymentsTable.projectId, projectId!)),
+      ]);
+      const projectLogConditions: SQL[] = [
+        and(eq(logsTable.entityType, "project"), eq(logsTable.entityId, projectId!))!,
+      ];
+      if (costRows.length > 0) {
+        projectLogConditions.push(and(eq(logsTable.entityType, "cost"), inArray(logsTable.entityId, costRows.map((row) => row.id)))!);
+      }
+      if (formworkRows.length > 0) {
+        projectLogConditions.push(and(eq(logsTable.entityType, "formwork_entry"), inArray(logsTable.entityId, formworkRows.map((row) => row.id)))!);
+      }
+      if (pourRows.length > 0) {
+        projectLogConditions.push(and(eq(logsTable.entityType, "pour_entry"), inArray(logsTable.entityId, pourRows.map((row) => row.id)))!);
+      }
+      if (paymentRows.length > 0) {
+        projectLogConditions.push(and(eq(logsTable.entityType, "payment"), inArray(logsTable.entityId, paymentRows.map((row) => row.id)))!);
+      }
+      if (supplierPaymentRows.length > 0) {
+        projectLogConditions.push(and(eq(logsTable.entityType, "supplier_payment"), inArray(logsTable.entityId, supplierPaymentRows.map((row) => row.id)))!);
+      }
+      conditions.push(or(...projectLogConditions)!);
+    }
     const rows = await db
       .select()
       .from(logsTable)
