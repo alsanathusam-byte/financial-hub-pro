@@ -1,11 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, Modal } from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import { useListLogs, useListProjects, LogEntry } from '@workspace/api-client-react';
+import { useListLogs, useListProjects, LogEntry, ListLogsUserRole } from '@workspace/api-client-react';
 import { Feather } from '@expo/vector-icons';
 import { format, subMonths } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { DayPickerDropdown } from '@/components/DayPickerDropdown';
+
+const ROLE_FILTERS: { value: ListLogsUserRole | undefined; label: string }[] = [
+  { value: undefined, label: 'الكل' },
+  { value: 'formwork_supervisor', label: 'مسؤول الطوبار' },
+  { value: 'pour_supervisor', label: 'مسؤول الصب' },
+  { value: 'accountant', label: 'المحاسب' },
+];
 
 function extractAmount(description: string): string | null {
   const match = description.match(/(\d+(?:\.\d+)?)\s*د\.أ/);
@@ -20,6 +27,7 @@ export default function LogsScreen() {
   const [fromDate, setFromDate] = useState(() => format(subMonths(new Date(), 2), 'yyyy-MM-dd'));
   const [toDate, setToDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
   const [selectedProjectId, setSelectedProjectId] = useState<number | undefined>(undefined);
+  const [selectedUserRole, setSelectedUserRole] = useState<ListLogsUserRole | undefined>(undefined);
   const [projectPickerOpen, setProjectPickerOpen] = useState(false);
   const [selectedLog, setSelectedLog] = useState<LogEntry | null>(null);
   const { data: projects } = useListProjects();
@@ -27,7 +35,8 @@ export default function LogsScreen() {
     ...(fromDate ? { from: fromDate } : {}),
     ...(toDate ? { to: toDate } : {}),
     ...(selectedProjectId ? { projectId: selectedProjectId } : {}),
-  }), [fromDate, toDate, selectedProjectId]);
+    ...(selectedUserRole ? { userRole: selectedUserRole } : {}),
+  }), [fromDate, toDate, selectedProjectId, selectedUserRole]);
   const { data: logs, isLoading, refetch, isRefetching } = useListLogs(logParams);
   const selectedProject = projects?.find(project => project.id === selectedProjectId);
 
@@ -35,6 +44,7 @@ export default function LogsScreen() {
     setFromDate(format(subMonths(new Date(), 2), 'yyyy-MM-dd'));
     setToDate(format(new Date(), 'yyyy-MM-dd'));
     setSelectedProjectId(undefined);
+    setSelectedUserRole(undefined);
   };
 
   const getActionIcon = (action: string) => {
@@ -71,9 +81,12 @@ export default function LogsScreen() {
       case 'craftsman': return 'صنايعي';
       case 'formwork_entry': return 'يومية طوبار';
       case 'pour_entry': return 'يومية صب';
+      case 'cost':
       case 'cost_entry': return 'مصروف';
       case 'budget': return 'ميزانية';
       case 'payment': return 'دفعة';
+      case 'supplier_payment': return 'دفعة مورد';
+      case 'accountant_payment': return 'دفعة محاسب';
       default: return entityType;
     }
   };
@@ -141,6 +154,29 @@ export default function LogsScreen() {
                 <Feather name="chevron-down" size={17} color={colors.mutedForeground} />
               </View>
             </Pressable>
+            <Text style={[styles.filterLabel, styles.roleFilterLabel, { color: colors.mutedForeground }]}>منفذ الحركة</Text>
+            <View style={styles.roleFilters}>
+              {ROLE_FILTERS.map((role) => {
+                const selected = selectedUserRole === role.value;
+                return (
+                  <Pressable
+                    key={role.value ?? 'all'}
+                    onPress={() => setSelectedUserRole(role.value)}
+                    style={[
+                      styles.roleFilter,
+                      {
+                        backgroundColor: selected ? colors.primary : colors.background,
+                        borderColor: selected ? colors.primary : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.roleFilterText, { color: selected ? colors.primaryForeground : colors.foreground }]}>
+                      {role.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
         }
         renderItem={({ item }) => {
@@ -166,6 +202,14 @@ export default function LogsScreen() {
                   </Text>
                 </View>
                 <Text style={[styles.logDesc, { color: colors.foreground }]} numberOfLines={2}>{item.description}</Text>
+                {item.projectName && (
+                  <View style={styles.logProjectRow}>
+                    <Feather name="folder" size={13} color={colors.primary} />
+                    <Text style={[styles.logProject, { color: colors.primary }]} numberOfLines={1}>
+                      المشروع: {item.projectName}
+                    </Text>
+                  </View>
+                )}
                 <View style={styles.logFooter}>
                   <Text style={[styles.logUser, { color: colors.mutedForeground }]}>بواسطة: {item.userName}</Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -250,6 +294,7 @@ export default function LogsScreen() {
               <View style={{ gap: 12 }}>
                 <DetailRow label="النوع" value={`${getActionName(selectedLog.action)} ${getEntityName(selectedLog.entityType)}`} colors={colors} />
                 <DetailRow label="المستخدم" value={selectedLog.userName} colors={colors} />
+                {selectedLog.projectName && <DetailRow label="المشروع" value={selectedLog.projectName} colors={colors} highlight />}
                 <DetailRow label="التاريخ والوقت" value={format(new Date(selectedLog.createdAt), 'dd MMMM yyyy - hh:mm a', { locale: ar })} colors={colors} />
                 <DetailRow label="الوصف" value={selectedLog.description} colors={colors} multiline />
                 <DetailRow label="معرف الكيان" value={`#${selectedLog.entityId}`} colors={colors} />
@@ -290,6 +335,10 @@ const styles = StyleSheet.create({
   projectTrigger: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12 },
   projectTriggerText: { fontFamily: 'Cairo_400Regular', fontSize: 14, flex: 1, textAlign: 'right' },
   projectTriggerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  roleFilterLabel: { marginTop: 12 },
+  roleFilters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  roleFilter: { minHeight: 36, borderWidth: 1, borderRadius: 18, paddingHorizontal: 12, justifyContent: 'center' },
+  roleFilterText: { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
   logCard: { flexDirection: 'row', padding: 16, borderWidth: 1, borderRadius: 16, marginBottom: 12 },
   iconContainer: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center', marginLeft: 12 },
   logContent: { flex: 1 },
@@ -297,6 +346,8 @@ const styles = StyleSheet.create({
   logTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
   logTime: { fontFamily: 'Cairo_400Regular', fontSize: 12 },
   logDesc: { fontFamily: 'Cairo_400Regular', fontSize: 14, marginBottom: 8, lineHeight: 20 },
+  logProjectRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 8 },
+  logProject: { fontFamily: 'Cairo_600SemiBold', fontSize: 12, flexShrink: 1 },
   logFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: '#00000010', paddingTop: 8 },
   logUser: { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
   logDate: { fontFamily: 'Cairo_400Regular', fontSize: 12 },

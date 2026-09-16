@@ -59,6 +59,7 @@ export * from './listCostsParams';
 export * from './listCraftsmenParams';
 export * from './listFormworkEntriesParams';
 export * from './listLogsParams';
+export * from './listLogsUserRole';
 export * from './listPaymentsParams';
 export * from './listPourEntriesParams';
 export * from './listSupplierPaymentsParams';

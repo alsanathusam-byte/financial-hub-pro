@@ -15,5 +15,7 @@ export interface LogEntry {
   entityType: string;
   entityId: number;
   description: string;
+  projectId: number | null;
+  projectName: string | null;
   createdAt: string;
 }

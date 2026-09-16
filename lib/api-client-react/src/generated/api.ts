@@ -2232,7 +2232,7 @@ export const getUpdateSupplierPaymentUrl = (id: number,) => {
 }
 
 /**
- * @summary Update supplier payment (manager only)
+ * @summary Update supplier payment (manager or owning accountant)
  */
 export const updateSupplierPayment = async (id: number,
     supplierPaymentUpdate: SupplierPaymentUpdate, options?: Parameters<typeof customFetch>[1]): Promise<SupplierPayment> => {
@@ -2282,7 +2282,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateSupplierPaymentMutationError = ErrorType<unknown>
 
     /**
- * @summary Update supplier payment (manager only)
+ * @summary Update supplier payment (manager or owning accountant)
  */
 export const useUpdateSupplierPayment = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSupplierPayment>>, TError,{id: number;data: BodyType<SupplierPaymentUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
@@ -2304,7 +2304,7 @@ export const getDeleteSupplierPaymentUrl = (id: number,) => {
 }
 
 /**
- * @summary Delete supplier payment (manager only)
+ * @summary Delete supplier payment (manager or owning accountant)
  */
 export const deleteSupplierPayment = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<OkResponse> => {
 
@@ -2353,7 +2353,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteSupplierPaymentMutationError = ErrorType<unknown>
 
     /**
- * @summary Delete supplier payment (manager only)
+ * @summary Delete supplier payment (manager or owning accountant)
  */
 export const useDeleteSupplierPayment = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSupplierPayment>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}

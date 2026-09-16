@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { FromParamParameter } from './fromParamParameter';
+import type { ListLogsUserRole } from './listLogsUserRole';
 import type { ProjectIdParamParameter } from './projectIdParamParameter';
 import type { ToParamParameter } from './toParamParameter';
 
@@ -14,5 +15,9 @@ from?: FromParamParameter;
 to?: ToParamParameter;
 entityType?: string;
 userId?: number;
+/**
+ * Filter by the role of the user who performed the action
+ */
+userRole?: ListLogsUserRole;
 projectId?: ProjectIdParamParameter;
 };

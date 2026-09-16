@@ -997,6 +997,13 @@ paths:
           in: query
           required: false
           schema: { type: integer }
+        - name: userRole
+          in: query
+          required: false
+          description: Filter by the role of the user who performed the action
+          schema:
+            type: string
+            enum: [formwork_supervisor, pour_supervisor, accountant]
         - $ref: "#/components/parameters/ProjectIdParam"
       responses:
         "200":
@@ -1819,8 +1826,10 @@ components:
         entityType: { type: string }
         entityId: { type: integer }
         description: { type: string }
+        projectId: { type: integer, nullable: true }
+        projectName: { type: string, nullable: true }
         createdAt: { type: string }
-      required: [id, userId, userName, action, entityType, entityId, description, createdAt]
+      required: [id, userId, userName, action, entityType, entityId, description, projectId, projectName, createdAt]
     SupervisorReport:
       type: object
       properties:

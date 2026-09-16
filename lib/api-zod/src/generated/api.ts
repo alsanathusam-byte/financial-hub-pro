@@ -911,7 +911,7 @@ export const CreateSupplierPaymentResponse = zod.object({
 
 
 /**
- * @summary Update supplier payment (manager only)
+ * @summary Update supplier payment (manager or owning accountant)
  */
 export const UpdateSupplierPaymentParams = zod.object({
   "id": zod.coerce.number().int()
@@ -944,7 +944,7 @@ export const UpdateSupplierPaymentResponse = zod.object({
 
 
 /**
- * @summary Delete supplier payment (manager only)
+ * @summary Delete supplier payment (manager or owning accountant)
  */
 export const DeleteSupplierPaymentParams = zod.object({
   "id": zod.coerce.number().int()
@@ -1713,6 +1713,7 @@ export const ListLogsQueryParams = zod.object({
   "to": zod.date().optional(),
   "entityType": zod.coerce.string().optional(),
   "userId": zod.coerce.number().int().optional(),
+  "userRole": zod.enum(['formwork_supervisor', 'pour_supervisor', 'accountant']).optional().describe('Filter by the role of the user who performed the action'),
   "projectId": zod.coerce.number().int().optional()
 })
 
@@ -1724,6 +1725,8 @@ export const ListLogsResponseItem = zod.object({
   "entityType": zod.string(),
   "entityId": zod.int(),
   "description": zod.string(),
+  "projectId": zod.int().nullable(),
+  "projectName": zod.string().nullable(),
   "createdAt": zod.string()
 })
 export const ListLogsResponse = zod.array(ListLogsResponseItem)
@@ -2066,6 +2069,8 @@ export const GetDashboardResponse = zod.object({
   "entityType": zod.string(),
   "entityId": zod.int(),
   "description": zod.string(),
+  "projectId": zod.int().nullable(),
+  "projectName": zod.string().nullable(),
   "createdAt": zod.string()
 }))
 })

@@ -8,6 +8,7 @@ import {
   paymentsTable,
   pourEntriesTable,
   supplierPaymentsTable,
+  usersTable,
 } from "@workspace/db";
 import { requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
 import { lookupNames } from "./entries";
@@ -17,7 +18,9 @@ const router: IRouter = Router();
 export function toApiLog(
   l: typeof logsTable.$inferSelect,
   names: Awaited<ReturnType<typeof lookupNames>>,
+  projectIdsByEntity: ReadonlyMap<string, number> = new Map(),
 ): Record<string, unknown> {
+  const projectId = projectIdsByEntity.get(`${l.entityType}:${l.entityId}`) ?? null;
   return {
     id: l.id,
     userId: l.userId,
@@ -26,6 +29,8 @@ export function toApiLog(
     entityType: l.entityType,
     entityId: l.entityId,
     description: l.description,
+    projectId,
+    projectName: projectId ? (names.projects.get(projectId) ?? null) : null,
     createdAt: l.createdAt.toISOString(),
   };
 }
@@ -40,11 +45,23 @@ router.get(
     const to = typeof req.query["to"] === "string" ? req.query["to"] : undefined;
     const entityType = typeof req.query["entityType"] === "string" ? req.query["entityType"] : undefined;
     const userId = req.query["userId"] ? Number(req.query["userId"]) : undefined;
+    const userRole = typeof req.query["userRole"] === "string" ? req.query["userRole"] : undefined;
     const projectId = req.query["projectId"] ? Number(req.query["projectId"]) : undefined;
     if (from) conditions.push(gte(logsTable.createdAt, new Date(`${from}T00:00:00Z`)));
     if (to) conditions.push(lte(logsTable.createdAt, new Date(`${to}T23:59:59Z`)));
     if (entityType) conditions.push(eq(logsTable.entityType, entityType));
     if (userId) conditions.push(eq(logsTable.userId, userId));
+    if (userRole && ["formwork_supervisor", "pour_supervisor", "accountant"].includes(userRole)) {
+      const usersWithRole = await db
+        .select({ id: usersTable.id })
+        .from(usersTable)
+        .where(eq(usersTable.role, userRole as "formwork_supervisor" | "pour_supervisor" | "accountant"));
+      conditions.push(
+        usersWithRole.length > 0
+          ? inArray(logsTable.userId, usersWithRole.map((user) => user.id))
+          : eq(logsTable.userId, -1),
+      );
+    }
     if (Number.isInteger(projectId)) {
       const [
         costRows,
@@ -86,7 +103,44 @@ router.get(
       .orderBy(desc(logsTable.createdAt))
       .limit(500);
     const names = await lookupNames();
-    res.json(rows.map((r) => toApiLog(r, names)));
+    const idsFor = (entityType: string) =>
+      [...new Set(rows.filter((row) => row.entityType === entityType).map((row) => row.entityId))];
+    const costIds = idsFor("cost");
+    const formworkIds = idsFor("formwork_entry");
+    const pourIds = idsFor("pour_entry");
+    const paymentIds = idsFor("payment");
+    const supplierPaymentIds = idsFor("supplier_payment");
+    const [costRows, formworkRows, pourRows, paymentRows, supplierPaymentRows] = await Promise.all([
+      (async () => costIds.length
+        ? await db.select({ id: costsTable.id, projectId: costsTable.projectId }).from(costsTable).where(inArray(costsTable.id, costIds))
+        : [])(),
+      (async () => formworkIds.length
+        ? await db.select({ id: formworkEntriesTable.id, projectId: formworkEntriesTable.projectId }).from(formworkEntriesTable).where(inArray(formworkEntriesTable.id, formworkIds))
+        : [])(),
+      (async () => pourIds.length
+        ? await db.select({ id: pourEntriesTable.id, projectId: pourEntriesTable.projectId }).from(pourEntriesTable).where(inArray(pourEntriesTable.id, pourIds))
+        : [])(),
+      (async () => paymentIds.length
+        ? await db.select({ id: paymentsTable.id, projectId: paymentsTable.projectId }).from(paymentsTable).where(inArray(paymentsTable.id, paymentIds))
+        : [])(),
+      (async () => supplierPaymentIds.length
+        ? await db.select({ id: supplierPaymentsTable.id, projectId: supplierPaymentsTable.projectId }).from(supplierPaymentsTable).where(inArray(supplierPaymentsTable.id, supplierPaymentIds))
+        : [])(),
+    ]);
+    const projectIdsByEntity = new Map<string, number>();
+    rows
+      .filter((row) => row.entityType === "project")
+      .forEach((row) => projectIdsByEntity.set(`project:${row.entityId}`, row.entityId));
+    costRows.forEach((row) => projectIdsByEntity.set(`cost:${row.id}`, row.projectId));
+    formworkRows.forEach((row) => projectIdsByEntity.set(`formwork_entry:${row.id}`, row.projectId));
+    pourRows.forEach((row) => projectIdsByEntity.set(`pour_entry:${row.id}`, row.projectId));
+    paymentRows.forEach((row) => {
+      if (row.projectId) projectIdsByEntity.set(`payment:${row.id}`, row.projectId);
+    });
+    supplierPaymentRows.forEach((row) => {
+      if (row.projectId) projectIdsByEntity.set(`supplier_payment:${row.id}`, row.projectId);
+    });
+    res.json(rows.map((row) => toApiLog(row, names, projectIdsByEntity)));
   },
 );
 

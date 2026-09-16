@@ -607,6 +607,8 @@ export interface LogEntry {
   entityType: string;
   entityId: number;
   description: string;
+  projectId: number | null;
+  projectName: string | null;
   createdAt: string;
 }
 
@@ -1003,8 +1005,21 @@ from?: FromParamParameter;
 to?: ToParamParameter;
 entityType?: string;
 userId?: number;
+/**
+ * Filter by the role of the user who performed the action
+ */
+userRole?: ListLogsUserRole;
 projectId?: ProjectIdParamParameter;
 };
+
+export type ListLogsUserRole = typeof ListLogsUserRole[keyof typeof ListLogsUserRole];
+
+
+export const ListLogsUserRole = {
+  formwork_supervisor: 'formwork_supervisor',
+  pour_supervisor: 'pour_supervisor',
+  accountant: 'accountant',
+} as const;
 
 export type GetSupervisorReportParams = {
 from?: FromParamParameter;
