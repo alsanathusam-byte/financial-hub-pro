@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import {
-  View, Text, StyleSheet, Pressable, TextInput,
+  View, Text, StyleSheet, Pressable, TextInput, ScrollView,
   ActivityIndicator, Alert, FlatList, Modal,
 } from 'react-native';
 import { useColors } from '@/hooks/useColors';
@@ -43,6 +43,7 @@ type PaymentRow = {
   amount: number;
   date: string;
   createdAt: string;
+  projectId?: number | null;
   projectName?: string | null;
   notes?: string | null;
   payment?: Payment;
@@ -64,6 +65,8 @@ export default function PaymentsScreen() {
 
   const [isAddMode, setIsAddMode] = useState(false);
   const [addMode, setAddMode] = useState<AddMode>('payment');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedFilterProjectId, setSelectedFilterProjectId] = useState<number | null>(null);
 
   // ── Create form state ──────────────────────────────────────
   const [amount, setAmount] = useState('');
@@ -226,6 +229,7 @@ export default function PaymentsScreen() {
       amount: payment.amount,
       date: payment.date,
       createdAt: payment.createdAt,
+      projectId: payment.projectId,
       projectName: payment.projectName,
       notes: payment.notes,
       payment,
@@ -237,10 +241,24 @@ export default function PaymentsScreen() {
       amount: payment.amount,
       date: payment.date,
       createdAt: payment.createdAt,
+      projectId: payment.projectId,
       projectName: payment.projectName,
       notes: payment.notes,
     })),
   ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()), [report]);
+
+  const filteredPaymentRows = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase();
+    return paymentRows.filter((row) => {
+      const matchesProject = selectedFilterProjectId === null || row.projectId === selectedFilterProjectId;
+      const searchableText = [
+        row.recipientName,
+        row.projectName ?? '',
+        row.notes ?? '',
+      ].join(' ').toLocaleLowerCase();
+      return matchesProject && (!query || searchableText.includes(query));
+    });
+  }, [paymentRows, searchQuery, selectedFilterProjectId]);
 
   // ── Add-mode form ──────────────────────────────────────────
   if (isAddMode) {
@@ -411,27 +429,71 @@ export default function PaymentsScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <FlatList
-        data={paymentRows}
+        data={filteredPaymentRows}
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
         onRefresh={refetch}
         refreshing={isRefetching}
         ListHeaderComponent={
-          <View style={styles.addActions}>
-            <Pressable
-              style={[styles.addBtn, { backgroundColor: colors.primary + '1A', borderColor: colors.primary }]}
-              onPress={() => openCreateForm('payment')}
-            >
-              <Feather name="plus-circle" size={20} color={colors.primary} />
-              <Text style={{ fontFamily: 'Cairo_700Bold', color: colors.primary }}>دفعة عمال</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.addBtn, { backgroundColor: colors.accent + '1A', borderColor: colors.accent }]}
-              onPress={() => openCreateForm('supplier')}
-            >
-              <Feather name="briefcase" size={20} color={colors.accent} />
-              <Text style={{ fontFamily: 'Cairo_700Bold', color: colors.accent }}>دفعة مورد</Text>
-            </Pressable>
+          <View>
+            <View style={styles.addActions}>
+              <Pressable
+                style={[styles.addBtn, { backgroundColor: colors.primary + '1A', borderColor: colors.primary }]}
+                onPress={() => openCreateForm('payment')}
+              >
+                <Feather name="plus-circle" size={20} color={colors.primary} />
+                <Text style={{ fontFamily: 'Cairo_700Bold', color: colors.primary }}>دفعة عمال</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.addBtn, { backgroundColor: colors.accent + '1A', borderColor: colors.accent }]}
+                onPress={() => openCreateForm('supplier')}
+              >
+                <Feather name="briefcase" size={20} color={colors.accent} />
+                <Text style={{ fontFamily: 'Cairo_700Bold', color: colors.accent }}>دفعة مورد</Text>
+              </Pressable>
+            </View>
+            <View style={[styles.filterCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={styles.filterHeader}>
+                <Text style={[styles.filterTitle, { color: colors.foreground }]}>تصفية الحركات</Text>
+                {(searchQuery || selectedFilterProjectId !== null) && (
+                  <Pressable onPress={() => { setSearchQuery(''); setSelectedFilterProjectId(null); }}>
+                    <Text style={[styles.clearFilterText, { color: colors.primary }]}>مسح الفلتر</Text>
+                  </Pressable>
+                )}
+              </View>
+              <View style={[styles.searchBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                <Feather name="search" size={17} color={colors.mutedForeground} />
+                <TextInput
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  placeholder="ابحث باسم المستلم أو وصف الحركة"
+                  placeholderTextColor={colors.mutedForeground}
+                  style={[styles.searchInput, { color: colors.foreground }]}
+                  textAlign="right"
+                />
+              </View>
+              <Text style={[styles.filterLabel, { color: colors.mutedForeground }]}>المشروع</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.projectFilters}>
+                <Pressable
+                  onPress={() => setSelectedFilterProjectId(null)}
+                  style={[styles.filterChip, { backgroundColor: selectedFilterProjectId === null ? colors.primary : colors.background, borderColor: selectedFilterProjectId === null ? colors.primary : colors.border }]}
+                >
+                  <Text style={[styles.filterChipText, { color: selectedFilterProjectId === null ? colors.primaryForeground : colors.foreground }]}>كل المشاريع</Text>
+                </Pressable>
+                {(projects ?? []).map((project) => (
+                  <Pressable
+                    key={project.id}
+                    onPress={() => setSelectedFilterProjectId(project.id)}
+                    style={[styles.filterChip, { backgroundColor: selectedFilterProjectId === project.id ? colors.primary : colors.background, borderColor: selectedFilterProjectId === project.id ? colors.primary : colors.border }]}
+                  >
+                    <Text style={[styles.filterChipText, { color: selectedFilterProjectId === project.id ? colors.primaryForeground : colors.foreground }]}>{project.name}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+              <Text style={[styles.filterResultText, { color: colors.mutedForeground }]}>
+                {filteredPaymentRows.length} حركة
+              </Text>
+            </View>
           </View>
         }
         renderItem={({ item }) => (
@@ -529,6 +591,17 @@ const styles = StyleSheet.create({
   addTitle:               { fontFamily: 'Cairo_700Bold', fontSize: 20 },
   addActions:             { flexDirection: 'row', gap: 8, marginBottom: 16 },
   addBtn:                 { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, padding: 14, borderRadius: 12, borderWidth: 1 },
+  filterCard:             { borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 16 },
+  filterHeader:           { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  filterTitle:            { fontFamily: 'Cairo_700Bold', fontSize: 15 },
+  clearFilterText:        { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
+  searchBox:              { minHeight: 46, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  searchInput:            { flex: 1, fontFamily: 'Cairo_400Regular', fontSize: 14 },
+  filterLabel:            { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginBottom: 8, textAlign: 'right' },
+  projectFilters:         { flexDirection: 'row', gap: 8, paddingBottom: 2 },
+  filterChip:             { borderWidth: 1, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 8 },
+  filterChipText:         { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
+  filterResultText:       { fontFamily: 'Cairo_400Regular', fontSize: 12, marginTop: 10, textAlign: 'right' },
   inputGroup:             { marginBottom: 20 },
   label:                  { fontFamily: 'Cairo_600SemiBold', fontSize: 15, marginBottom: 12, textAlign: 'left' },
   input:                  { fontFamily: 'Cairo_400Regular', height: 52, borderWidth: 1, borderRadius: 8, paddingHorizontal: 16, fontSize: 16 },

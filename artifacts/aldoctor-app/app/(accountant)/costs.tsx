@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, TextInput, ActivityIndicator, Alert, FlatList, Modal, Image, Switch } from 'react-native';
+import { View, Text, StyleSheet, Pressable, TextInput, ActivityIndicator, Alert, FlatList, Modal, Image, Switch, ScrollView } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
@@ -68,6 +68,8 @@ export default function CostsScreen() {
   const { data: report, isLoading: isLoadingReport, refetch, isRefetching } = useGetAccountantReport();
 
   const [isAddMode, setIsAddMode] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedFilterProjectId, setSelectedFilterProjectId] = useState<number | null>(null);
 
   // Create form
   const [amount, setAmount] = useState('');
@@ -350,6 +352,23 @@ export default function CostsScreen() {
 
   const isPending = createCostMutation.isPending || uploadPhotoMutation.isPending || analyzePhotoMutation.isPending;
   const costs = report?.costs || [];
+  const filteredCosts = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase();
+    return costs.filter((cost) => {
+      const matchesProject = selectedFilterProjectId === null || cost.projectId === selectedFilterProjectId;
+      const itemNames = [
+        ...(cost.items ?? []).map((item) => item.itemName),
+        ...(cost.invoiceGroups ?? []).flatMap((group) => group.items.map((item) => item.itemName)),
+      ];
+      const searchableText = [
+        cost.description,
+        cost.supplierName ?? '',
+        cost.projectName,
+        ...itemNames,
+      ].join(' ').toLocaleLowerCase();
+      return matchesProject && (!query || searchableText.includes(query));
+    });
+  }, [costs, searchQuery, selectedFilterProjectId]);
 
   if (isAddMode) {
     return (
@@ -497,16 +516,60 @@ export default function CostsScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <FlatList
-        data={costs}
+        data={filteredCosts}
         keyExtractor={(item) => item.id.toString()}
         contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
         onRefresh={refetch}
         refreshing={isRefetching}
         ListHeaderComponent={
-          <Pressable style={[styles.addBtn, { backgroundColor: colors.primary + '1A', borderColor: colors.primary }]} onPress={() => setIsAddMode(true)}>
-            <Feather name="plus-circle" size={20} color={colors.primary} />
-            <Text style={{ fontFamily: 'Cairo_700Bold', color: colors.primary }}>إضافة مصروف جديد</Text>
-          </Pressable>
+          <View>
+            <Pressable style={[styles.addBtn, { backgroundColor: colors.primary + '1A', borderColor: colors.primary }]} onPress={() => setIsAddMode(true)}>
+              <Feather name="plus-circle" size={20} color={colors.primary} />
+              <Text style={{ fontFamily: 'Cairo_700Bold', color: colors.primary }}>إضافة مصروف جديد</Text>
+            </Pressable>
+            <View style={[styles.filterCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={styles.filterHeader}>
+                <Text style={[styles.filterTitle, { color: colors.foreground }]}>تصفية المصاريف</Text>
+                {(searchQuery || selectedFilterProjectId !== null) && (
+                  <Pressable onPress={() => { setSearchQuery(''); setSelectedFilterProjectId(null); }}>
+                    <Text style={[styles.clearFilterText, { color: colors.primary }]}>مسح الفلتر</Text>
+                  </Pressable>
+                )}
+              </View>
+              <View style={[styles.searchBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                <Feather name="search" size={17} color={colors.mutedForeground} />
+                <TextInput
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  placeholder="ابحث في وصف المصروف أو البند"
+                  placeholderTextColor={colors.mutedForeground}
+                  style={[styles.searchInput, { color: colors.foreground }]}
+                  textAlign="right"
+                />
+              </View>
+              <Text style={[styles.filterLabel, { color: colors.mutedForeground }]}>المشروع</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.projectFilters}>
+                <Pressable
+                  onPress={() => setSelectedFilterProjectId(null)}
+                  style={[styles.filterChip, { backgroundColor: selectedFilterProjectId === null ? colors.primary : colors.background, borderColor: selectedFilterProjectId === null ? colors.primary : colors.border }]}
+                >
+                  <Text style={[styles.filterChipText, { color: selectedFilterProjectId === null ? colors.primaryForeground : colors.foreground }]}>كل المشاريع</Text>
+                </Pressable>
+                {(projects ?? []).map((project) => (
+                  <Pressable
+                    key={project.id}
+                    onPress={() => setSelectedFilterProjectId(project.id)}
+                    style={[styles.filterChip, { backgroundColor: selectedFilterProjectId === project.id ? colors.primary : colors.background, borderColor: selectedFilterProjectId === project.id ? colors.primary : colors.border }]}
+                  >
+                    <Text style={[styles.filterChipText, { color: selectedFilterProjectId === project.id ? colors.primaryForeground : colors.foreground }]}>{project.name}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+              <Text style={[styles.filterResultText, { color: colors.mutedForeground }]}>
+                {filteredCosts.length} حركة
+              </Text>
+            </View>
+          </View>
         }
         renderItem={({ item }) => (
           <Pressable
@@ -691,6 +754,17 @@ const styles = StyleSheet.create({
   addHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
   addTitle: { fontFamily: 'Cairo_700Bold', fontSize: 20 },
   addBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 14, borderRadius: 12, borderWidth: 1, marginBottom: 16 },
+  filterCard: { borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 16 },
+  filterHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  filterTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
+  clearFilterText: { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
+  searchBox: { minHeight: 46, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  searchInput: { flex: 1, fontFamily: 'Cairo_400Regular', fontSize: 14 },
+  filterLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginBottom: 8, textAlign: 'right' },
+  projectFilters: { flexDirection: 'row', gap: 8, paddingBottom: 2 },
+  filterChip: { borderWidth: 1, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 8 },
+  filterChipText: { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
+  filterResultText: { fontFamily: 'Cairo_400Regular', fontSize: 12, marginTop: 10, textAlign: 'right' },
   inputGroup: { marginBottom: 20 },
   label: { fontFamily: 'Cairo_600SemiBold', fontSize: 15, marginBottom: 12, textAlign: 'left' },
   input: { fontFamily: 'Cairo_400Regular', height: 52, borderWidth: 1, borderRadius: 8, paddingHorizontal: 16, fontSize: 16 },
