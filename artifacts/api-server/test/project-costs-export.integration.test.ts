@@ -1,0 +1,212 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { createServer, type Server } from "node:http";
+import { after, before, describe, test } from "node:test";
+import ExcelJS from "exceljs";
+import { eq, inArray } from "drizzle-orm";
+import app from "../src/app.ts";
+import {
+  craftsmenTable,
+  costsTable,
+  db,
+  formworkEntriesTable,
+  logsTable,
+  pool,
+  pourEntriesTable,
+  projectsTable,
+  sessionsTable,
+  usersTable,
+} from "@workspace/db";
+
+const execFileAsync = promisify(execFile);
+
+type JsonRecord = Record<string, any>;
+
+let server: Server;
+let baseUrl: string;
+let authToken: string;
+let managerId: number;
+let projectId: number;
+let craftsmanId: number;
+let costIds: number[] = [];
+
+async function jsonRequest(pathname: string, init: RequestInit = {}): Promise<{
+  status: number;
+  body: JsonRecord;
+}> {
+  const headers = new Headers(init.headers);
+  headers.set("authorization", `Bearer ${authToken}`);
+  if (init.body) headers.set("content-type", "application/json");
+  const response = await fetch(`${baseUrl}${pathname}`, { ...init, headers });
+  return {
+    status: response.status,
+    body: await response.json() as JsonRecord,
+  };
+}
+
+async function downloadExport(format: "pdf" | "xlsx"): Promise<Buffer> {
+  const response = await jsonRequest("/api/reports/export", {
+    method: "POST",
+    body: JSON.stringify({
+      reportType: "project_costs",
+      projectId,
+      format,
+    }),
+  });
+  assert.equal(response.status, 200);
+  assert.equal(typeof response.body.url, "string");
+  const fileResponse = await fetch(response.body.url);
+  assert.equal(fileResponse.status, 200);
+  return Buffer.from(await fileResponse.arrayBuffer());
+}
+
+async function extractPdfText(pdf: Buffer): Promise<string> {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "project-costs-export-"));
+  const pdfPath = path.join(directory, "report.pdf");
+  try {
+    await writeFile(pdfPath, pdf);
+    const result = await execFileAsync("pdftotext", [pdfPath, "-"]);
+    return result.stdout;
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+describe("project costs export", () => {
+  before(async () => {
+    const [manager] = await db.insert(usersTable).values({
+      username: `export-manager-${randomUUID()}`,
+      passwordHash: "not-used-by-tests",
+      name: "Export manager",
+      role: "manager",
+      active: true,
+    }).returning({ id: usersTable.id });
+    managerId = manager!.id;
+
+    const [project] = await db.insert(projectsTable).values({
+      name: `Project costs export ${randomUUID()}`,
+      status: "active",
+    }).returning({ id: projectsTable.id });
+    projectId = project!.id;
+
+    const [craftsman] = await db.insert(craftsmenTable).values({
+      name: `Export test craftsman ${randomUUID()}`,
+      category: "formwork_worker",
+      active: true,
+    }).returning({ id: craftsmenTable.id });
+    craftsmanId = craftsman!.id;
+
+    const costs = await db.insert(costsTable).values([
+      {
+        date: "2026-09-12",
+        projectId,
+        amount: "8",
+        description: "regular export cost",
+        category: "materials",
+        createdBy: managerId,
+      },
+      {
+        date: "2026-09-13",
+        projectId,
+        amount: "7",
+        description: "returned export cost",
+        category: "invoice",
+        isReturned: true,
+        createdBy: managerId,
+      },
+    ]).returning({ id: costsTable.id });
+    costIds = costs.map((cost) => cost.id);
+
+    await db.insert(formworkEntriesTable).values({
+      date: "2026-09-14",
+      projectId,
+      craftsmanId,
+      days: "1",
+      dailyWage: "100",
+      extraAmount: "0",
+      status: "submitted",
+      createdBy: managerId,
+    });
+    await db.insert(pourEntriesTable).values({
+      date: "2026-09-15",
+      projectId,
+      numDays: "1",
+      numWorkers: "3",
+      cost: "200",
+      description: "pour only - must not be exported",
+      status: "submitted",
+      createdBy: managerId,
+    });
+
+    authToken = randomUUID();
+    await db.insert(sessionsTable).values({
+      token: authToken,
+      userId: managerId,
+    });
+
+    server = createServer(app);
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const address = server.address();
+    assert(address && typeof address !== "string");
+    baseUrl = `http://127.0.0.1:${address.port}`;
+  });
+
+  after(async () => {
+    if (server) {
+      server.close();
+      await once(server, "close");
+    }
+    await db.delete(costsTable).where(inArray(costsTable.id, costIds));
+    await db.delete(formworkEntriesTable).where(eq(formworkEntriesTable.projectId, projectId));
+    await db.delete(pourEntriesTable).where(eq(pourEntriesTable.projectId, projectId));
+    await db.delete(logsTable).where(eq(logsTable.userId, managerId));
+    await db.delete(sessionsTable).where(eq(sessionsTable.userId, managerId));
+    await db.delete(craftsmenTable).where(eq(craftsmenTable.id, craftsmanId));
+    await db.delete(usersTable).where(eq(usersTable.id, managerId));
+    await db.delete(projectsTable).where(eq(projectsTable.id, projectId));
+    await pool.end();
+  });
+
+  test("exports only project costs with returned amounts signed negatively in PDF and Excel", async () => {
+    const [pdf, xlsx] = await Promise.all([
+      downloadExport("pdf"),
+      downloadExport("xlsx"),
+    ]);
+
+    const pdfText = await extractPdfText(pdf);
+    assert.match(pdfText, /regular export cost/);
+    assert.match(pdfText, /returned export cost/);
+    assert.doesNotMatch(pdfText, /pour only - must not be exported/);
+    // pdftotext exposes RTL currency values with the digit order reversed:
+    // 8.000 becomes 000.8 and -7.000 becomes 000.7-.
+    assert.match(pdfText, /000\.8/);
+    assert.match(pdfText, /000\.7-/);
+    assert.match(pdfText, /000\.1/);
+
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(xlsx);
+    const sheet = workbook.worksheets[0];
+    assert(sheet);
+    const cellText = sheet.getSheetValues()
+      .flat()
+      .filter((value): value is string | number => typeof value === "string" || typeof value === "number")
+      .map(String)
+      .join("\n");
+    assert.match(cellText, /regular export cost/);
+    assert.match(cellText, /returned export cost/);
+    assert.doesNotMatch(cellText, /pour only - must not be exported/);
+    assert.match(cellText, /8\.000/);
+    assert.match(cellText, /-7\.000/);
+    assert.match(cellText, /1\.000/);
+
+    const exportedCostRows = sheet.getRows(4, 2)?.map((row) => row.values).filter(Boolean) ?? [];
+    assert.equal(exportedCostRows.length, 2);
+  });
+});
