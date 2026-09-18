@@ -49,6 +49,7 @@ export default function OwnerProjectsScreen() {
     })),
   );
   const inquiries = inquiryQueries.flatMap((query) => query.data ?? []);
+  const unreadInquiryCount = inquiries.reduce((total, inquiry) => total + inquiry.unreadCount, 0);
   const refetchInquiries = () => {
     inquiryQueries.forEach((query) => {
       void query.refetch();
@@ -131,6 +132,17 @@ export default function OwnerProjectsScreen() {
                 <Text style={[styles.exportButtonText, { color: colors.primary }]}>الملاحظات السابقة</Text>
               </Pressable>
             </View>
+            {unreadInquiryCount > 0 && (
+              <Pressable
+                onPress={() => listRef.current?.scrollToEnd({ animated: true })}
+                style={[styles.unreadBanner, { backgroundColor: colors.primary + '12', borderColor: colors.primary + '35' }]}
+              >
+                <Feather name="bell" size={16} color={colors.primary} />
+                <Text style={[styles.unreadBannerText, { color: colors.primary }]}>
+                  لديك {unreadInquiryCount} رد جديد على الاستفسارات
+                </Text>
+              </Pressable>
+            )}
           </View>
         }
         renderItem={({ item }) => (
@@ -166,6 +178,7 @@ export default function OwnerProjectsScreen() {
                 onUpdated={refetchInquiries}
                 canDelete
                 onDeleted={refetchInquiries}
+                markReadOnOpen
               />
             ))}
             {inquiries.length === 0 && (
@@ -287,6 +300,8 @@ const styles = StyleSheet.create({
   exportButton: { flex: 1, minWidth: 88, minHeight: 42, borderWidth: 1, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   notesButton: { minHeight: 42, paddingHorizontal: 12, borderWidth: 1, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   exportButtonText: { fontFamily: 'Cairo_700Bold', fontSize: 12 },
+  unreadBanner: { minHeight: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginBottom: 12 },
+  unreadBannerText: { fontFamily: 'Cairo_700Bold', fontSize: 12 },
   expenseRow: { borderWidth: 1, borderRadius: 14, padding: 15, marginBottom: 11 },
   expenseRowMain: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   expenseName: { fontFamily: 'Cairo_700Bold', fontSize: 15, textAlign: 'left' },

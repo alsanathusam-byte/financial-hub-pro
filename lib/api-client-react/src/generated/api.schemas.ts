@@ -303,6 +303,8 @@ export interface CostInquiry {
   createdByName: string;
   createdAt: string;
   updatedAt: string;
+  /** Number of messages from the other participant that are not marked as read */
+  unreadCount: number;
   messages: CostInquiryMessage[];
 }
 

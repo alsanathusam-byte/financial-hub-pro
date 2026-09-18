@@ -17,6 +17,7 @@ export default function OwnerProjectDetails() {
   const { data: summary, isLoading, refetch } = useGetProjectSummary(Number(id));
   const { data: inquiries, refetch: refetchInquiries } = useListCostInquiries(Number(id));
   const exportMutation = useExportReport();
+  const unreadInquiryCount = (inquiries ?? []).reduce((total, inquiry) => total + inquiry.unreadCount, 0);
 
   const [activeTab, setActiveTab] = useState<'overview' | 'costs'>('overview');
   const [viewingCostDetails, setViewingCostDetails] = useState<CostEntry | null>(null);
@@ -159,6 +160,14 @@ export default function OwnerProjectDetails() {
                   <Text style={[styles.summaryValue, { color: colors.foreground }]}>{expenseCosts.length}</Text>
               </View>
               <Text style={[styles.sectionTitle, { color: colors.foreground, marginTop: 24 }]}>استفسارات المصاريف</Text>
+               {unreadInquiryCount > 0 && (
+                 <View style={[styles.unreadBanner, { backgroundColor: colors.primary + '12', borderColor: colors.primary + '35' }]}>
+                   <Feather name="bell" size={16} color={colors.primary} />
+                   <Text style={[styles.unreadBannerText, { color: colors.primary }]}>
+                     لديك {unreadInquiryCount} رد جديد على الاستفسارات
+                   </Text>
+                 </View>
+               )}
               {(inquiries ?? []).map((inquiry) => (
                 <CostInquiryThread
                   key={inquiry.id}
@@ -166,8 +175,9 @@ export default function OwnerProjectDetails() {
                   colors={colors}
                   canReply
                   onUpdated={() => refetchInquiries()}
-                   canDelete
-                   onDeleted={() => refetchInquiries()}
+                  canDelete
+                  onDeleted={() => refetchInquiries()}
+                  markReadOnOpen
                 />
               ))}
               {(inquiries ?? []).length === 0 && (
@@ -362,5 +372,7 @@ const styles = StyleSheet.create({
   invoiceButton: { width: 30, height: 30, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
   emptyState: { alignItems: 'center', paddingVertical: 64 },
   emptyInquiryText: { fontFamily: 'Cairo_400Regular', fontSize: 13, textAlign: 'center', paddingVertical: 12 },
+  unreadBanner: { minHeight: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginBottom: 12 },
+  unreadBannerText: { fontFamily: 'Cairo_700Bold', fontSize: 12 },
   emptyTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18 }
 });

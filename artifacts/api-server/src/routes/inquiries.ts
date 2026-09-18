@@ -48,6 +48,7 @@ async function isManagerVisibleCost(projectId: number, costId: number): Promise<
 async function serializeInquiry(
   inquiry: typeof costInquiriesTable.$inferSelect,
   names: Awaited<ReturnType<typeof lookupNames>>,
+  viewerId?: number,
 ) {
   const [cost] = await db.select().from(costsTable).where(eq(costsTable.id, inquiry.costId));
   const messages = await db
@@ -67,6 +68,9 @@ async function serializeInquiry(
     createdByName: names.users.get(inquiry.createdBy) ?? "",
     createdAt: inquiry.createdAt.toISOString(),
     updatedAt: inquiry.updatedAt.toISOString(),
+    unreadCount: viewerId === undefined
+      ? 0
+      : messages.filter((message) => message.senderId !== viewerId && message.readAt === null).length,
     messages: messages.map((message) => ({
       id: message.id,
       inquiryId: message.inquiryId,
@@ -110,19 +114,18 @@ router.get(
       .from(costInquiriesTable)
       .where(and(...conditions))
       .orderBy(desc(costInquiriesTable.updatedAt));
-    if (inquiries.length > 0) {
-      const inquiryIds = inquiries.map((inquiry) => inquiry.id);
+    if (req.user!.role === "manager" && inquiries.length > 0) {
       await db
         .update(costInquiryMessagesTable)
         .set({ readAt: new Date() })
         .where(and(
-          inArray(costInquiryMessagesTable.inquiryId, inquiryIds),
+          inArray(costInquiryMessagesTable.inquiryId, inquiries.map((inquiry) => inquiry.id)),
           ne(costInquiryMessagesTable.senderId, req.user!.id),
           isNull(costInquiryMessagesTable.readAt),
         ));
     }
     const names = await lookupNames();
-    res.json(await Promise.all(inquiries.map((inquiry) => serializeInquiry(inquiry, names))));
+    res.json(await Promise.all(inquiries.map((inquiry) => serializeInquiry(inquiry, names, req.user!.id))));
   },
 );
 
@@ -215,7 +218,7 @@ router.post(
         : `إضافة رسالة إلى استفسار المصروف: ${inquiry.costId} للمشروع #${inquiry.projectId}`,
     );
     const names = await lookupNames();
-    res.status(201).json(await serializeInquiry(inquiry, names));
+     res.status(201).json(await serializeInquiry(inquiry, names, req.user!.id));
   },
 );
 
@@ -274,7 +277,53 @@ router.post(
       .from(costInquiriesTable)
       .where(eq(costInquiriesTable.id, inquiryId));
     const names = await lookupNames();
-    res.status(201).json(await serializeInquiry(updatedInquiry!, names));
+     res.status(201).json(await serializeInquiry(updatedInquiry!, names, req.user!.id));
+  },
+);
+
+router.post(
+  "/cost-inquiries/:id/read",
+  requireAuth,
+  requireRole("manager", "owner"),
+  async (req: AuthedRequest, res: Response): Promise<void> => {
+    const inquiryId = parseInt(String(req.params["id"]), 10);
+    if (!Number.isInteger(inquiryId)) {
+      res.status(400).json({ message: "معرف غير صالح" });
+      return;
+    }
+
+    const [inquiry] = await db
+      .select()
+      .from(costInquiriesTable)
+      .where(eq(costInquiriesTable.id, inquiryId));
+    if (!inquiry) {
+      res.status(404).json({ message: "الاستفسار غير موجود" });
+      return;
+    }
+
+    if (req.user!.role === "owner") {
+      const assigned = await db
+        .select({ projectId: userProjectsTable.projectId })
+        .from(userProjectsTable)
+        .where(and(
+          eq(userProjectsTable.userId, req.user!.id),
+          eq(userProjectsTable.projectId, inquiry.projectId),
+        ));
+      if (inquiry.ownerId !== req.user!.id || assigned.length === 0) {
+        res.status(403).json({ message: "لا تملك صلاحية لهذا الاستفسار" });
+        return;
+      }
+    }
+
+    await db
+      .update(costInquiryMessagesTable)
+      .set({ readAt: new Date() })
+      .where(and(
+        eq(costInquiryMessagesTable.inquiryId, inquiryId),
+        ne(costInquiryMessagesTable.senderId, req.user!.id),
+        isNull(costInquiryMessagesTable.readAt),
+      ));
+    res.status(204).send();
   },
 );
 

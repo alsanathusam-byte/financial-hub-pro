@@ -437,6 +437,7 @@ export const ListCostInquiriesResponseItem = zod.object({
   "createdByName": zod.string(),
   "createdAt": zod.string(),
   "updatedAt": zod.string(),
+  "unreadCount": zod.int().describe('Number of messages from the other participant that are not marked as read'),
   "messages": zod.array(zod.object({
   "id": zod.int(),
   "inquiryId": zod.int(),
@@ -476,6 +477,7 @@ export const CreateCostInquiryResponse = zod.object({
   "createdByName": zod.string(),
   "createdAt": zod.string(),
   "updatedAt": zod.string(),
+  "unreadCount": zod.int().describe('Number of messages from the other participant that are not marked as read'),
   "messages": zod.array(zod.object({
   "id": zod.int(),
   "inquiryId": zod.int(),
@@ -513,6 +515,7 @@ export const CreateCostInquiryMessageResponse = zod.object({
   "createdByName": zod.string(),
   "createdAt": zod.string(),
   "updatedAt": zod.string(),
+  "unreadCount": zod.int().describe('Number of messages from the other participant that are not marked as read'),
   "messages": zod.array(zod.object({
   "id": zod.int(),
   "inquiryId": zod.int(),
@@ -524,6 +527,16 @@ export const CreateCostInquiryMessageResponse = zod.object({
   "createdAt": zod.string()
 }))
 })
+
+
+/**
+ * @summary Mark a cost inquiry as read for the current user
+ */
+export const MarkCostInquiryReadParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const MarkCostInquiryReadResponse = zod.void()
 
 
 /**

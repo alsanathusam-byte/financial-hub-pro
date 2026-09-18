@@ -160,6 +160,22 @@ describe("owner cost inquiry lifecycle", () => {
     assert.equal(ownerView.status, 200);
     assert.equal((ownerView.body as any[]).length, 1);
     assert.equal((ownerView.body as any[])[0].messages.length, 2);
+    assert.equal((ownerView.body as any[])[0].unreadCount, 1);
+    assert.equal((ownerView.body as any[])[0].messages[1].readAt, null);
+
+    const outsiderRead = await requestAs(outsiderToken, `/api/cost-inquiries/${inquiryId}/read`, {
+      method: "POST",
+    });
+    assert.equal(outsiderRead.status, 403);
+
+    const markedRead = await requestAs(ownerToken, `/api/cost-inquiries/${inquiryId}/read`, {
+      method: "POST",
+    });
+    assert.equal(markedRead.status, 204);
+
+    const ownerAfterRead = await requestAs(ownerToken, `/api/projects/${projectId}/cost-inquiries`);
+    assert.equal((ownerAfterRead.body as any[])[0].unreadCount, 0);
+    assert.notEqual((ownerAfterRead.body as any[])[0].messages[1].readAt, null);
 
     const logs = await requestAs(managerToken, `/api/logs?projectId=${projectId}`);
     assert.equal(logs.status, 200);

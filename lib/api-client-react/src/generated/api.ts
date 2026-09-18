@@ -1313,6 +1313,77 @@ export const useCreateCostInquiryMessage = <TError = ErrorType<unknown>,
       return useMutation(getCreateCostInquiryMessageMutationOptions(options));
     }
 
+export const getMarkCostInquiryReadUrl = (id: number,) => {
+
+
+
+
+  return `/api/cost-inquiries/${id}/read`
+}
+
+/**
+ * @summary Mark a cost inquiry as read for the current user
+ */
+export const markCostInquiryRead = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getMarkCostInquiryReadUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getMarkCostInquiryReadMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markCostInquiryRead>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof markCostInquiryRead>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['markCostInquiryRead'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markCostInquiryRead>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  markCostInquiryRead(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarkCostInquiryReadMutationResult = NonNullable<Awaited<ReturnType<typeof markCostInquiryRead>>>
+
+    export type MarkCostInquiryReadMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Mark a cost inquiry as read for the current user
+ */
+export const useMarkCostInquiryRead = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markCostInquiryRead>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof markCostInquiryRead>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getMarkCostInquiryReadMutationOptions(options));
+    }
+
 export const getDeleteCostInquiryUrl = (id: number,) => {
 
 

@@ -303,6 +303,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CostInquiry"
+  /cost-inquiries/{id}/read:
+    post:
+      operationId: markCostInquiryRead
+      tags: [cost-inquiries]
+      summary: Mark a cost inquiry as read for the current user
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "204":
+          description: Inquiry marked as read
   /cost-inquiries/{id}:
     delete:
       operationId: deleteCostInquiry
@@ -1422,11 +1432,14 @@ components:
         createdByName: { type: string }
         createdAt: { type: string }
         updatedAt: { type: string }
+        unreadCount:
+          type: integer
+          description: Number of messages from the other participant that are not marked as read
         messages:
           type: array
           items:
             $ref: "#/components/schemas/CostInquiryMessage"
-      required: [id, projectId, costId, costDescription, costAmount, ownerId, ownerName, createdBy, createdByName, createdAt, updatedAt, messages]
+      required: [id, projectId, costId, costDescription, costAmount, ownerId, ownerName, createdBy, createdByName, createdAt, updatedAt, unreadCount, messages]
     CreateCostInquiryRequest:
       type: object
       properties:

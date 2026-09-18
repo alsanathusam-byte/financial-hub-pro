@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { CostInquiry, useCreateCostInquiryMessage, useDeleteCostInquiry } from '@workspace/api-client-react';
+import { CostInquiry, useCreateCostInquiryMessage, useDeleteCostInquiry, useMarkCostInquiryRead } from '@workspace/api-client-react';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useUploadAudioNote } from '@workspace/api-client-react';
@@ -24,6 +24,7 @@ export function CostInquiryThread({
   onUpdated,
   canDelete = false,
   onDeleted,
+  markReadOnOpen = false,
 }: {
   inquiry: CostInquiry;
   colors: InquiryColors;
@@ -31,6 +32,7 @@ export function CostInquiryThread({
   onUpdated?: () => void;
   canDelete?: boolean;
   onDeleted?: () => void;
+  markReadOnOpen?: boolean;
 }) {
   const [reply, setReply] = useState('');
   const [replyAudioUri, setReplyAudioUri] = useState<string | null>(null);
@@ -43,6 +45,19 @@ export function CostInquiryThread({
   const recorder = useAudioRecorder(RecordingPresets.LOW_QUALITY);
   const replyPreviewPlayer = useAudioPlayer(replyAudioUri ? { uri: replyAudioUri } : null);
   const deleteMutation = useDeleteCostInquiry();
+  const markReadMutation = useMarkCostInquiryRead();
+  const [isOpen, setIsOpen] = useState(!markReadOnOpen);
+
+  const openThread = () => {
+    if (isOpen) return;
+    setIsOpen(true);
+    if (inquiry.unreadCount > 0) {
+      markReadMutation.mutate(
+        { id: inquiry.id },
+        { onSuccess: () => onUpdated?.() },
+      );
+    }
+  };
 
   const startRecording = async () => {
     if (recordingRef.current || isSending) return;
@@ -193,14 +208,21 @@ export function CostInquiryThread({
   return (
     <View style={{ backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: 14, padding: 14, marginBottom: 12 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-        <View style={{ flex: 1 }}>
+        <Pressable onPress={markReadOnOpen ? openThread : undefined} style={{ flex: 1 }}>
           <Text style={{ color: colors.foreground, fontFamily: 'Cairo_700Bold', fontSize: 15 }}>
             استفسار عن: {inquiry.costDescription}
           </Text>
           <Text style={{ color: colors.mutedForeground, fontFamily: 'Cairo_400Regular', fontSize: 12, marginTop: 2 }}>
             {inquiry.costAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ
           </Text>
-        </View>
+          {markReadOnOpen && inquiry.unreadCount > 0 && (
+            <View style={{ alignSelf: 'flex-start', backgroundColor: colors.primary, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, marginTop: 6 }}>
+              <Text style={{ color: colors.primaryForeground, fontFamily: 'Cairo_700Bold', fontSize: 11 }}>
+                {inquiry.unreadCount} رد جديد
+              </Text>
+            </View>
+          )}
+        </Pressable>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           {canDelete && (
             <Pressable onPress={handleDelete} disabled={deleteMutation.isPending} accessibilityLabel="حذف الاستفسار">
@@ -209,35 +231,50 @@ export function CostInquiryThread({
                 : <Feather name="trash-2" size={18} color={colors.destructive} />}
             </Pressable>
           )}
-          <Feather name="message-circle" size={20} color={colors.primary} />
+          {markReadOnOpen ? (
+            <Pressable onPress={openThread} accessibilityLabel={isOpen ? 'إغلاق المحادثة' : 'فتح المحادثة'}>
+              <Feather name={isOpen ? 'chevron-up' : 'chevron-down'} size={20} color={colors.primary} />
+            </Pressable>
+          ) : (
+            <Feather name="message-circle" size={20} color={colors.primary} />
+          )}
         </View>
       </View>
-      <View style={{ marginTop: 12 }}>
-        {inquiry.messages.map((message) => (
-          <View
-            key={message.id}
-            style={{
-              alignSelf: message.senderId === inquiry.ownerId ? 'flex-start' : 'flex-end',
-              maxWidth: '88%',
-              backgroundColor: message.senderId === inquiry.ownerId ? colors.background : colors.primary + '16',
-              borderRadius: 10,
-              padding: 10,
-              marginBottom: 8,
-            }}
-          >
-            <Text style={{ color: colors.mutedForeground, fontFamily: 'Cairo_600SemiBold', fontSize: 11, marginBottom: 3 }}>
-              {message.senderName}
-            </Text>
-            {message.body ? (
-              <Text style={{ color: colors.foreground, fontFamily: 'Cairo_400Regular', fontSize: 14, lineHeight: 21 }}>
-                {message.body}
+      {!isOpen && markReadOnOpen && (
+        <Pressable onPress={openThread} style={{ marginTop: 10, paddingVertical: 5 }}>
+          <Text style={{ color: colors.primary, fontFamily: 'Cairo_600SemiBold', fontSize: 12, textAlign: 'right' }}>
+            اضغط لفتح المحادثة
+          </Text>
+        </Pressable>
+      )}
+      {isOpen && (
+        <View style={{ marginTop: 12 }}>
+          {inquiry.messages.map((message) => (
+            <View
+              key={message.id}
+              style={{
+                alignSelf: message.senderId === inquiry.ownerId ? 'flex-start' : 'flex-end',
+                maxWidth: '88%',
+                backgroundColor: message.senderId === inquiry.ownerId ? colors.background : colors.primary + '16',
+                borderRadius: 10,
+                padding: 10,
+                marginBottom: 8,
+              }}
+            >
+              <Text style={{ color: colors.mutedForeground, fontFamily: 'Cairo_600SemiBold', fontSize: 11, marginBottom: 3 }}>
+                {message.senderName}
               </Text>
-            ) : null}
-            {message.audioUrl ? <AudioNoteMessage url={message.audioUrl} colors={colors} /> : null}
-          </View>
-        ))}
-      </View>
-      {canReply && (
+              {message.body ? (
+                <Text style={{ color: colors.foreground, fontFamily: 'Cairo_400Regular', fontSize: 14, lineHeight: 21 }}>
+                  {message.body}
+                </Text>
+              ) : null}
+              {message.audioUrl ? <AudioNoteMessage url={message.audioUrl} colors={colors} /> : null}
+            </View>
+          ))}
+        </View>
+      )}
+      {isOpen && canReply && (
         <View style={{ marginTop: 4 }}>
           {replyAudioUri && !recording && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 7 }}>
