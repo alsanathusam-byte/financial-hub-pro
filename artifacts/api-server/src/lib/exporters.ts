@@ -9,6 +9,13 @@ export interface ReportTable {
   title: string;
   headers: string[];
   rows: (string | number)[][];
+  sections?: ReportTableSection[];
+  summary?: [string, string | number][];
+}
+
+export interface ReportTableSection {
+  title: string;
+  rows: (string | number)[][];
   summary?: [string, string | number][];
 }
 
@@ -46,9 +53,42 @@ export async function buildXlsx(tables: ReportTable[]): Promise<Buffer> {
         right: { style: "thin", color: { argb: "FFCBD5E1" } },
       };
     });
-    for (const row of table.rows) ws.addRow(row);
-    for (let rowIndex = 4; rowIndex <= 3 + table.rows.length; rowIndex += 1) {
-      const row = ws.getRow(rowIndex);
+    const dataRows: ExcelJS.Row[] = [];
+    const addDataRow = (values: (string | number)[]) => {
+      const row = ws.addRow(values);
+      dataRows.push(row);
+      return row;
+    };
+    const addSection = (section: ReportTableSection) => {
+      const sectionRow = ws.addRow([section.title]);
+      ws.mergeCells(sectionRow.number, 1, sectionRow.number, table.headers.length);
+      sectionRow.font = { bold: true, color: { argb: "FF1E3A8A" } };
+      sectionRow.alignment = { horizontal: "right", vertical: "middle", wrapText: true };
+      sectionRow.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBEAFE" } };
+      sectionRow.height = 22;
+      for (const row of section.rows) addDataRow(row);
+      if (section.summary?.length) {
+        ws.addRow([]);
+        for (const [label, value] of section.summary) {
+          const summaryRow = ws.addRow([label, value]);
+          summaryRow.font = { bold: true };
+          summaryRow.alignment = { horizontal: "right", vertical: "middle" };
+          summaryRow.getCell(1).fill = {
+            type: "pattern",
+            pattern: "solid",
+            fgColor: { argb: "FFE0E7FF" },
+          };
+          summaryRow.getCell(2).fill = {
+            type: "pattern",
+            pattern: "solid",
+            fgColor: { argb: "FFF5F7FF" },
+          };
+        }
+      }
+    };
+    for (const section of table.sections ?? []) addSection(section);
+    for (const row of table.rows) addDataRow(row);
+    for (const row of dataRows) {
       row.alignment = { horizontal: "right", vertical: "middle", wrapText: true };
       row.height = 21;
       row.eachCell((cell) => {
@@ -59,7 +99,7 @@ export async function buildXlsx(tables: ReportTable[]): Promise<Buffer> {
           right: { style: "hair", color: { argb: "FFE2E8F0" } },
         };
       });
-      if (rowIndex % 2 === 0) {
+      if (row.number % 2 === 0) {
         row.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
       }
     }
@@ -78,7 +118,15 @@ export async function buildXlsx(tables: ReportTable[]): Promise<Buffer> {
       }
     }
     ws.columns.forEach((col, index) => {
-      const values = [table.headers[index] ?? "", ...table.rows.map((row) => String(row[index] ?? ""))];
+      const values = [
+        table.headers[index] ?? "",
+        ...table.rows.map((row) => String(row[index] ?? "")),
+        ...(table.sections ?? []).flatMap((section) => [
+          section.title,
+          ...section.rows.map((row) => String(row[index] ?? "")),
+          ...(section.summary ?? []).map(([label, value]) => `${label}: ${value}`),
+        ]),
+      ];
       const width = Math.min(42, Math.max(14, ...values.map((value) => value.length + 3)));
       col.width = width;
     });
@@ -142,6 +190,23 @@ export function buildPdf(tables: ReportTable[]): Promise<Buffer> {
         doc.y = rowY + rowHeight;
       };
       drawRow(table.headers, true, "#E2E8F0");
+      const drawSection = (section: ReportTableSection) => {
+        drawRow([section.title, ...Array.from({ length: table.headers.length - 1 }, () => "")], true, "#DBEAFE");
+        section.rows.forEach((row, index) => {
+          drawRow(row, false, index % 2 === 0 ? "#FFFFFF" : "#F8FAFC");
+        });
+        if (section.summary?.length) {
+          doc.moveDown(0.25);
+          for (const [label, value] of section.summary) {
+            doc.fontSize(10).fillColor("#1E3A8A").text(`${label}: ${value}`, {
+              align: "right",
+              features: ["rtla"],
+            });
+          }
+        }
+        doc.moveDown(0.25);
+      };
+      (table.sections ?? []).forEach(drawSection);
       table.rows.forEach((row, index) => {
         drawRow(row, false, index % 2 === 0 ? "#FFFFFF" : "#F8FAFC");
       });

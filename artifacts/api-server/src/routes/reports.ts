@@ -24,10 +24,15 @@ import {
   buildSupervisorReport,
   type ReportFilters,
 } from "../lib/reports";
-import { buildPdf, buildXlsx, type ReportTable } from "../lib/exporters";
+import { buildPdf, buildXlsx, type ReportTable, type ReportTableSection } from "../lib/exporters";
 import { signExport, verifyExportSig } from "../lib/sign";
 import { lookupNames, toApiFormwork, toApiPour } from "./entries";
-import { signedCostAmount, toApiCost, toApiPayment } from "./finance";
+import {
+  signedCostAmount,
+  toApiCost,
+  toApiPayment,
+  type ApiCostInvoiceGroup,
+} from "./finance";
 import { toApiPayment as toApiSupplierPayment } from "./suppliers";
 import { projectExpenseTotals, projectTotals, toApiProject } from "./projects";
 import { toApiLog } from "./logs";
@@ -220,6 +225,90 @@ router.get(
 );
 
 const fmt = (n: number): string => `${n.toFixed(3)} د.أ`;
+
+const COST_EXPORT_HEADERS = [
+  "رقم البند",
+  "تاريخ البند",
+  "وصف البند",
+  "كمية البند",
+  "السعر الفردي",
+  "السعر الإجمالي",
+];
+
+function groupExportSubtotal(group: ApiCostInvoiceGroup, fallbackAmount: number, useFallback: boolean): number {
+  if (group.items.length) {
+    const knownTotal = group.items.reduce(
+      (sum, item) => sum + (item.totalPrice !== null && Number.isFinite(item.totalPrice) ? item.totalPrice : 0),
+      0,
+    );
+    if (knownTotal > 0 || !useFallback) return knownTotal;
+    return Math.abs(fallbackAmount);
+  }
+  if (Number.isFinite(group.subtotal) && group.subtotal > 0) return group.subtotal;
+  if (group.invoiceTotal !== null && Number.isFinite(group.invoiceTotal)) return group.invoiceTotal;
+  return useFallback ? Math.abs(fallbackAmount) : 0;
+}
+
+function costExportSections(
+  cost: typeof costsTable.$inferSelect,
+  names: Awaited<ReturnType<typeof lookupNames>>,
+  projectName?: string,
+): ReportTableSection[] {
+  const apiCost = toApiCost(cost, names);
+  const groups = Array.isArray(apiCost.invoiceGroups)
+    ? apiCost.invoiceGroups as ApiCostInvoiceGroup[]
+    : [];
+  const sign = cost.isReturned ? -1 : 1;
+  const context = projectName ? `المشروع: ${projectName} — ` : "";
+  const kind = cost.category === "invoice" ? "فاتورة" : "مصروف";
+  const description = `${context}${kind}: ${cost.description}${cost.isReturned ? " — مرتجع" : ""}`;
+
+  if (!groups.length) {
+    const total = signedCostAmount(cost);
+    return [{
+      title: `سجل تكلفة — ${description}`,
+      rows: [[1, String(cost.date), description, "", "", fmt(total)]],
+      summary: [["المجموع الفرعي", fmt(total)]],
+    }];
+  }
+
+  return groups.map((group, groupPosition) => {
+    const subtotal = groupExportSubtotal(group, Number(cost.amount), groups.length === 1);
+    const rows = group.items.length
+      ? group.items.map((item, itemIndex) => [
+          itemIndex + 1,
+          String(cost.date),
+          item.itemName,
+          item.quantity ?? "",
+          item.unitPrice === null ? "" : fmt(item.unitPrice),
+          item.totalPrice === null ? "" : fmt(sign * item.totalPrice),
+        ])
+      : [[
+          1,
+          String(cost.date),
+          `${description} — بدون تفاصيل بنود`,
+          "",
+          "",
+          subtotal === 0 ? "" : fmt(sign * subtotal),
+        ]];
+    return {
+      title: `فاتورة ${group.invoiceIndex + 1 || groupPosition + 1} — ${description}`,
+      rows,
+      summary: [["المجموع الفرعي", fmt(sign * subtotal)]],
+    };
+  });
+}
+
+function appendCostSections(
+  sections: ReportTableSection[],
+  costs: (typeof costsTable.$inferSelect)[],
+  names: Awaited<ReturnType<typeof lookupNames>>,
+  projectNames?: Map<number, string>,
+): void {
+  for (const cost of costs) {
+    sections.push(...costExportSections(cost, names, projectNames?.get(cost.projectId)));
+  }
+}
 
 router.post(
   "/reports/export",
@@ -414,19 +503,17 @@ router.post(
       const total = costs.reduce((sum, cost) => sum + signedCostAmount(cost), 0);
       const profitMargin = Number(req.user!.profitMargin ?? 0);
       const totalWithMargin = total + (total * profitMargin) / 100;
+      const sections: ReportTableSection[] = [];
+      appendCostSections(sections, costs, names, projectNames);
       tables.push({
         title: "مصاريف وفواتير المالك",
-        headers: ["التاريخ", "المشروع", "النوع", "الوصف", "المبلغ"],
-        rows: costs.map((cost) => [
-          String(cost.date),
-          projectNames.get(cost.projectId) ?? "",
-          cost.isReturned ? "مرتجع فاتورة/مصروف" : "فاتورة/مصروف",
-          cost.description,
-          fmt(signedCostAmount(cost)),
-        ]),
+        headers: COST_EXPORT_HEADERS,
+        rows: [],
+        sections,
         summary: [
           ["عدد السجلات", String(costs.length)],
           ["إجمالي المصاريف والفواتير", fmt(total)],
+          ["الإجمالي النهائي", fmt(total)],
           ["نسبة المرابحة", `${profitMargin}%`],
           ["الإجمالي بعد المرابحة", fmt(totalWithMargin)],
         ],
@@ -443,18 +530,17 @@ router.post(
         .where(eq(costsTable.projectId, d.projectId))
         .orderBy(desc(costsTable.date), desc(costsTable.id));
       const total = costs.reduce((sum, cost) => sum + signedCostAmount(cost), 0);
+      const sections: ReportTableSection[] = [];
+      appendCostSections(sections, costs, names);
       tables.push({
         title: `مصاريف وفواتير مشروع: ${project.name}`,
-        headers: ["التاريخ", "النوع", "الوصف", "المبلغ"],
-        rows: costs.map((cost) => [
-          String(cost.date),
-          cost.isReturned ? "مرتجع تكلفة/فاتورة" : "تكلفة/فاتورة",
-          cost.description,
-          fmt(signedCostAmount(cost)),
-        ]),
+        headers: COST_EXPORT_HEADERS,
+        rows: [],
+        sections,
         summary: [
           ["عدد السجلات", String(costs.length)],
           ["إجمالي المصاريف والفواتير", fmt(total)],
+          ["الإجمالي النهائي", fmt(total)],
         ],
       });
     } else if (d.reportType === "project" && d.projectId) {
@@ -482,19 +568,52 @@ router.post(
       );
       const totalPours = pours.reduce((s, e) => e.movedToCosts ? s : s + Number(e.cost), 0);
       const totalSupplierPayments = supplierPayments.reduce((s, payment) => s + Number(payment.amount), 0);
+      const sections: ReportTableSection[] = [];
+      appendCostSections(sections, costs, names);
+      const formworkRows = fw.filter((entry) => !entry.movedToCosts).map((entry, index) => {
+        const days = Number(entry.days);
+        const dailyWage = Number(entry.dailyWage);
+        const extraAmount = Number(entry.extraAmount);
+        const description = [
+          names.craftsmen.get(entry.craftsmanId) ?? "",
+          extraAmount > 0 ? `إضافي: ${fmt(extraAmount)}` : "",
+        ].filter(Boolean).join(" — ");
+        return [
+          index + 1,
+          String(entry.date),
+          description,
+          days,
+          fmt(dailyWage),
+          fmt(days * dailyWage + extraAmount),
+        ];
+      });
+      if (formworkRows.length) {
+        sections.push({
+          title: "أعمال الطوبار",
+          rows: formworkRows,
+          summary: [["إجمالي الطوبار", fmt(totalFormwork)]],
+        });
+      }
+      const pourRows = pours.filter((entry) => !entry.movedToCosts).map((entry, index) => [
+        index + 1,
+        String(entry.date),
+        entry.description,
+        "",
+        "",
+        fmt(Number(entry.cost)),
+      ]);
+      if (pourRows.length) {
+        sections.push({
+          title: "أعمال الصب",
+          rows: pourRows,
+          summary: [["إجمالي الصب", fmt(totalPours)]],
+        });
+      }
       tables.push({
         title: `تقرير مشروع: ${project.name}`,
-        headers: ["التاريخ", "البند", "الوصف", "المبلغ"],
-        rows: [
-          ...costs.map((c) => [String(c.date), c.isReturned ? "مرتجع تكلفة/فاتورة" : "تكلفة/فاتورة", c.description, fmt(signedCostAmount(c))]),
-          ...fw.filter((e) => !e.movedToCosts).map((e) => [
-            String(e.date),
-            "طوبار",
-            names.craftsmen.get(e.craftsmanId) ?? "",
-            fmt(Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount)),
-          ]),
-          ...pours.filter((e) => !e.movedToCosts).map((e) => [String(e.date), "صب", e.description, fmt(Number(e.cost))]),
-        ],
+        headers: COST_EXPORT_HEADERS,
+        rows: [],
+        sections,
         summary: [
           ["المواد والفواتير", fmt(totalMaterials)],
           ["الطوبار", fmt(totalFormwork)],

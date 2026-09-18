@@ -23,6 +23,7 @@ import {
   sessionsTable,
   supplierPaymentsTable,
   suppliersTable,
+  userProjectsTable,
   usersTable,
 } from "@workspace/db";
 
@@ -33,18 +34,20 @@ type JsonRecord = Record<string, any>;
 let server: Server;
 let baseUrl: string;
 let authToken: string;
+let ownerAuthToken: string;
 let managerId: number;
+let ownerId: number;
 let projectId: number;
 let craftsmanId: number;
 let supplierId: number;
 let costIds: number[] = [];
 
-async function jsonRequest(pathname: string, init: RequestInit = {}): Promise<{
+async function jsonRequest(pathname: string, init: RequestInit = {}, token = authToken): Promise<{
   status: number;
   body: JsonRecord;
 }> {
   const headers = new Headers(init.headers);
-  headers.set("authorization", `Bearer ${authToken}`);
+  headers.set("authorization", `Bearer ${token}`);
   if (init.body) headers.set("content-type", "application/json");
   const response = await fetch(`${baseUrl}${pathname}`, { ...init, headers });
   return {
@@ -53,7 +56,11 @@ async function jsonRequest(pathname: string, init: RequestInit = {}): Promise<{
   };
 }
 
-async function downloadExport(reportType: "project" | "project_costs", format: "pdf" | "xlsx"): Promise<Buffer> {
+async function downloadExport(
+  reportType: "owner_costs" | "project" | "project_costs",
+  format: "pdf" | "xlsx",
+  token = authToken,
+): Promise<Buffer> {
   const response = await jsonRequest("/api/reports/export", {
     method: "POST",
     body: JSON.stringify({
@@ -61,7 +68,7 @@ async function downloadExport(reportType: "project" | "project_costs", format: "
       projectId,
       format,
     }),
-  });
+  }, token);
   assert.equal(response.status, 200);
   assert.equal(typeof response.body.url, "string");
   const fileResponse = await fetch(response.body.url);
@@ -91,12 +98,22 @@ describe("project costs export", () => {
       active: true,
     }).returning({ id: usersTable.id });
     managerId = manager!.id;
+    const [owner] = await db.insert(usersTable).values({
+      username: `export-owner-${randomUUID()}`,
+      passwordHash: "not-used-by-tests",
+      name: "Export owner",
+      role: "owner",
+      profitMargin: "10",
+      active: true,
+    }).returning({ id: usersTable.id });
+    ownerId = owner!.id;
 
     const [project] = await db.insert(projectsTable).values({
       name: `Project costs export ${randomUUID()}`,
       status: "active",
     }).returning({ id: projectsTable.id });
     projectId = project!.id;
+    await db.insert(userProjectsTable).values({ userId: ownerId, projectId });
 
     const [craftsman] = await db.insert(craftsmenTable).values({
       name: `Export test craftsman ${randomUUID()}`,
@@ -125,6 +142,41 @@ describe("project costs export", () => {
         description: "returned export cost",
         category: "invoice",
         isReturned: true,
+        createdBy: managerId,
+      },
+      {
+        date: "2026-09-14",
+        projectId,
+        amount: "22",
+        description: "multi invoice export",
+        category: "invoice",
+        invoiceGroups: JSON.stringify({
+          invoiceGroups: [
+            {
+              invoiceIndex: 0,
+              invoiceTotal: 6,
+              items: [{ itemName: "sand item", quantity: 2, unitPrice: 3, totalPrice: 6 }],
+              subtotal: 6,
+            },
+            {
+              invoiceIndex: 1,
+              invoiceTotal: 16,
+              items: [{ itemName: "cement item", quantity: 4, unitPrice: 4, totalPrice: 16 }],
+              subtotal: 16,
+            },
+          ],
+        }),
+        createdBy: managerId,
+      },
+      {
+        date: "2026-09-15",
+        projectId,
+        amount: "5",
+        description: "legacy flat export",
+        category: "materials",
+        invoiceItems: JSON.stringify([
+          { itemName: "legacy item", quantity: 1, unitPrice: 5, totalPrice: 5 },
+        ]),
         createdBy: managerId,
       },
     ]).returning({ id: costsTable.id });
@@ -174,6 +226,11 @@ describe("project costs export", () => {
       token: authToken,
       userId: managerId,
     });
+    ownerAuthToken = randomUUID();
+    await db.insert(sessionsTable).values({
+      token: ownerAuthToken,
+      userId: ownerId,
+    });
 
     server = createServer(app);
     server.listen(0, "127.0.0.1");
@@ -194,9 +251,12 @@ describe("project costs export", () => {
     await db.delete(supplierPaymentsTable).where(eq(supplierPaymentsTable.supplierId, supplierId));
     await db.delete(logsTable).where(eq(logsTable.userId, managerId));
     await db.delete(sessionsTable).where(eq(sessionsTable.userId, managerId));
+    await db.delete(userProjectsTable).where(eq(userProjectsTable.userId, ownerId));
+    await db.delete(sessionsTable).where(eq(sessionsTable.userId, ownerId));
     await db.delete(craftsmenTable).where(eq(craftsmenTable.id, craftsmanId));
     await db.delete(suppliersTable).where(eq(suppliersTable.id, supplierId));
     await db.delete(usersTable).where(eq(usersTable.id, managerId));
+    await db.delete(usersTable).where(eq(usersTable.id, ownerId));
     await db.delete(projectsTable).where(eq(projectsTable.id, projectId));
     await pool.end();
   });
@@ -208,19 +268,31 @@ describe("project costs export", () => {
     ]);
 
     const pdfText = await extractPdfText(pdf);
-    assert.match(pdfText, /regular export cost/);
-    assert.match(pdfText, /returned export cost/);
+    assert.match(pdfText, /sand item/);
+    assert.match(pdfText, /cement item/);
+    assert.match(pdfText, /legacy item/);
     assert.doesNotMatch(pdfText, /pour only - must not be exported/);
     // pdftotext exposes RTL currency values with the digit order reversed:
     // 8.000 becomes 000.8 and -7.000 becomes 000.7-.
     assert.match(pdfText, /000\.8/);
     assert.match(pdfText, /000\.7-/);
-    assert.match(pdfText, /000\.1/);
+    assert.match(pdfText, /000\.6/);
+    assert.match(pdfText, /000\.61/);
+    assert.match(pdfText, /000\.5/);
+    assert.match(pdfText, /000\.82/);
 
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(xlsx);
     const sheet = workbook.worksheets[0];
     assert(sheet);
+    assert.deepEqual(sheet.getRow(3).values.slice(1), [
+      "رقم البند",
+      "تاريخ البند",
+      "وصف البند",
+      "كمية البند",
+      "السعر الفردي",
+      "السعر الإجمالي",
+    ]);
     const cellText = sheet.getSheetValues()
       .flat()
       .filter((value): value is string | number => typeof value === "string" || typeof value === "number")
@@ -228,13 +300,21 @@ describe("project costs export", () => {
       .join("\n");
     assert.match(cellText, /regular export cost/);
     assert.match(cellText, /returned export cost/);
+    assert.match(cellText, /sand item/);
+    assert.match(cellText, /cement item/);
+    assert.match(cellText, /legacy item/);
     assert.doesNotMatch(cellText, /pour only - must not be exported/);
     assert.match(cellText, /8\.000/);
     assert.match(cellText, /-7\.000/);
-    assert.match(cellText, /1\.000/);
+    assert.match(cellText, /6\.000/);
+    assert.match(cellText, /16\.000/);
+    assert.match(cellText, /5\.000/);
+    assert.match(cellText, /28\.000/);
 
-    const exportedCostRows = sheet.getRows(4, 2)?.map((row) => row.values).filter(Boolean) ?? [];
-    assert.equal(exportedCostRows.length, 2);
+    const sectionTitles = sheet.getColumn(1).values
+      .filter((value): value is string => typeof value === "string")
+      .filter((value) => value.startsWith("فاتورة "));
+    assert.equal(sectionTitles.length, 3);
   });
 
   test("exports project-linked supplier payments in PDF and Excel without general payments", async () => {
@@ -244,6 +324,10 @@ describe("project costs export", () => {
     ]);
 
     const pdfText = await extractPdfText(pdf);
+    assert.match(pdfText, /رقم البند/);
+    assert.match(pdfText, /Export test/);
+    assert.match(pdfText, /craftsman/);
+    assert.match(pdfText, /pour only/);
     assert.match(pdfText, /Export test supplier/);
     assert.match(pdfText, /linked supplier payment/);
     assert.doesNotMatch(pdfText, /general supplier payment - must not be exported/);
@@ -251,12 +335,25 @@ describe("project costs export", () => {
 
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(xlsx);
+    assert.deepEqual(workbook.worksheets[0]?.getRow(3).values.slice(1), [
+      "رقم البند",
+      "تاريخ البند",
+      "وصف البند",
+      "كمية البند",
+      "السعر الفردي",
+      "السعر الإجمالي",
+    ]);
     const workbookText = workbook.worksheets
       .flatMap((sheet) => sheet.getSheetValues())
       .flat()
       .filter((value): value is string | number => typeof value === "string" || typeof value === "number")
       .map(String)
       .join("\n");
+    assert.match(workbookText, /أعمال الطوبار/);
+    assert.match(workbookText, /أعمال الصب/);
+    assert.match(workbookText, /pour only - must not be exported/);
+    assert.match(workbookText, /100\.000/);
+    assert.match(workbookText, /200\.000/);
     assert.match(workbookText, /دفعات الموردين في مشروع/);
     assert.match(workbookText, /Export test supplier/);
     assert.match(workbookText, /linked supplier payment/);
@@ -264,5 +361,39 @@ describe("project costs export", () => {
     assert.match(workbookText, /45\.000/);
     assert.match(workbookText, /إجمالي دفعات الموردين/);
     assert.match(workbookText, /45\.000/);
+  });
+
+  test("exports owner costs with project context and the shared invoice columns", async () => {
+    const [pdf, xlsx] = await Promise.all([
+      downloadExport("owner_costs", "pdf", ownerAuthToken),
+      downloadExport("owner_costs", "xlsx", ownerAuthToken),
+    ]);
+
+    const pdfText = await extractPdfText(pdf);
+    assert.match(pdfText, /costs export/);
+    assert.match(pdfText, /sand item/);
+    assert.match(pdfText, /000\.82/);
+
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(xlsx);
+    const sheet = workbook.worksheets[0];
+    assert(sheet);
+    assert.deepEqual(sheet.getRow(3).values.slice(1), [
+      "رقم البند",
+      "تاريخ البند",
+      "وصف البند",
+      "كمية البند",
+      "السعر الفردي",
+      "السعر الإجمالي",
+    ]);
+    const workbookText = sheet.getSheetValues()
+      .flat()
+      .filter((value): value is string | number => typeof value === "string" || typeof value === "number")
+      .map(String)
+      .join("\n");
+    assert.match(workbookText, /المشروع: Project costs export/);
+    assert.match(workbookText, /multi invoice/);
+    assert.match(workbookText, /22\.000|28\.000/);
+    assert.match(workbookText, /30\.800/);
   });
 });

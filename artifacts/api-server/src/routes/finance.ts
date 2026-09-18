@@ -72,7 +72,7 @@ function getStoredCostPhotoUrls(row: {
   ])];
 }
 
-type ApiCostItem = {
+export type ApiCostItem = {
   itemName: string;
   quantity: number | null;
   unitPrice: number | null;
@@ -83,7 +83,7 @@ type ApiCostItem = {
   hasMismatch?: boolean;
 };
 
-type ApiCostInvoiceGroup = {
+export type ApiCostInvoiceGroup = {
   invoiceIndex: number;
   invoicePhotoUrl: string | null;
   invoiceTotal: number | null;
@@ -205,7 +205,7 @@ function itemTotals(items: ApiCostItem[]): number {
   }, 0));
 }
 
-function parseCostInvoiceGroups(
+export function parseCostInvoiceGroups(
   value: string | null,
   photoUrls: string[],
   amount: number,
