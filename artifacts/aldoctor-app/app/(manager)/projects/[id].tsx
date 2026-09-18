@@ -342,6 +342,12 @@ export default function ManagerProjectDetails() {
       { onSuccess: (res) => Linking.openURL(res.url) }
     );
   };
+  const handleCostExport = (fmt: ExportRequestFormat) => {
+    exportMutation.mutate(
+      { data: { reportType: 'project_costs' as ExportRequestReportType, format: fmt, projectId } },
+      { onSuccess: (res) => Linking.openURL(res.url) }
+    );
+  };
 
   // ── Invoice image and AI analysis ───────────────────────────
   const addPickedInvoiceImages = async (assets: ImagePicker.ImagePickerAsset[]) => {
@@ -1344,6 +1350,22 @@ export default function ManagerProjectDetails() {
         </ScrollView>
       </View>
 
+      <View style={[s.costExportBar, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <Text style={[s.costExportTitle, { color: colors.foreground }]}>تصدير المصاريف والفواتير فقط</Text>
+        <View style={s.costExportButtons}>
+          <Pressable style={[s.exportBtn, { borderColor: colors.border, backgroundColor: colors.background }]}
+            onPress={() => handleCostExport('pdf' as ExportRequestFormat)} disabled={exportMutation.isPending}>
+            <Feather name="file-text" size={14} color={colors.accent} />
+            <Text style={[s.exportBtnText, { color: colors.accent }]}>PDF</Text>
+          </Pressable>
+          <Pressable style={[s.exportBtn, { borderColor: colors.border, backgroundColor: colors.background }]}
+            onPress={() => handleCostExport('xlsx' as ExportRequestFormat)} disabled={exportMutation.isPending}>
+            <Feather name="grid" size={14} color={colors.accent} />
+            <Text style={[s.exportBtnText, { color: colors.accent }]}>Excel</Text>
+          </Pressable>
+        </View>
+      </View>
+
       <ScrollView style={s.content} contentContainerStyle={{ paddingBottom: 80 }}>
 
         {/* ── Overview ── */}
@@ -2138,6 +2160,9 @@ const s = StyleSheet.create({
   iconBtn:          { width: 34, height: 34, borderRadius: 8, borderWidth: 1, justifyContent: 'center', alignItems: 'center' },
   exportBtn:        { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderRadius: 8 },
   exportBtnText:    { fontFamily: 'Cairo_700Bold', fontSize: 12 },
+  costExportBar:    { paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  costExportTitle:  { fontFamily: 'Cairo_600SemiBold', fontSize: 13, flex: 1 },
+  costExportButtons: { flexDirection: 'row', gap: 8 },
   tabsContainer:    { borderBottomWidth: 1 },
   tabsScroll:       { paddingHorizontal: 16 },
   tab:              { paddingVertical: 14, paddingHorizontal: 12, marginRight: 8 },

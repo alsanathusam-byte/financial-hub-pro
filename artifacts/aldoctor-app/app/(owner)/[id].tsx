@@ -36,6 +36,16 @@ export default function OwnerProjectDetails() {
       }
     );
   };
+  const handleCostExport = (formatType: ExportRequestFormat) => {
+    exportMutation.mutate(
+      { data: { reportType: 'project_costs' as ExportRequestReportType, format: formatType, projectId: Number(id) } },
+      {
+        onSuccess: (res) => {
+          Linking.openURL(res.url);
+        }
+      }
+    );
+  };
 
   if (isLoading || !summary) {
     return (
@@ -71,6 +81,25 @@ export default function OwnerProjectDetails() {
           >
             <Feather name="grid" size={14} color={colors.primary} />
             <Text style={[styles.exportText, { color: colors.primary }]}>تصدير Excel</Text>
+          </Pressable>
+        </View>
+        <Text style={[styles.costExportTitle, { color: colors.foreground }]}>تصدير المصاريف والفواتير فقط</Text>
+        <View style={styles.exportRow}>
+          <Pressable
+            style={[styles.exportBtn, { backgroundColor: colors.background, borderColor: colors.border }]}
+            onPress={() => handleCostExport('pdf' as ExportRequestFormat)}
+            disabled={exportMutation.isPending}
+          >
+            <Feather name="file-text" size={14} color={colors.accent} />
+            <Text style={[styles.exportText, { color: colors.accent }]}>PDF</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.exportBtn, { backgroundColor: colors.background, borderColor: colors.border }]}
+            onPress={() => handleCostExport('xlsx' as ExportRequestFormat)}
+            disabled={exportMutation.isPending}
+          >
+            <Feather name="grid" size={14} color={colors.accent} />
+            <Text style={[styles.exportText, { color: colors.accent }]}>Excel</Text>
           </Pressable>
         </View>
       </View>
@@ -275,6 +304,7 @@ const styles = StyleSheet.create({
   projectTitle: { fontFamily: 'Cairo_700Bold', fontSize: 24, marginBottom: 4 },
   projectLocation: { fontFamily: 'Cairo_400Regular', fontSize: 16, marginBottom: 16 },
   exportRow: { flexDirection: 'row', gap: 12 },
+  costExportTitle: { fontFamily: 'Cairo_600SemiBold', fontSize: 13, marginTop: 14, marginBottom: 8, textAlign: 'right' },
   exportBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10, borderWidth: 1, borderRadius: 8 },
   exportText: { fontFamily: 'Cairo_700Bold', fontSize: 13 },
   tabsRow: { flexDirection: 'row', padding: 16, gap: 12 },
