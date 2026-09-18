@@ -10,6 +10,7 @@ type CostDetailsModalProps = {
   visible: boolean;
   onClose: () => void;
   onEdit?: () => void;
+  onAskInquiry?: () => void;
   onViewInvoice?: (invoiceIndex: number, invoicePhotoUrl?: string | null) => void;
 };
 
@@ -58,7 +59,7 @@ function formatNumber(value: number | null): string {
   });
 }
 
-export function CostDetailsModal({ cost, colors, formatJOD, visible, onClose, onEdit, onViewInvoice }: CostDetailsModalProps) {
+export function CostDetailsModal({ cost, colors, formatJOD, visible, onClose, onEdit, onAskInquiry, onViewInvoice }: CostDetailsModalProps) {
   const invoiceGroups = getCostInvoiceGroups(cost);
 
   return (
@@ -86,6 +87,16 @@ export function CostDetailsModal({ cost, colors, formatJOD, visible, onClose, on
                 >
                   <Feather name="edit-2" size={15} color={colors.accent} />
                   <Text style={[styles.editButtonText, { color: colors.accent }]}>تعديل</Text>
+                </Pressable>
+              )}
+              {onAskInquiry && (
+                <Pressable
+                  accessibilityLabel="إرسال ملاحظة على المصروف"
+                  onPress={onAskInquiry}
+                  style={[styles.editButton, { backgroundColor: colors.primary + '1A' }]}
+                >
+                  <Feather name="message-circle" size={15} color={colors.primary} />
+                  <Text style={[styles.editButtonText, { color: colors.primary }]}>ملاحظة</Text>
                 </Pressable>
               )}
               <Pressable accessibilityLabel="إغلاق تفاصيل المصروف" onPress={onClose}>

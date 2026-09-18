@@ -286,6 +286,7 @@ export interface CostInquiryMessage {
   senderId: number;
   senderName: string;
   body: string;
+  audioUrl: string | null;
   readAt?: string | null;
   createdAt: string;
 }
@@ -307,13 +308,13 @@ export interface CostInquiry {
 
 export interface CreateCostInquiryRequest {
   costId: number;
-  /** @minLength 1 */
-  message: string;
+  message?: string;
+  audioUrl?: string | null;
 }
 
 export interface CreateCostInquiryMessageRequest {
-  /** @minLength 1 */
-  message: string;
+  message?: string;
+  audioUrl?: string | null;
 }
 
 export type TransferProjectCostRequestSourceType = typeof TransferProjectCostRequestSourceType[keyof typeof TransferProjectCostRequestSourceType];
@@ -697,6 +698,11 @@ export interface ExportRequest {
 
 export interface UploadInvoiceRequest {
   imageBase64: string;
+  mimeType: string;
+}
+
+export interface UploadAudioRequest {
+  audioBase64: string;
   mimeType: string;
 }
 

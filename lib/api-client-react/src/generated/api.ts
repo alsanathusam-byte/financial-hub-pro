@@ -89,6 +89,7 @@ import type {
   UpdatePourEntryRequest,
   UpdateProjectRequest,
   UpdateUserRequest,
+  UploadAudioRequest,
   UploadInvoiceRequest,
   UploadInvoiceResponse,
   User,
@@ -1177,7 +1178,7 @@ export const getCreateCostInquiryUrl = (id: number,) => {
 }
 
 /**
- * @summary Send a cost inquiry to the project owner (manager only)
+ * @summary Send a cost inquiry about a project cost
  */
 export const createCostInquiry = async (id: number,
     createCostInquiryRequest: CreateCostInquiryRequest, options?: Parameters<typeof customFetch>[1]): Promise<CostInquiry> => {
@@ -1227,7 +1228,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateCostInquiryMutationError = ErrorType<unknown>
 
     /**
- * @summary Send a cost inquiry to the project owner (manager only)
+ * @summary Send a cost inquiry about a project cost
  */
 export const useCreateCostInquiry = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCostInquiry>>, TError,{id: number;data: BodyType<CreateCostInquiryRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
@@ -5079,5 +5080,76 @@ export const useAnalyzeInvoicePhoto = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getAnalyzeInvoicePhotoMutationOptions(options));
+    }
+
+export const getUploadAudioNoteUrl = () => {
+
+
+
+
+  return `/api/uploads/audio`
+}
+
+/**
+ * @summary Upload an audio note (base64) and get back a URL
+ */
+export const uploadAudioNote = async (uploadAudioRequest: UploadAudioRequest, options?: Parameters<typeof customFetch>[1]): Promise<UploadInvoiceResponse> => {
+
+  return customFetch<UploadInvoiceResponse>(getUploadAudioNoteUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(uploadAudioRequest)
+  }
+);}
+
+
+
+
+
+export const getUploadAudioNoteMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadAudioNote>>, TError,{data: BodyType<UploadAudioRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof uploadAudioNote>>, TError,{data: BodyType<UploadAudioRequest>}, TContext> => {
+
+const mutationKey = ['uploadAudioNote'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof uploadAudioNote>>, {data: BodyType<UploadAudioRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  uploadAudioNote(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UploadAudioNoteMutationResult = NonNullable<Awaited<ReturnType<typeof uploadAudioNote>>>
+    export type UploadAudioNoteMutationBody = BodyType<UploadAudioRequest>
+    export type UploadAudioNoteMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Upload an audio note (base64) and get back a URL
+ */
+export const useUploadAudioNote = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadAudioNote>>, TError,{data: BodyType<UploadAudioRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof uploadAudioNote>>,
+        TError,
+        {data: BodyType<UploadAudioRequest>},
+        TContext
+      > => {
+      return useMutation(getUploadAudioNoteMutationOptions(options));
     }
 

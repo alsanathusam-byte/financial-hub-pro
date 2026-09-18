@@ -14,7 +14,8 @@ export const costInquiryMessagesTable = pgTable("cost_inquiry_messages", {
   id: serial("id").primaryKey(),
   inquiryId: integer("inquiry_id").notNull(),
   senderId: integer("sender_id").notNull(),
-  body: text("body").notNull(),
+  body: text("body").notNull().default(""),
+  audioUrl: text("audio_url"),
   readAt: timestamp("read_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

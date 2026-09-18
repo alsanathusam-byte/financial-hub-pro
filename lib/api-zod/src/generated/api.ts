@@ -443,6 +443,7 @@ export const ListCostInquiriesResponseItem = zod.object({
   "senderId": zod.int(),
   "senderName": zod.string(),
   "body": zod.string(),
+  "audioUrl": zod.string().nullable(),
   "readAt": zod.string().nullish(),
   "createdAt": zod.string()
 }))
@@ -451,18 +452,16 @@ export const ListCostInquiriesResponse = zod.array(ListCostInquiriesResponseItem
 
 
 /**
- * @summary Send a cost inquiry to the project owner (manager only)
+ * @summary Send a cost inquiry about a project cost
  */
 export const CreateCostInquiryParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
-
-
-
 export const CreateCostInquiryBody = zod.object({
   "costId": zod.int(),
-  "message": zod.string().min(1)
+  "message": zod.string().optional(),
+  "audioUrl": zod.string().nullish()
 })
 
 export const CreateCostInquiryResponse = zod.object({
@@ -483,6 +482,7 @@ export const CreateCostInquiryResponse = zod.object({
   "senderId": zod.int(),
   "senderName": zod.string(),
   "body": zod.string(),
+  "audioUrl": zod.string().nullable(),
   "readAt": zod.string().nullish(),
   "createdAt": zod.string()
 }))
@@ -496,11 +496,9 @@ export const CreateCostInquiryMessageParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
-
-
-
 export const CreateCostInquiryMessageBody = zod.object({
-  "message": zod.string().min(1)
+  "message": zod.string().optional(),
+  "audioUrl": zod.string().nullish()
 })
 
 export const CreateCostInquiryMessageResponse = zod.object({
@@ -521,6 +519,7 @@ export const CreateCostInquiryMessageResponse = zod.object({
   "senderId": zod.int(),
   "senderName": zod.string(),
   "body": zod.string(),
+  "audioUrl": zod.string().nullable(),
   "readAt": zod.string().nullish(),
   "createdAt": zod.string()
 }))
@@ -2317,6 +2316,19 @@ export const AnalyzeInvoicePhotoResponse = zod.object({
   "hasMismatch": zod.boolean().optional().describe('Whether the declared and calculated line totals differ by more than 0.01')
 }))
 })).min(1).optional()
+})
+
+
+/**
+ * @summary Upload an audio note (base64) and get back a URL
+ */
+export const UploadAudioNoteBody = zod.object({
+  "audioBase64": zod.string(),
+  "mimeType": zod.string()
+})
+
+export const UploadAudioNoteResponse = zod.object({
+  "url": zod.string()
 })
 
 

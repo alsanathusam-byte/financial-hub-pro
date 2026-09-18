@@ -12,6 +12,7 @@ export interface CostInquiryMessage {
   senderId: number;
   senderName: string;
   body: string;
+  audioUrl: string | null;
   readAt?: string | null;
   createdAt: string;
 }

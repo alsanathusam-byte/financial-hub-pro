@@ -1,14 +1,14 @@
 import React from 'react';
 import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable } from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import { useListProjects } from '@workspace/api-client-react';
+import { CostEntry, useListProjects } from '@workspace/api-client-react';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { useAuth } from '@/contexts/AuthContext';
 import { useQueries } from '@tanstack/react-query';
-import { getGetProjectSummaryQueryOptions, getListCostInquiriesQueryOptions } from '@workspace/api-client-react';
+import { getGetProjectSummaryQueryOptions } from '@workspace/api-client-react';
 
 export default function OwnerProjectsScreen() {
   const colors = useColors();
@@ -19,13 +19,24 @@ export default function OwnerProjectsScreen() {
   const projectSummaryQueries = useQueries({
     queries: (projects ?? []).map((project) => getGetProjectSummaryQueryOptions(project.id)),
   });
-  const inquiryQueries = useQueries({
-    queries: (projects ?? []).map((project) => getListCostInquiriesQueryOptions(project.id)),
-  });
 
   const formatJOD = (amount: number) => {
     return `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
   };
+  const profitMargin = Number(user?.profitMargin ?? projects?.[0]?.profitMargin ?? 0);
+  const summariesReady = projectSummaryQueries.every((query) => !query.isLoading);
+  const expenseTotal = projectSummaryQueries.reduce(
+    (total, query) => total + (query.data?.totalMaterials ?? 0),
+    0,
+  );
+  const totalWithMargin = expenseTotal + (expenseTotal * profitMargin) / 100;
+  const expenseRows = projectSummaryQueries.flatMap((query, index) =>
+    (query.data?.costs ?? []).map((cost) => ({
+      cost,
+      projectId: projects?.[index]?.id ?? cost.projectId,
+      projectName: projects?.[index]?.name ?? cost.projectName ?? '',
+    })),
+  );
 
   if (isLoading) {
     return (
@@ -43,94 +54,94 @@ export default function OwnerProjectsScreen() {
       </View>
 
       <FlatList
-        data={projects}
-        keyExtractor={(item) => item.id.toString()}
+        data={expenseRows}
+        keyExtractor={(item) => `${item.projectId}-${item.cost.id}`}
         contentContainerStyle={styles.listContent}
         onRefresh={refetch}
         refreshing={isRefetching}
-         renderItem={({ item, index }) => {
-           const projectSummary = projectSummaryQueries[index]?.data;
-           const projectInquiries = inquiryQueries[index]?.data ?? [];
-           return (
-          <Pressable 
-            style={({ pressed }) => [
-              styles.projectCard,
-              { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.8 : 1 }
-            ]}
-            onPress={() => router.push(`/(owner)/${item.id}`)}
-          >
-            <View style={styles.projectHeader}>
-              <Text style={[styles.projectName, { color: colors.foreground }]}>{item.name}</Text>
-              <Feather name="chevron-left" size={20} color={colors.mutedForeground} />
-            </View>
-            
-            {item.location && (
-              <View style={styles.projectLocationRow}>
-                <Feather name="map-pin" size={14} color={colors.mutedForeground} />
-                <Text style={[styles.projectLocation, { color: colors.mutedForeground }]}>{item.location}</Text>
+        ListHeaderComponent={
+          <View>
+            <View style={[styles.totalCard, { backgroundColor: colors.primary }]}>
+              <Text style={[styles.totalEyebrow, { color: colors.primaryForeground + 'CC' }]}>إجمالي التكاليف بعد المرابحة</Text>
+              <Text style={[styles.totalValue, { color: colors.primaryForeground }]}>
+                {summariesReady ? formatJOD(totalWithMargin) : '—'}
+              </Text>
+              <View style={styles.marginRow}>
+                <Text style={[styles.marginLabel, { color: colors.primaryForeground + 'CC' }]}>نسبة المرابحة</Text>
+                <Text style={[styles.marginValue, { color: colors.primaryForeground }]}>{profitMargin}%</Text>
               </View>
-            )}
-            
-            <View style={styles.divider} />
-            
-            <View style={styles.projectFooter}>
-              <View>
-                <Text style={[styles.footerLabel, { color: colors.mutedForeground }]}>تاريخ البدء</Text>
-                <Text style={[styles.footerValue, { color: colors.foreground }]}>
-                  {format(new Date(item.createdAt), 'dd MMM yyyy', { locale: ar })}
-                </Text>
-              </View>
-              
-              <View style={{ alignItems: 'flex-end' }}>
-                 <Text style={[styles.footerLabel, { color: colors.mutedForeground }]}>إجمالي المصاريف</Text>
-                <Text style={[styles.footerValue, { color: colors.primary, fontFamily: 'Cairo_700Bold' }]}>
-                  {formatJOD(item.totalCosts)}
-                </Text>
-                 <Text style={[styles.footerLabel, { color: colors.mutedForeground, marginTop: 5 }]}>بعد المرابحة ({item.profitMargin}%)</Text>
-                 <Text style={[styles.footerValue, { color: colors.foreground, fontFamily: 'Cairo_700Bold' }]}>
-                   {formatJOD(item.totalWithMargin)}
-                 </Text>
+              <View style={styles.marginRow}>
+                <Text style={[styles.marginLabel, { color: colors.primaryForeground + 'CC' }]}>قبل المرابحة</Text>
+                <Text style={[styles.marginValue, { color: colors.primaryForeground }]}>{summariesReady ? formatJOD(expenseTotal) : '—'}</Text>
               </View>
             </View>
-             {projectSummary && (
-               <View style={[styles.expensesPreview, { borderTopColor: colors.border }]}>
-                 <View style={styles.previewHeader}>
-                   <Text style={[styles.previewTitle, { color: colors.foreground }]}>المصاريف والفواتير</Text>
-                   <Text style={[styles.previewCount, { color: colors.mutedForeground }]}>{projectSummary.costs.length} بند</Text>
-                 </View>
-                 {projectSummary.costs.slice(0, 3).map((cost) => (
-                   <View key={cost.id} style={styles.previewRow}>
-                     <Text style={[styles.previewName, { color: colors.mutedForeground }]} numberOfLines={1}>{cost.description}</Text>
-                     <Text style={[styles.previewAmount, { color: colors.foreground }]}>{formatJOD(cost.amount)}</Text>
-                   </View>
-                 ))}
-                 {projectSummary.costs.length > 3 && (
-                   <Text style={[styles.previewMore, { color: colors.primary }]}>اضغط لعرض جميع المصاريف</Text>
-                 )}
-               </View>
-             )}
-             {projectInquiries.length > 0 && (
-               <View style={[styles.inquiryPreview, { backgroundColor: colors.primary + '0D' }]}>
-                 <Feather name="message-circle" size={15} color={colors.primary} />
-                 <Text style={[styles.inquiryPreviewText, { color: colors.primary }]} numberOfLines={1}>
-                   لديك {projectInquiries.length} استفسار{projectInquiries.length === 1 ? '' : 'ات'} على المصاريف
-                 </Text>
-               </View>
-             )}
-          </Pressable>
-           );
-         }}
+            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>المصاريف والفواتير</Text>
+          </View>
+        }
+        renderItem={({ item }) => (
+          <OwnerExpenseRow
+            cost={item.cost}
+            projectName={item.projectName}
+            colors={colors}
+            formatJOD={formatJOD}
+            onPress={() => router.push(`/(owner)/${item.projectId}`)}
+          />
+        )}
         ListEmptyComponent={
           <View style={styles.emptyState}>
-            <Feather name="folder" size={48} color={colors.mutedForeground} style={{ marginBottom: 16 }} />
-            <Text style={[styles.emptyTitle, { color: colors.foreground }]}>لا يوجد مشاريع مرتبطة بحسابك</Text>
+            <Feather name="file-text" size={48} color={colors.mutedForeground} style={{ marginBottom: 16 }} />
+            <Text style={[styles.emptyTitle, { color: colors.foreground }]}>لا توجد مصاريف أو فواتير</Text>
             <Text style={[styles.emptySubtitle, { color: colors.mutedForeground, textAlign: 'center' }]}>
-              الرجاء مراجعة الإدارة لربط المشاريع الخاصة بك
+              ستظهر السجلات المرتبطة بمشاريعك هنا
             </Text>
           </View>
         }
       />
     </View>
+  );
+}
+
+function OwnerExpenseRow({
+  cost,
+  projectName,
+  colors,
+  formatJOD,
+  onPress,
+}: {
+  cost: CostEntry;
+  projectName: string;
+  colors: any;
+  formatJOD: (amount: number) => string;
+  onPress: () => void;
+}) {
+  const amountColor = cost.isReturned ? '#DC2626' : colors.foreground;
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.expenseRow,
+        { backgroundColor: colors.card, borderColor: cost.isReturned ? '#FCA5A5' : colors.border, opacity: pressed ? 0.8 : 1 },
+      ]}
+      accessibilityLabel="فتح تفاصيل المصروف وإضافة ملاحظة"
+    >
+      <View style={styles.expenseRowMain}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.expenseName, { color: amountColor }]} numberOfLines={1}>{cost.description}</Text>
+          <Text style={[styles.expenseProject, { color: colors.mutedForeground }]} numberOfLines={1}>{projectName}</Text>
+        </View>
+        <Text style={[styles.expenseAmount, { color: amountColor }]}>
+          {cost.isReturned ? '-' : ''}{formatJOD(Math.abs(cost.amount))}
+        </Text>
+      </View>
+      <View style={styles.expenseRowFooter}>
+        <Text style={[styles.expenseDate, { color: colors.mutedForeground }]}>
+          {format(new Date(cost.date), 'dd MMM yyyy', { locale: ar })}
+        </Text>
+        {cost.isReturned && (
+          <Text style={[styles.returnedLabel, { color: '#DC2626' }]}>مرتجع</Text>
+        )}
+      </View>
+    </Pressable>
   );
 }
 
@@ -141,25 +152,21 @@ const styles = StyleSheet.create({
   welcomeText: { fontFamily: 'Cairo_400Regular', fontSize: 14, marginBottom: 4 },
   ownerName: { fontFamily: 'Cairo_700Bold', fontSize: 24 },
   listContent: { padding: 16 },
-  projectCard: { borderWidth: 1, borderRadius: 16, padding: 16, marginBottom: 16 },
-  projectHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  projectName: { flex: 1, fontFamily: 'Cairo_700Bold', fontSize: 18, marginRight: 12, textAlign: 'left' },
-  projectLocationRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 },
-  projectLocation: { fontFamily: 'Cairo_400Regular', fontSize: 14 },
-  divider: { height: 1, backgroundColor: '#E2E8F0', marginVertical: 12 },
-  projectFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  footerLabel: { fontFamily: 'Cairo_400Regular', fontSize: 12, marginBottom: 2 },
-  footerValue: { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
-  expensesPreview: { borderTopWidth: 1, marginTop: 14, paddingTop: 12 },
-  previewHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 7 },
-  previewTitle: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
-  previewCount: { fontFamily: 'Cairo_400Regular', fontSize: 12 },
-  previewRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 5 },
-  previewName: { flex: 1, fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'left' },
-  previewAmount: { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
-  previewMore: { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginTop: 8, textAlign: 'center' },
-  inquiryPreview: { flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: 8, padding: 8, marginTop: 12 },
-  inquiryPreviewText: { flex: 1, fontFamily: 'Cairo_600SemiBold', fontSize: 12, textAlign: 'left' },
+  totalCard: { borderRadius: 18, padding: 20, marginBottom: 22 },
+  totalEyebrow: { fontFamily: 'Cairo_600SemiBold', fontSize: 14, textAlign: 'right' },
+  totalValue: { fontFamily: 'Cairo_700Bold', fontSize: 30, textAlign: 'right', marginVertical: 8 },
+  marginRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: '#FFFFFF33', paddingTop: 9, marginTop: 7 },
+  marginLabel: { fontFamily: 'Cairo_400Regular', fontSize: 13 },
+  marginValue: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
+  sectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 19, marginBottom: 12, textAlign: 'right' },
+  expenseRow: { borderWidth: 1, borderRadius: 14, padding: 15, marginBottom: 11 },
+  expenseRowMain: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  expenseName: { fontFamily: 'Cairo_700Bold', fontSize: 15, textAlign: 'left' },
+  expenseProject: { fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'left', marginTop: 3 },
+  expenseAmount: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
+  expenseRowFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 9 },
+  expenseDate: { fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'left' },
+  returnedLabel: { fontFamily: 'Cairo_700Bold', fontSize: 12 },
   emptyState: { alignItems: 'center', justifyContent: 'center', paddingVertical: 64, paddingHorizontal: 32 },
   emptyTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18, marginBottom: 8 },
   emptySubtitle: { fontFamily: 'Cairo_400Regular', fontSize: 14, lineHeight: 22 }

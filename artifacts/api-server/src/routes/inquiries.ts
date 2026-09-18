@@ -72,6 +72,7 @@ async function serializeInquiry(
       senderId: message.senderId,
       senderName: names.users.get(message.senderId) ?? "",
       body: message.body,
+        audioUrl: message.audioUrl ?? null,
       readAt: message.readAt?.toISOString() ?? null,
       createdAt: message.createdAt.toISOString(),
     })),
@@ -127,25 +128,62 @@ router.get(
 router.post(
   "/projects/:id/cost-inquiries",
   requireAuth,
-  requireRole("manager"),
+  requireRole("manager", "owner"),
   async (req: AuthedRequest, res: Response): Promise<void> => {
     const projectId = parseInt(String(req.params["id"]), 10);
     const parsed = CreateCostInquiryBody.safeParse(req.body);
-    if (!Number.isInteger(projectId) || !parsed.success || !parsed.data.message.trim()) {
+    const message = parsed.success ? parsed.data.message?.trim() ?? "" : "";
+    const audioUrl = parsed.success ? parsed.data.audioUrl?.trim() || null : null;
+    if (!Number.isInteger(projectId) || !parsed.success || (!message && !audioUrl)) {
       res.status(400).json({ message: "بيانات الاستفسار غير صالحة" });
       return;
+    }
+    if (req.user!.role === "owner") {
+      const assigned = await db
+        .select({ projectId: userProjectsTable.projectId })
+        .from(userProjectsTable)
+        .where(and(eq(userProjectsTable.userId, req.user!.id), eq(userProjectsTable.projectId, projectId)));
+      if (assigned.length === 0) {
+        res.status(403).json({ message: "لا تملك صلاحية لهذا المشروع" });
+        return;
+      }
     }
     if (!(await isManagerVisibleCost(projectId, parsed.data.costId))) {
       res.status(404).json({ message: "المصروف غير موجود ضمن قائمة المدير" });
       return;
     }
-    const owner = await projectOwner(projectId);
+    const owner = req.user!.role === "owner"
+      ? { id: req.user!.id, name: req.user!.name }
+      : await projectOwner(projectId);
     if (!owner) {
       res.status(400).json({ message: "لا يوجد مالك مرتبط بهذا المشروع" });
       return;
     }
 
     const inquiry = await db.transaction(async (tx) => {
+      if (req.user!.role === "owner") {
+        const [existing] = await tx
+          .select()
+          .from(costInquiriesTable)
+          .where(and(
+            eq(costInquiriesTable.projectId, projectId),
+            eq(costInquiriesTable.costId, parsed.data.costId),
+            eq(costInquiriesTable.ownerId, owner.id),
+          ));
+        if (existing) {
+          await tx.insert(costInquiryMessagesTable).values({
+            inquiryId: existing.id,
+            senderId: req.user!.id,
+            body: message,
+            audioUrl,
+          });
+          await tx
+            .update(costInquiriesTable)
+            .set({ updatedAt: new Date() })
+            .where(eq(costInquiriesTable.id, existing.id));
+          return existing;
+        }
+      }
       const [createdInquiry] = await tx
         .insert(costInquiriesTable)
         .values({
@@ -159,7 +197,8 @@ router.post(
       await tx.insert(costInquiryMessagesTable).values({
         inquiryId: createdInquiry.id,
         senderId: req.user!.id,
-        body: parsed.data.message.trim(),
+        body: message,
+        audioUrl,
       });
       return createdInquiry;
     });
@@ -175,7 +214,9 @@ router.post(
   async (req: AuthedRequest, res: Response): Promise<void> => {
     const inquiryId = parseInt(String(req.params["id"]), 10);
     const parsed = CreateCostInquiryMessageBody.safeParse(req.body);
-    if (!Number.isInteger(inquiryId) || !parsed.success || !parsed.data.message.trim()) {
+    const message = parsed.success ? parsed.data.message?.trim() ?? "" : "";
+    const audioUrl = parsed.success ? parsed.data.audioUrl?.trim() || null : null;
+    if (!Number.isInteger(inquiryId) || !parsed.success || (!message && !audioUrl)) {
       res.status(400).json({ message: "بيانات الرد غير صالحة" });
       return;
     }
@@ -201,7 +242,8 @@ router.post(
       await tx.insert(costInquiryMessagesTable).values({
         inquiryId,
         senderId: req.user!.id,
-        body: parsed.data.message.trim(),
+        body: message,
+        audioUrl,
       });
       await tx
         .update(costInquiriesTable)

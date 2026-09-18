@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useCreateCostInquiryMessage, CostInquiry } from '@workspace/api-client-react';
+import { useAudioPlayer } from 'expo-audio';
 
 type InquiryColors = {
   card: string;
@@ -71,9 +72,12 @@ export function CostInquiryThread({
             <Text style={{ color: colors.mutedForeground, fontFamily: 'Cairo_600SemiBold', fontSize: 11, marginBottom: 3 }}>
               {message.senderName}
             </Text>
-            <Text style={{ color: colors.foreground, fontFamily: 'Cairo_400Regular', fontSize: 14, lineHeight: 21 }}>
-              {message.body}
-            </Text>
+            {message.body ? (
+              <Text style={{ color: colors.foreground, fontFamily: 'Cairo_400Regular', fontSize: 14, lineHeight: 21 }}>
+                {message.body}
+              </Text>
+            ) : null}
+            {message.audioUrl ? <AudioNoteMessage url={message.audioUrl} colors={colors} /> : null}
           </View>
         ))}
       </View>
@@ -112,5 +116,22 @@ export function CostInquiryThread({
         </View>
       )}
     </View>
+  );
+}
+
+function AudioNoteMessage({ url, colors }: { url: string; colors: InquiryColors }) {
+  const player = useAudioPlayer({ uri: url });
+  const isPlaying = player.playing;
+  return (
+    <Pressable
+      onPress={() => (isPlaying ? player.pause() : player.play())}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 5 }}
+      accessibilityLabel={isPlaying ? 'إيقاف الملاحظة الصوتية' : 'تشغيل الملاحظة الصوتية'}
+    >
+      <Feather name={isPlaying ? 'pause' : 'play'} size={15} color={colors.primary} />
+      <Text style={{ color: colors.primary, fontFamily: 'Cairo_600SemiBold', fontSize: 12 }}>
+        {isPlaying ? 'إيقاف التسجيل' : 'تشغيل التسجيل الصوتي'}
+      </Text>
+    </Pressable>
   );
 }

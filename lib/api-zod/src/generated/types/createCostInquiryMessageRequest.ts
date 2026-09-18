@@ -7,6 +7,6 @@
  */
 
 export interface CreateCostInquiryMessageRequest {
-  /** @minLength 1 */
-  message: string;
+  message?: string;
+  audioUrl?: string | null;
 }

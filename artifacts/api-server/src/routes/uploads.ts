@@ -18,6 +18,14 @@ const EXT_BY_MIME: Record<string, string> = {
   "image/webp": ".webp",
   "image/heic": ".heic",
 };
+const EXT_BY_AUDIO_MIME: Record<string, string> = {
+  "audio/m4a": ".m4a",
+  "audio/mp4": ".m4a",
+  "audio/aac": ".aac",
+  "audio/3gpp": ".3gp",
+  "audio/webm": ".webm",
+  "audio/ogg": ".ogg",
+};
 
 const ANALYZABLE_MIME_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
 const INVOICE_MISMATCH_TOLERANCE = 0.01;
@@ -231,6 +239,29 @@ router.post(
   },
 );
 
+router.post(
+  "/uploads/audio",
+  requireAuth,
+  async (req: AuthedRequest, res: Response): Promise<void> => {
+    const audioBase64 = typeof req.body?.audioBase64 === "string" ? req.body.audioBase64 : "";
+    const mimeType = typeof req.body?.mimeType === "string" ? req.body.mimeType : "";
+    const ext = EXT_BY_AUDIO_MIME[mimeType];
+    if (!ext || !audioBase64) {
+      res.status(400).json({ message: "صيغة التسجيل الصوتي غير مدعومة" });
+      return;
+    }
+    const buffer = Buffer.from(audioBase64, "base64");
+    if (buffer.length === 0 || buffer.length > 15 * 1024 * 1024) {
+      res.status(400).json({ message: "حجم التسجيل الصوتي غير صالح" });
+      return;
+    }
+    const key = await saveObject("inquiry-audio", buffer, mimeType, ext);
+    const base = `${req.protocol}://${req.get("host")}`;
+    const name = key.slice("inquiry-audio/".length);
+    res.status(201).json({ url: `${base}/api/objects/${key}?sig=${signObject(name)}` });
+  },
+);
+
 router.get("/objects/invoices/:name", async (req, res): Promise<void> => {
   const name = String(req.params["name"]);
   if (name.includes("/") || name.includes("..")) {
@@ -251,6 +282,33 @@ router.get("/objects/invoices/:name", async (req, res): Promise<void> => {
   const [metadata] = await file.getMetadata();
   res.set({
     "Content-Type": metadata.contentType || "application/octet-stream",
+    "Cache-Control": "private, max-age=3600",
+  });
+  file.createReadStream().on("error", () => {
+    if (!res.headersSent) res.status(500).end();
+  }).pipe(res);
+});
+
+router.get("/objects/inquiry-audio/:name", async (req, res): Promise<void> => {
+  const name = String(req.params["name"]);
+  if (name.includes("/") || name.includes("..")) {
+    res.status(400).json({ message: "غير صالح" });
+    return;
+  }
+  const sig = typeof req.query["sig"] === "string" ? req.query["sig"] : "";
+  if (!verifyObjectSig(name, sig)) {
+    res.status(403).json({ message: "رابط غير مصرح" });
+    return;
+  }
+  const file = getObjectFile(`inquiry-audio/${name}`);
+  const [exists] = await file.exists();
+  if (!exists) {
+    res.status(404).json({ message: "الملف غير موجود" });
+    return;
+  }
+  const [metadata] = await file.getMetadata();
+  res.set({
+    "Content-Type": metadata.contentType || "audio/m4a",
     "Cache-Control": "private, max-age=3600",
   });
   file.createReadStream().on("error", () => {

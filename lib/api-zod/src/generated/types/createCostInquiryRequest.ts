@@ -8,6 +8,6 @@
 
 export interface CreateCostInquiryRequest {
   costId: number;
-  /** @minLength 1 */
-  message: string;
+  message?: string;
+  audioUrl?: string | null;
 }

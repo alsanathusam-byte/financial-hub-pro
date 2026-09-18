@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Linking, Modal } from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import { useGetProjectSummary, useListCostInquiries, useExportReport, ExportRequestReportType, ExportRequestFormat, CostEntry } from '@workspace/api-client-react';
+import { useGetProjectSummary, useListCostInquiries, useExportReport, ExportRequestReportType, ExportRequestFormat, CostEntry, CostInquiry } from '@workspace/api-client-react';
 import { useLocalSearchParams } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
@@ -9,6 +9,7 @@ import { ar } from 'date-fns/locale';
 import { CostDetailsModal } from '@/components/CostDetailsModal';
 import { InvoiceImageViewer } from '@/components/InvoiceImageViewer';
 import { CostInquiryThread } from '@/components/CostInquiryThread';
+import { OwnerCostNoteModal } from '@/components/OwnerCostNoteModal';
 
 export default function OwnerProjectDetails() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -19,6 +20,7 @@ export default function OwnerProjectDetails() {
 
   const [activeTab, setActiveTab] = useState<'overview' | 'costs'>('overview');
   const [viewingCostDetails, setViewingCostDetails] = useState<CostEntry | null>(null);
+  const [noteCost, setNoteCost] = useState<CostEntry | null>(null);
   const [viewingInvoiceImages, setViewingInvoiceImages] = useState<string[] | null>(null);
   const [invoiceImageIndex, setInvoiceImageIndex] = useState(0);
 
@@ -216,6 +218,12 @@ export default function OwnerProjectDetails() {
          formatJOD={formatJOD}
          visible={viewingCostDetails !== null}
          onClose={() => setViewingCostDetails(null)}
+          onAskInquiry={() => {
+            if (viewingCostDetails) {
+              setNoteCost(viewingCostDetails);
+              setViewingCostDetails(null);
+            }
+          }}
          onViewInvoice={(invoiceIndex, invoicePhotoUrl) => {
            const urls = viewingCostDetails ? invoiceUrlsForCost(viewingCostDetails) : [];
            if (urls.length === 0) return;
@@ -224,6 +232,17 @@ export default function OwnerProjectDetails() {
            setViewingInvoiceImages(urls);
          }}
        />
+
+        <OwnerCostNoteModal
+          cost={noteCost}
+          inquiry={(inquiries ?? []).find((inquiry) => inquiry.costId === noteCost?.id)}
+          colors={colors}
+          visible={noteCost !== null}
+          onClose={() => setNoteCost(null)}
+          onSent={() => {
+            void refetchInquiries();
+          }}
+        />
 
        <InvoiceImageViewer
          visible={viewingInvoiceImages !== null}
@@ -277,12 +296,17 @@ function OwnerCostCard({
             {costDisplayName(cost)}
           </Text>
         </Pressable>
-        <Text style={[styles.listItemAmount, { color: colors.primary }]}>{formatJOD(cost.amount)}</Text>
+        <Text style={[styles.listItemAmount, { color: cost.isReturned ? colors.destructive : colors.primary }]}>
+          {cost.isReturned ? `−${formatJOD(Math.abs(cost.amount))}` : formatJOD(cost.amount)}
+        </Text>
       </View>
       <View style={styles.listItemFooter}>
         <Text style={[styles.listItemSubtitle, { color: colors.mutedForeground }]}>
           {format(new Date(cost.date), 'dd MMM yyyy', { locale: ar })}
         </Text>
+        {cost.isReturned && (
+          <Text style={[styles.returnedLabel, { color: colors.destructive }]}>مرتجع</Text>
+        )}
         {invoiceUrlsForCost(cost).length > 0 && (
           <Pressable
             accessibilityLabel="عرض صور الفاتورة"
@@ -332,6 +356,7 @@ const styles = StyleSheet.create({
   listItemAmount: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
   listItemFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   listItemSubtitle: { fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'left' },
+  returnedLabel: { fontFamily: 'Cairo_700Bold', fontSize: 12 },
   invoiceButton: { width: 30, height: 30, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
   emptyState: { alignItems: 'center', paddingVertical: 64 },
   emptyInquiryText: { fontFamily: 'Cairo_400Regular', fontSize: 13, textAlign: 'center', paddingVertical: 12 },

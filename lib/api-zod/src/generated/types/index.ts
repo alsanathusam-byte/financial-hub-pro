@@ -104,6 +104,7 @@ export * from './updatePourEntryRequestStatus';
 export * from './updateProjectRequest';
 export * from './updateProjectRequestStatus';
 export * from './updateUserRequest';
+export * from './uploadAudioRequest';
 export * from './uploadInvoiceRequest';
 export * from './uploadInvoiceResponse';
 export * from './user';

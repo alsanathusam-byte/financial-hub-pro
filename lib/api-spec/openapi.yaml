@@ -267,7 +267,7 @@ paths:
     post:
       operationId: createCostInquiry
       tags: [cost-inquiries]
-      summary: Send a cost inquiry to the project owner (manager only)
+      summary: Send a cost inquiry about a project cost
       parameters:
         - $ref: "#/components/parameters/IdParam"
       requestBody:
@@ -1192,6 +1192,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AnalyzeInvoiceResponse"
+  /uploads/audio:
+    post:
+      operationId: uploadAudioNote
+      tags: [uploads]
+      summary: Upload an audio note (base64) and get back a URL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadAudioRequest"
+      responses:
+        "201":
+          description: Uploaded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadInvoiceResponse"
 components:
   parameters:
     IdParam:
@@ -1376,9 +1394,10 @@ components:
         senderId: { type: integer }
         senderName: { type: string }
         body: { type: string }
+        audioUrl: { type: string, nullable: true }
         readAt: { type: string, nullable: true }
         createdAt: { type: string }
-      required: [id, inquiryId, senderId, senderName, body, createdAt]
+      required: [id, inquiryId, senderId, senderName, body, audioUrl, createdAt]
     CostInquiry:
       type: object
       properties:
@@ -1402,13 +1421,15 @@ components:
       type: object
       properties:
         costId: { type: integer }
-        message: { type: string, minLength: 1 }
-      required: [costId, message]
+        message: { type: string }
+        audioUrl: { type: string, nullable: true }
+      required: [costId]
     CreateCostInquiryMessageRequest:
       type: object
       properties:
-        message: { type: string, minLength: 1 }
-      required: [message]
+        message: { type: string }
+        audioUrl: { type: string, nullable: true }
+      required: []
     TransferProjectCostRequest:
       type: object
       properties:
@@ -1944,6 +1965,12 @@ components:
         imageBase64: { type: string }
         mimeType: { type: string }
       required: [imageBase64, mimeType]
+    UploadAudioRequest:
+      type: object
+      properties:
+        audioBase64: { type: string }
+        mimeType: { type: string }
+      required: [audioBase64, mimeType]
     UploadInvoiceResponse:
       type: object
       properties:
