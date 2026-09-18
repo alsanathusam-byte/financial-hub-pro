@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Linking, Modal } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Linking, Modal, Alert } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { useGetProjectSummary, useListCostInquiries, useExportReport, ExportRequestReportType, ExportRequestFormat, CostEntry, CostInquiry } from '@workspace/api-client-react';
 import { useLocalSearchParams } from 'expo-router';
@@ -34,8 +34,13 @@ export default function OwnerProjectDetails() {
       { data: { reportType: 'project' as ExportRequestReportType, format: formatType, projectId: Number(id) } },
       {
         onSuccess: (res) => {
-          Linking.openURL(res.url);
-        }
+          void Linking.openURL(res.url).catch(() => {
+            Alert.alert('تعذر فتح الملف', 'تم إنشاء الملف، لكن تعذر فتح رابط التحميل.');
+          });
+        },
+        onError: () => {
+          Alert.alert('تعذر تصدير التقرير', 'تحقق من الاتصال وحاول مرة أخرى.');
+        },
       }
     );
   };
@@ -44,8 +49,13 @@ export default function OwnerProjectDetails() {
       { data: { reportType: 'project_costs' as ExportRequestReportType, format: formatType, projectId: Number(id) } },
       {
         onSuccess: (res) => {
-          Linking.openURL(res.url);
-        }
+          void Linking.openURL(res.url).catch(() => {
+            Alert.alert('تعذر فتح الملف', 'تم إنشاء الملف، لكن تعذر فتح رابط التحميل.');
+          });
+        },
+        onError: () => {
+          Alert.alert('تعذر تصدير التقرير', 'تحقق من الاتصال وحاول مرة أخرى.');
+        },
       }
     );
   };

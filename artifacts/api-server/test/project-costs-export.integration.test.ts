@@ -373,6 +373,7 @@ describe("project costs export", () => {
     assert.match(pdfText, /costs export/);
     assert.match(pdfText, /sand item/);
     assert.match(pdfText, /000\.82/);
+    assert.doesNotMatch(pdfText, /د\.أ/);
 
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(xlsx);
@@ -395,5 +396,6 @@ describe("project costs export", () => {
     assert.match(workbookText, /multi invoice/);
     assert.match(workbookText, /22\.000|28\.000/);
     assert.match(workbookText, /30\.800/);
+    assert.doesNotMatch(workbookText, /د\.أ/);
   });
 });

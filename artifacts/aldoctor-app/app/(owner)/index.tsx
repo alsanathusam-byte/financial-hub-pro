@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable } from 'react-native';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, Linking, Alert } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { CostEntry, useExportReport, ExportRequestFormat, ExportRequestReportType, useListProjects } from '@workspace/api-client-react';
 import { Feather } from '@expo/vector-icons';
@@ -60,12 +60,24 @@ export default function OwnerProjectsScreen() {
     : undefined;
 
   const handleExport = (formatType: ExportRequestFormat) => {
-    exportMutation.mutate({
-      data: {
-        reportType: 'owner_costs' as ExportRequestReportType,
-        format: formatType,
+    exportMutation.mutate(
+      {
+        data: {
+          reportType: 'owner_costs' as ExportRequestReportType,
+          format: formatType,
+        },
       },
-    });
+      {
+        onSuccess: (response) => {
+          void Linking.openURL(response.url).catch(() => {
+            Alert.alert('تعذر فتح الملف', 'تم إنشاء الملف، لكن تعذر فتح رابط التحميل.');
+          });
+        },
+        onError: () => {
+          Alert.alert('تعذر تصدير التقرير', 'تحقق من الاتصال وحاول مرة أخرى.');
+        },
+      },
+    );
   };
 
   if (isLoading) {

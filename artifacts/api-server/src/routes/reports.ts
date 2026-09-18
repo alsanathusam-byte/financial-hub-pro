@@ -224,7 +224,9 @@ router.get(
   },
 );
 
-const fmt = (n: number): string => `${n.toFixed(3)} د.أ`;
+// Keep exported amount cells numeric-looking and free of currency labels so
+// Excel can display them as amounts and PDF tables stay compact.
+const fmt = (n: number): string => n.toFixed(3);
 
 const COST_EXPORT_HEADERS = [
   "رقم البند",
