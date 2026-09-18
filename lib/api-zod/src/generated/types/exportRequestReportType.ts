@@ -13,6 +13,7 @@ export const ExportRequestReportType = {
   supervisor: 'supervisor',
   accountant: 'accountant',
   project: 'project',
+  project_costs: 'project_costs',
   craftsman: 'craftsman',
   logs: 'logs',
 } as const;

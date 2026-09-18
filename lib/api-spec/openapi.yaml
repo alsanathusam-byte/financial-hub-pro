@@ -1928,7 +1928,7 @@ components:
       properties:
         reportType:
           type: string
-          enum: [supervisor, accountant, project, craftsman, logs]
+          enum: [supervisor, accountant, project, project_costs, craftsman, logs]
         format:
           type: string
           enum: [xlsx, pdf]

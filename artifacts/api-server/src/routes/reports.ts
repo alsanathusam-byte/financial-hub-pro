@@ -237,13 +237,14 @@ router.post(
       accountant: ["manager", "accountant"],
       craftsman: ["manager", "accountant"],
       project: ["manager", "owner"],
+      project_costs: ["manager", "owner"],
       logs: ["manager"],
     };
     if (!allowed[d.reportType]?.includes(role)) {
       res.status(403).json({ message: "لا تملك صلاحية لهذا التقرير" });
       return;
     }
-    if (d.reportType === "project" && role === "owner") {
+    if ((d.reportType === "project" || d.reportType === "project_costs") && role === "owner") {
       const ownerProjects = await getUserProjectIds(req.user!.id);
       if (!d.projectId || !ownerProjects.includes(d.projectId)) {
         res.status(403).json({ message: "لا تملك صلاحية لهذا المشروع" });
@@ -375,6 +376,32 @@ router.post(
           ["المستحق", fmt(r.totalEarned)],
           ["المدفوع", fmt(r.totalPaid)],
           ["المتبقي", fmt(r.remaining)],
+        ],
+      });
+    } else if (d.reportType === "project_costs" && d.projectId) {
+      const [project] = await db.select().from(projectsTable).where(eq(projectsTable.id, d.projectId));
+      if (!project) {
+        res.status(404).json({ message: "المشروع غير موجود" });
+        return;
+      }
+      const costs = await db
+        .select()
+        .from(costsTable)
+        .where(eq(costsTable.projectId, d.projectId))
+        .orderBy(desc(costsTable.date), desc(costsTable.id));
+      const total = costs.reduce((sum, cost) => sum + signedCostAmount(cost), 0);
+      tables.push({
+        title: `مصاريف وفواتير مشروع: ${project.name}`,
+        headers: ["التاريخ", "النوع", "الوصف", "المبلغ"],
+        rows: costs.map((cost) => [
+          String(cost.date),
+          cost.isReturned ? "مرتجع تكلفة/فاتورة" : "تكلفة/فاتورة",
+          cost.description,
+          fmt(signedCostAmount(cost)),
+        ]),
+        summary: [
+          ["عدد السجلات", String(costs.length)],
+          ["إجمالي المصاريف والفواتير", fmt(total)],
         ],
       });
     } else if (d.reportType === "project" && d.projectId) {

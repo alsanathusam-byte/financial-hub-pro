@@ -2091,7 +2091,7 @@ export const GetDashboardResponse = zod.object({
  * @summary Export a report as Excel or PDF; returns a download URL
  */
 export const ExportReportBody = zod.object({
-  "reportType": zod.enum(['supervisor', 'accountant', 'project', 'craftsman', 'logs']),
+  "reportType": zod.enum(['supervisor', 'accountant', 'project', 'project_costs', 'craftsman', 'logs']),
   "format": zod.enum(['xlsx', 'pdf']),
   "from": zod.string().optional(),
   "to": zod.string().optional(),
