@@ -131,7 +131,7 @@ export default function FormworkHome() {
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         {/* Label row + filter toggle */}
         <View style={styles.headerTop}>
-          <Text style={[styles.headerLabel, { color: colors.mutedForeground }]}>إجمالي المنجز</Text>
+          <Text style={[styles.headerLabel, { color: colors.mutedForeground }]}>المتبقي لك</Text>
           <Pressable
             style={[styles.filterToggleBtn, {
               backgroundColor: isFiltered ? colors.primary + '18' : colors.secondary,
@@ -167,7 +167,9 @@ export default function FormworkHome() {
           </View>
         )}
 
-        <Text style={[styles.balance, { color: colors.primary }]}>{formatJOD(report?.totalWork ?? 0)}</Text>
+        <Text style={[styles.balance, { color: (report?.remaining ?? 0) > 0 ? colors.accent : colors.mutedForeground }]}>
+          {formatJOD(report?.remaining ?? 0)}
+        </Text>
 
         {/* Breakdown: entries vs costs */}
         {(report?.totalEntries != null || report?.totalCosts != null) && (
@@ -193,9 +195,9 @@ export default function FormworkHome() {
           </View>
           <View style={[styles.divider, { backgroundColor: colors.border }]} />
           <View style={styles.statCol}>
-            <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>المتبقي لك</Text>
-            <Text style={[styles.statValue, { color: (report?.remaining ?? 0) > 0 ? colors.accent : colors.mutedForeground }]}>
-              {formatJOD(report?.remaining ?? 0)}
+            <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>المجموع الكلي</Text>
+            <Text style={[styles.statValue, { color: colors.primary }]}>
+              {formatJOD(report?.totalWork ?? 0)}
             </Text>
           </View>
         </View>

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, Linking, Modal, TextInput, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, FlatList, RefreshControl, ActivityIndicator, Pressable, Linking, Modal, TextInput, Alert } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { DayPickerDropdown } from '@/components/DayPickerDropdown';
 import {
@@ -146,7 +146,17 @@ export default function FormworkReportsScreen() {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.background }]}
+      contentContainerStyle={styles.scrollContent}
+      refreshControl={
+        <RefreshControl
+          refreshing={isRefetching}
+          onRefresh={refetch}
+          colors={[colors.primary]}
+        />
+      }
+    >
       {/* Summary + Export */}
       <View style={[styles.summaryCard, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
         {/* Main totals row */}
@@ -281,13 +291,8 @@ export default function FormworkReportsScreen() {
       </View>
 
       {activeTab === 'workers' && (
-        <FlatList
-          data={report?.workerTotals}
-          keyExtractor={(item) => `w_${item.craftsmanId}`}
-          contentContainerStyle={styles.listContent}
-          onRefresh={refetch}
-          refreshing={isRefetching}
-          renderItem={({ item }) => (
+        <View style={styles.listContent}>
+          {(report?.workerTotals?.length ?? 0) > 0 ? report?.workerTotals?.map((item) => (
             <View style={[styles.transactionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <View style={[styles.iconContainer, { backgroundColor: colors.primary + '1A' }]}>
                 <Feather name="user" size={20} color={colors.primary} />
@@ -304,46 +309,42 @@ export default function FormworkReportsScreen() {
                 </Text>
               </View>
             </View>
-          )}
-          ListEmptyComponent={
+          )) : (
             <View style={styles.emptyState}>
               <Feather name="users" size={48} color={colors.mutedForeground} style={{ marginBottom: 16 }} />
               <Text style={[styles.emptyTitle, { color: colors.foreground }]}>لا يوجد عمال</Text>
             </View>
-          }
-        />
+          )}
+        </View>
       )}
 
       {activeTab === 'entries' && (
-        <FlatList
-          data={report?.formworkEntries as FormworkEntryItem[] | undefined}
-          keyExtractor={(item) => `e_${item.id}`}
-          contentContainerStyle={styles.listContent}
-          onRefresh={refetch}
-          refreshing={isRefetching}
-          renderItem={({ item }) => (
+        <View style={styles.listContent}>
+          {((report?.formworkEntries?.length ?? 0) > 0 ? report?.formworkEntries : [])?.map((item) => {
+            const entry = item as FormworkEntryItem;
+            return (
             <View style={[styles.transactionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <View style={[styles.iconContainer, { backgroundColor: colors.primary + '1A' }]}>
                 <Feather name="clock" size={20} color={colors.primary} />
               </View>
               <View style={styles.transactionContent}>
                 <View style={styles.transactionHeader}>
-                  <Text style={[styles.transactionTitle, { color: colors.foreground }]}>{item.craftsmanName}</Text>
+                  <Text style={[styles.transactionTitle, { color: colors.foreground }]}>{entry.craftsmanName}</Text>
                   <Text style={[styles.transactionAmount, { color: colors.foreground }]}>
-                    {formatJOD(item.days * item.dailyWage + item.extraAmount)}
+                    {formatJOD(entry.days * entry.dailyWage + entry.extraAmount)}
                   </Text>
                 </View>
                 <Text style={[styles.transactionSubtitle, { color: colors.mutedForeground }]}>
-                  {format(new Date(item.date), 'dd MMM yyyy', { locale: ar })} • {item.projectName}
+                  {format(new Date(entry.date), 'dd MMM yyyy', { locale: ar })} • {entry.projectName}
                 </Text>
                 <View style={{ flexDirection: 'row', gap: 12, marginTop: 4 }}>
-                  <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground }}>{item.days} أيام</Text>
-                  <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground }}>يومية: {item.dailyWage}</Text>
-                  {item.extraAmount > 0 && <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.accent }}>إضافي: {item.extraAmount}</Text>}
+                  <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground }}>{entry.days} أيام</Text>
+                  <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground }}>يومية: {entry.dailyWage}</Text>
+                  {entry.extraAmount > 0 && <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.accent }}>إضافي: {entry.extraAmount}</Text>}
                 </View>
                 <View style={{ marginTop: 6, alignSelf: 'flex-start' }}>
-                  <Text style={{ fontFamily: 'Cairo_600SemiBold', fontSize: 11, color: item.status === 'submitted' ? '#10B981' : colors.mutedForeground, backgroundColor: item.status === 'submitted' ? '#10B9811A' : colors.muted, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 }}>
-                    {item.status === 'submitted' ? 'معتمد' : 'مسودة'}
+                  <Text style={{ fontFamily: 'Cairo_600SemiBold', fontSize: 11, color: entry.status === 'submitted' ? '#10B981' : colors.mutedForeground, backgroundColor: entry.status === 'submitted' ? '#10B9811A' : colors.muted, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 }}>
+                    {entry.status === 'submitted' ? 'معتمد' : 'مسودة'}
                   </Text>
                 </View>
 
@@ -351,14 +352,14 @@ export default function FormworkReportsScreen() {
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
                   <Pressable
                     style={[styles.actionBtn, { backgroundColor: colors.primary + '15', borderColor: colors.primary + '40' }]}
-                    onPress={() => openEditModal(item)}
+                    onPress={() => openEditModal(entry)}
                   >
                     <Feather name="edit-2" size={13} color={colors.primary} />
                     <Text style={[styles.actionBtnText, { color: colors.primary }]}>تعديل</Text>
                   </Pressable>
                   <Pressable
                     style={[styles.actionBtn, { backgroundColor: colors.destructive + '15', borderColor: colors.destructive + '40' }]}
-                    onPress={() => handleDelete(item)}
+                    onPress={() => handleDelete(entry)}
                   >
                     <Feather name="trash-2" size={13} color={colors.destructive} />
                     <Text style={[styles.actionBtnText, { color: colors.destructive }]}>حذف</Text>
@@ -366,14 +367,14 @@ export default function FormworkReportsScreen() {
                 </View>
               </View>
             </View>
-          )}
-          ListEmptyComponent={
+            );
+          }) : (
             <View style={styles.emptyState}>
               <Feather name="file-text" size={48} color={colors.mutedForeground} style={{ marginBottom: 16 }} />
               <Text style={[styles.emptyTitle, { color: colors.foreground }]}>لا يوجد يوميات</Text>
             </View>
-          }
-        />
+          )}
+        </View>
       )}
 
       {/* Edit Modal */}
@@ -450,13 +451,14 @@ export default function FormworkReportsScreen() {
           </Pressable>
         </View>
       </Modal>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   container: { flex: 1 },
+  scrollContent: { paddingBottom: 40 },
   summaryCard: { padding: 20, borderBottomWidth: 1 },
   summaryRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 },
   summaryCol: { alignItems: 'center' },
