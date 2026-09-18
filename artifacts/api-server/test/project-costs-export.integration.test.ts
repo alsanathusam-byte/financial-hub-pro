@@ -21,6 +21,8 @@ import {
   pourEntriesTable,
   projectsTable,
   sessionsTable,
+  supplierPaymentsTable,
+  suppliersTable,
   usersTable,
 } from "@workspace/db";
 
@@ -34,6 +36,7 @@ let authToken: string;
 let managerId: number;
 let projectId: number;
 let craftsmanId: number;
+let supplierId: number;
 let costIds: number[] = [];
 
 async function jsonRequest(pathname: string, init: RequestInit = {}): Promise<{
@@ -50,11 +53,11 @@ async function jsonRequest(pathname: string, init: RequestInit = {}): Promise<{
   };
 }
 
-async function downloadExport(format: "pdf" | "xlsx"): Promise<Buffer> {
+async function downloadExport(reportType: "project" | "project_costs", format: "pdf" | "xlsx"): Promise<Buffer> {
   const response = await jsonRequest("/api/reports/export", {
     method: "POST",
     body: JSON.stringify({
-      reportType: "project_costs",
+      reportType,
       projectId,
       format,
     }),
@@ -101,6 +104,10 @@ describe("project costs export", () => {
       active: true,
     }).returning({ id: craftsmenTable.id });
     craftsmanId = craftsman!.id;
+    const [supplier] = await db.insert(suppliersTable).values({
+      name: `Export test supplier ${randomUUID()}`,
+    }).returning({ id: suppliersTable.id });
+    supplierId = supplier!.id;
 
     const costs = await db.insert(costsTable).values([
       {
@@ -143,6 +150,24 @@ describe("project costs export", () => {
       status: "submitted",
       createdBy: managerId,
     });
+    await db.insert(supplierPaymentsTable).values([
+      {
+        supplierId,
+        projectId,
+        date: "2026-09-16",
+        amount: "45",
+        notes: "linked supplier payment",
+        createdBy: managerId,
+      },
+      {
+        supplierId,
+        projectId: null,
+        date: "2026-09-17",
+        amount: "99",
+        notes: "general supplier payment - must not be exported",
+        createdBy: managerId,
+      },
+    ]);
 
     authToken = randomUUID();
     await db.insert(sessionsTable).values({
@@ -166,9 +191,11 @@ describe("project costs export", () => {
     await db.delete(costsTable).where(inArray(costsTable.id, costIds));
     await db.delete(formworkEntriesTable).where(eq(formworkEntriesTable.projectId, projectId));
     await db.delete(pourEntriesTable).where(eq(pourEntriesTable.projectId, projectId));
+    await db.delete(supplierPaymentsTable).where(eq(supplierPaymentsTable.supplierId, supplierId));
     await db.delete(logsTable).where(eq(logsTable.userId, managerId));
     await db.delete(sessionsTable).where(eq(sessionsTable.userId, managerId));
     await db.delete(craftsmenTable).where(eq(craftsmenTable.id, craftsmanId));
+    await db.delete(suppliersTable).where(eq(suppliersTable.id, supplierId));
     await db.delete(usersTable).where(eq(usersTable.id, managerId));
     await db.delete(projectsTable).where(eq(projectsTable.id, projectId));
     await pool.end();
@@ -176,8 +203,8 @@ describe("project costs export", () => {
 
   test("exports only project costs with returned amounts signed negatively in PDF and Excel", async () => {
     const [pdf, xlsx] = await Promise.all([
-      downloadExport("pdf"),
-      downloadExport("xlsx"),
+      downloadExport("project_costs", "pdf"),
+      downloadExport("project_costs", "xlsx"),
     ]);
 
     const pdfText = await extractPdfText(pdf);
@@ -208,5 +235,34 @@ describe("project costs export", () => {
 
     const exportedCostRows = sheet.getRows(4, 2)?.map((row) => row.values).filter(Boolean) ?? [];
     assert.equal(exportedCostRows.length, 2);
+  });
+
+  test("exports project-linked supplier payments in PDF and Excel without general payments", async () => {
+    const [pdf, xlsx] = await Promise.all([
+      downloadExport("project", "pdf"),
+      downloadExport("project", "xlsx"),
+    ]);
+
+    const pdfText = await extractPdfText(pdf);
+    assert.match(pdfText, /Export test supplier/);
+    assert.match(pdfText, /linked supplier payment/);
+    assert.doesNotMatch(pdfText, /general supplier payment - must not be exported/);
+    assert.match(pdfText, /45\.000|000\.54/);
+
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(xlsx);
+    const workbookText = workbook.worksheets
+      .flatMap((sheet) => sheet.getSheetValues())
+      .flat()
+      .filter((value): value is string | number => typeof value === "string" || typeof value === "number")
+      .map(String)
+      .join("\n");
+    assert.match(workbookText, /دفعات الموردين في مشروع/);
+    assert.match(workbookText, /Export test supplier/);
+    assert.match(workbookText, /linked supplier payment/);
+    assert.doesNotMatch(workbookText, /general supplier payment - must not be exported/);
+    assert.match(workbookText, /45\.000/);
+    assert.match(workbookText, /إجمالي دفعات الموردين/);
+    assert.match(workbookText, /45\.000/);
   });
 });

@@ -466,12 +466,22 @@ router.post(
       const costs = await db.select().from(costsTable).where(eq(costsTable.projectId, d.projectId));
       const fw = await db.select().from(formworkEntriesTable).where(eq(formworkEntriesTable.projectId, d.projectId));
       const pours = await db.select().from(pourEntriesTable).where(eq(pourEntriesTable.projectId, d.projectId));
+      const [supplierPayments, suppliers] = await Promise.all([
+        db
+          .select()
+          .from(supplierPaymentsTable)
+          .where(eq(supplierPaymentsTable.projectId, d.projectId))
+          .orderBy(desc(supplierPaymentsTable.date), desc(supplierPaymentsTable.id)),
+        db.select({ id: suppliersTable.id, name: suppliersTable.name }).from(suppliersTable),
+      ]);
+      const supplierNames = new Map(suppliers.map((supplier) => [supplier.id, supplier.name]));
       const totalMaterials = costs.reduce((s, c) => s + signedCostAmount(c), 0);
       const totalFormwork = fw.reduce(
         (s, e) => e.movedToCosts ? s : s + Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount),
         0,
       );
       const totalPours = pours.reduce((s, e) => e.movedToCosts ? s : s + Number(e.cost), 0);
+      const totalSupplierPayments = supplierPayments.reduce((s, payment) => s + Number(payment.amount), 0);
       tables.push({
         title: `تقرير مشروع: ${project.name}`,
         headers: ["التاريخ", "البند", "الوصف", "المبلغ"],
@@ -491,6 +501,17 @@ router.post(
           ["الصب", fmt(totalPours)],
           ["الإجمالي", fmt(totalMaterials + totalFormwork + totalPours)],
         ],
+      });
+      tables.push({
+        title: `دفعات الموردين في مشروع: ${project.name}`,
+        headers: ["اسم المورد", "التاريخ", "المبلغ", "ملاحظات"],
+        rows: supplierPayments.map((payment) => [
+          supplierNames.get(payment.supplierId) ?? "",
+          String(payment.date),
+          fmt(Number(payment.amount)),
+          String(payment.notes ?? ""),
+        ]),
+        summary: [["إجمالي دفعات الموردين", fmt(totalSupplierPayments)]],
       });
     } else if (d.reportType === "logs") {
       const logs = await db.select().from(logsTable).orderBy(desc(logsTable.createdAt)).limit(1000);
