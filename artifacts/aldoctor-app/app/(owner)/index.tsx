@@ -1,24 +1,35 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable } from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import { CostEntry, useListProjects } from '@workspace/api-client-react';
-import { useRouter } from 'expo-router';
+import { CostEntry, useExportReport, ExportRequestFormat, ExportRequestReportType, useListProjects } from '@workspace/api-client-react';
 import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { useAuth } from '@/contexts/AuthContext';
 import { useQueries } from '@tanstack/react-query';
-import { getGetProjectSummaryQueryOptions } from '@workspace/api-client-react';
+import { getGetProjectSummaryQueryOptions, getListCostInquiriesQueryOptions } from '@workspace/api-client-react';
+import { CostDetailsModal } from '@/components/CostDetailsModal';
+import { InvoiceImageViewer } from '@/components/InvoiceImageViewer';
+import { OwnerCostNoteModal } from '@/components/OwnerCostNoteModal';
+import { CostInquiryThread } from '@/components/CostInquiryThread';
 
 export default function OwnerProjectsScreen() {
   const colors = useColors();
-  const router = useRouter();
   const { user } = useAuth();
   
   const { data: projects, isLoading, refetch, isRefetching } = useListProjects();
   const projectSummaryQueries = useQueries({
     queries: (projects ?? []).map((project) => getGetProjectSummaryQueryOptions(project.id)),
   });
+  const inquiryQueries = useQueries({
+    queries: (projects ?? []).map((project) => getListCostInquiriesQueryOptions(project.id)),
+  });
+  const exportMutation = useExportReport();
+  const listRef = useRef<FlatList<any>>(null);
+  const [viewingCostDetails, setViewingCostDetails] = useState<CostEntry | null>(null);
+  const [noteCost, setNoteCost] = useState<CostEntry | null>(null);
+  const [viewingInvoiceImages, setViewingInvoiceImages] = useState<string[] | null>(null);
+  const [invoiceImageIndex, setInvoiceImageIndex] = useState(0);
 
   const formatJOD = (amount: number) => {
     return `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
@@ -37,6 +48,24 @@ export default function OwnerProjectsScreen() {
       projectName: projects?.[index]?.name ?? cost.projectName ?? '',
     })),
   );
+  const inquiries = inquiryQueries.flatMap((query) => query.data ?? []);
+  const refetchInquiries = () => {
+    inquiryQueries.forEach((query) => {
+      void query.refetch();
+    });
+  };
+  const selectedInquiry = noteCost
+    ? inquiries.find((inquiry) => inquiry.costId === noteCost.id)
+    : undefined;
+
+  const handleExport = (formatType: ExportRequestFormat) => {
+    exportMutation.mutate({
+      data: {
+        reportType: 'owner_costs' as ExportRequestReportType,
+        format: formatType,
+      },
+    });
+  };
 
   if (isLoading) {
     return (
@@ -54,6 +83,7 @@ export default function OwnerProjectsScreen() {
       </View>
 
       <FlatList
+        ref={listRef}
         data={expenseRows}
         keyExtractor={(item) => `${item.projectId}-${item.cost.id}`}
         contentContainerStyle={styles.listContent}
@@ -76,6 +106,31 @@ export default function OwnerProjectsScreen() {
               </View>
             </View>
             <Text style={[styles.sectionTitle, { color: colors.foreground }]}>المصاريف والفواتير</Text>
+            <View style={styles.headerActions}>
+              <Pressable
+                onPress={() => handleExport('pdf' as ExportRequestFormat)}
+                disabled={exportMutation.isPending}
+                style={[styles.exportButton, { borderColor: colors.border, backgroundColor: colors.card }]}
+              >
+                <Feather name="file-text" size={16} color={colors.primary} />
+                <Text style={[styles.exportButtonText, { color: colors.primary }]}>PDF</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => handleExport('xlsx' as ExportRequestFormat)}
+                disabled={exportMutation.isPending}
+                style={[styles.exportButton, { borderColor: colors.border, backgroundColor: colors.card }]}
+              >
+                <Feather name="grid" size={16} color={colors.primary} />
+                <Text style={[styles.exportButtonText, { color: colors.primary }]}>Excel</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => listRef.current?.scrollToEnd({ animated: true })}
+                style={[styles.notesButton, { backgroundColor: colors.primary + '12', borderColor: colors.primary + '35' }]}
+              >
+                <Feather name="message-circle" size={16} color={colors.primary} />
+                <Text style={[styles.exportButtonText, { color: colors.primary }]}>الملاحظات السابقة</Text>
+              </Pressable>
+            </View>
           </View>
         }
         renderItem={({ item }) => (
@@ -84,7 +139,7 @@ export default function OwnerProjectsScreen() {
             projectName={item.projectName}
             colors={colors}
             formatJOD={formatJOD}
-            onPress={() => router.push(`/(owner)/${item.projectId}`)}
+            onPress={() => setViewingCostDetails(item.cost)}
           />
         )}
         ListEmptyComponent={
@@ -96,9 +151,76 @@ export default function OwnerProjectsScreen() {
             </Text>
           </View>
         }
+        ListFooterComponent={
+          <View style={styles.notesSection}>
+            <Text style={[styles.notesTitle, { color: colors.foreground }]}>ملاحظات المالك</Text>
+            <Text style={[styles.notesSubtitle, { color: colors.mutedForeground }]}>
+              ملاحظاتك وردود الإدارة على المصاريف والفواتير
+            </Text>
+            {inquiries.map((inquiry) => (
+              <CostInquiryThread
+                key={inquiry.id}
+                inquiry={inquiry}
+                colors={colors}
+                canReply
+                onUpdated={refetchInquiries}
+              />
+            ))}
+            {inquiries.length === 0 && (
+              <View style={[styles.emptyNotes, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <Feather name="message-circle" size={24} color={colors.mutedForeground} />
+                <Text style={[styles.emptyNotesText, { color: colors.mutedForeground }]}>
+                  لا توجد ملاحظات سابقة
+                </Text>
+              </View>
+            )}
+          </View>
+        }
+      />
+
+      <CostDetailsModal
+        cost={viewingCostDetails}
+        colors={colors}
+        formatJOD={formatJOD}
+        visible={viewingCostDetails !== null}
+        onClose={() => setViewingCostDetails(null)}
+        onAskInquiry={() => {
+          if (viewingCostDetails) {
+            setNoteCost(viewingCostDetails);
+            setViewingCostDetails(null);
+          }
+        }}
+        onViewInvoice={(invoiceIndex, invoicePhotoUrl) => {
+          const urls = viewingCostDetails ? invoiceUrlsForCost(viewingCostDetails) : [];
+          if (urls.length === 0) return;
+          const matchingIndex = invoicePhotoUrl ? urls.indexOf(invoicePhotoUrl) : -1;
+          setInvoiceImageIndex(Math.min(Math.max(matchingIndex >= 0 ? matchingIndex : invoiceIndex, 0), urls.length - 1));
+          setViewingInvoiceImages(urls);
+        }}
+      />
+      <OwnerCostNoteModal
+        cost={noteCost}
+        inquiry={selectedInquiry}
+        colors={colors}
+        visible={noteCost !== null}
+        onClose={() => setNoteCost(null)}
+        onSent={refetchInquiries}
+      />
+      <InvoiceImageViewer
+        visible={viewingInvoiceImages !== null}
+        images={viewingInvoiceImages}
+        initialIndex={invoiceImageIndex}
+        colors={colors}
+        onIndexChange={setInvoiceImageIndex}
+        onClose={() => setViewingInvoiceImages(null)}
       />
     </View>
   );
+}
+
+function invoiceUrlsForCost(cost: CostEntry): string[] {
+  if (cost.invoicePhotoUrls && cost.invoicePhotoUrls.length > 0) return cost.invoicePhotoUrls;
+  return cost.invoicePhotoUrl ? [cost.invoicePhotoUrl] : [];
 }
 
 function OwnerExpenseRow({
@@ -159,6 +281,10 @@ const styles = StyleSheet.create({
   marginLabel: { fontFamily: 'Cairo_400Regular', fontSize: 13 },
   marginValue: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
   sectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 19, marginBottom: 12, textAlign: 'right' },
+  headerActions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 18 },
+  exportButton: { flex: 1, minWidth: 88, minHeight: 42, borderWidth: 1, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  notesButton: { minHeight: 42, paddingHorizontal: 12, borderWidth: 1, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  exportButtonText: { fontFamily: 'Cairo_700Bold', fontSize: 12 },
   expenseRow: { borderWidth: 1, borderRadius: 14, padding: 15, marginBottom: 11 },
   expenseRowMain: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   expenseName: { fontFamily: 'Cairo_700Bold', fontSize: 15, textAlign: 'left' },
@@ -169,5 +295,10 @@ const styles = StyleSheet.create({
   returnedLabel: { fontFamily: 'Cairo_700Bold', fontSize: 12 },
   emptyState: { alignItems: 'center', justifyContent: 'center', paddingVertical: 64, paddingHorizontal: 32 },
   emptyTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18, marginBottom: 8 },
-  emptySubtitle: { fontFamily: 'Cairo_400Regular', fontSize: 14, lineHeight: 22 }
+  emptySubtitle: { fontFamily: 'Cairo_400Regular', fontSize: 14, lineHeight: 22 },
+  notesSection: { marginTop: 18, paddingTop: 18, borderTopWidth: 1, borderTopColor: '#00000012' },
+  notesTitle: { fontFamily: 'Cairo_700Bold', fontSize: 19, textAlign: 'right' },
+  notesSubtitle: { fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'right', marginTop: 4, marginBottom: 12 },
+  emptyNotes: { minHeight: 100, borderWidth: 1, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 6 },
+  emptyNotesText: { fontFamily: 'Cairo_400Regular', fontSize: 13 }
 });

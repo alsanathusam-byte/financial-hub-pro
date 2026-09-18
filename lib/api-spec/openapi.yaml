@@ -1949,7 +1949,7 @@ components:
       properties:
         reportType:
           type: string
-          enum: [supervisor, accountant, project, project_costs, craftsman, logs]
+          enum: [supervisor, accountant, project, project_costs, owner_costs, craftsman, logs]
         format:
           type: string
           enum: [xlsx, pdf]

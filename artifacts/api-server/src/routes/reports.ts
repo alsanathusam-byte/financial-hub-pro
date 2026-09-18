@@ -3,7 +3,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { Router, type IRouter, type Response } from "express";
-import { and, count, sum, eq, desc, gte, lte, ne, notInArray, or } from "drizzle-orm";
+import { and, count, sum, eq, desc, gte, lte, ne, notInArray, or, inArray } from "drizzle-orm";
 import {
   db,
   costsTable,
@@ -238,6 +238,7 @@ router.post(
       craftsman: ["manager", "accountant"],
       project: ["manager", "owner"],
       project_costs: ["manager", "owner"],
+      owner_costs: ["owner"],
       logs: ["manager"],
     };
     if (!allowed[d.reportType]?.includes(role)) {
@@ -376,6 +377,58 @@ router.post(
           ["المستحق", fmt(r.totalEarned)],
           ["المدفوع", fmt(r.totalPaid)],
           ["المتبقي", fmt(r.remaining)],
+        ],
+      });
+    } else if (d.reportType === "owner_costs" && role === "owner") {
+      const ownerProjectIds = await getUserProjectIds(req.user!.id);
+      const projectRows = ownerProjectIds.length
+        ? await db
+            .select({ id: projectsTable.id, name: projectsTable.name })
+            .from(projectsTable)
+            .where(inArray(projectsTable.id, ownerProjectIds))
+        : [];
+      const projectNames = new Map(projectRows.map((project) => [project.id, project.name]));
+      const formworkSupervisors = await db
+        .select({ id: usersTable.id })
+        .from(usersTable)
+        .where(eq(usersTable.role, "formwork_supervisor"));
+      const formworkSupervisorIds = formworkSupervisors.map((user) => user.id);
+      const costs = ownerProjectIds.length
+        ? await db
+            .select()
+            .from(costsTable)
+            .where(and(
+              inArray(costsTable.projectId, ownerProjectIds),
+              formworkSupervisorIds.length
+                ? or(
+                    eq(costsTable.movedToCosts, true),
+                    and(
+                      ne(costsTable.category, "labor"),
+                      notInArray(costsTable.createdBy, formworkSupervisorIds),
+                    ),
+                  )!
+                : or(eq(costsTable.movedToCosts, true), ne(costsTable.category, "labor"))!,
+            ))
+            .orderBy(desc(costsTable.date), desc(costsTable.id))
+        : [];
+      const total = costs.reduce((sum, cost) => sum + signedCostAmount(cost), 0);
+      const profitMargin = Number(req.user!.profitMargin ?? 0);
+      const totalWithMargin = total + (total * profitMargin) / 100;
+      tables.push({
+        title: "مصاريف وفواتير المالك",
+        headers: ["التاريخ", "المشروع", "النوع", "الوصف", "المبلغ"],
+        rows: costs.map((cost) => [
+          String(cost.date),
+          projectNames.get(cost.projectId) ?? "",
+          cost.isReturned ? "مرتجع فاتورة/مصروف" : "فاتورة/مصروف",
+          cost.description,
+          fmt(signedCostAmount(cost)),
+        ]),
+        summary: [
+          ["عدد السجلات", String(costs.length)],
+          ["إجمالي المصاريف والفواتير", fmt(total)],
+          ["نسبة المرابحة", `${profitMargin}%`],
+          ["الإجمالي بعد المرابحة", fmt(totalWithMargin)],
         ],
       });
     } else if (d.reportType === "project_costs" && d.projectId) {
