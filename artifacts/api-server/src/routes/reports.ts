@@ -229,12 +229,11 @@ router.get(
 const fmt = (n: number): string => n.toFixed(3);
 
 const COST_EXPORT_HEADERS = [
-  "رقم البند",
-  "تاريخ البند",
   "وصف البند",
-  "كمية البند",
-  "السعر الفردي",
+  "الكمية",
+  "السعر الإفرادي",
   "السعر الإجمالي",
+  "التاريخ",
 ];
 
 function groupExportSubtotal(group: ApiCostInvoiceGroup, fallbackAmount: number, useFallback: boolean): number {
@@ -269,7 +268,7 @@ function costExportSections(
     const total = signedCostAmount(cost);
     return [{
       title: `سجل تكلفة — ${description}`,
-      rows: [[1, String(cost.date), description, "", "", fmt(total)]],
+      rows: [[description, "", "", fmt(total), String(cost.date)]],
       summary: [["المجموع الفرعي", fmt(total)]],
     }];
   }
@@ -277,21 +276,19 @@ function costExportSections(
   return groups.map((group, groupPosition) => {
     const subtotal = groupExportSubtotal(group, Number(cost.amount), groups.length === 1);
     const rows = group.items.length
-      ? group.items.map((item, itemIndex) => [
-          itemIndex + 1,
-          String(cost.date),
+      ? group.items.map((item) => [
           item.itemName,
           item.quantity ?? "",
           item.unitPrice === null ? "" : fmt(item.unitPrice),
           item.totalPrice === null ? "" : fmt(sign * item.totalPrice),
+          String(cost.date),
         ])
       : [[
-          1,
-          String(cost.date),
           `${description} — بدون تفاصيل بنود`,
           "",
           "",
           subtotal === 0 ? "" : fmt(sign * subtotal),
+          String(cost.date),
         ]];
     return {
       title: `فاتورة ${group.invoiceIndex + 1 || groupPosition + 1} — ${description}`,
@@ -572,7 +569,7 @@ router.post(
       const totalSupplierPayments = supplierPayments.reduce((s, payment) => s + Number(payment.amount), 0);
       const sections: ReportTableSection[] = [];
       appendCostSections(sections, costs, names);
-      const formworkRows = fw.filter((entry) => !entry.movedToCosts).map((entry, index) => {
+      const formworkRows = fw.filter((entry) => !entry.movedToCosts).map((entry) => {
         const days = Number(entry.days);
         const dailyWage = Number(entry.dailyWage);
         const extraAmount = Number(entry.extraAmount);
@@ -581,12 +578,11 @@ router.post(
           extraAmount > 0 ? `إضافي: ${fmt(extraAmount)}` : "",
         ].filter(Boolean).join(" — ");
         return [
-          index + 1,
-          String(entry.date),
           description,
           days,
           fmt(dailyWage),
           fmt(days * dailyWage + extraAmount),
+          String(entry.date),
         ];
       });
       if (formworkRows.length) {
@@ -596,13 +592,12 @@ router.post(
           summary: [["إجمالي الطوبار", fmt(totalFormwork)]],
         });
       }
-      const pourRows = pours.filter((entry) => !entry.movedToCosts).map((entry, index) => [
-        index + 1,
-        String(entry.date),
+      const pourRows = pours.filter((entry) => !entry.movedToCosts).map((entry) => [
         entry.description,
         "",
         "",
         fmt(Number(entry.cost)),
+        String(entry.date),
       ]);
       if (pourRows.length) {
         sections.push({

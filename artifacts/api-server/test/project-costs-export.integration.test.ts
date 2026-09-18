@@ -272,7 +272,7 @@ describe("project costs export", () => {
     assert.match(pdfText, /cement item/);
     assert.match(pdfText, /legacy item/);
     assert.doesNotMatch(pdfText, /pour only - must not be exported/);
-    // pdftotext exposes RTL currency values with the digit order reversed:
+    // pdftotext exposes RTL numeric values with the digit order reversed:
     // 8.000 becomes 000.8 and -7.000 becomes 000.7-.
     assert.match(pdfText, /000\.8/);
     assert.match(pdfText, /000\.7-/);
@@ -286,12 +286,11 @@ describe("project costs export", () => {
     const sheet = workbook.worksheets[0];
     assert(sheet);
     assert.deepEqual(sheet.getRow(3).values.slice(1), [
-      "رقم البند",
-      "تاريخ البند",
       "وصف البند",
-      "كمية البند",
-      "السعر الفردي",
+      "الكمية",
+      "السعر الإفرادي",
       "السعر الإجمالي",
+      "التاريخ",
     ]);
     const cellText = sheet.getSheetValues()
       .flat()
@@ -324,7 +323,7 @@ describe("project costs export", () => {
     ]);
 
     const pdfText = await extractPdfText(pdf);
-    assert.match(pdfText, /رقم البند/);
+    assert.doesNotMatch(pdfText, /رقم البند/);
     assert.match(pdfText, /Export test/);
     assert.match(pdfText, /craftsman/);
     assert.match(pdfText, /pour only/);
@@ -336,12 +335,11 @@ describe("project costs export", () => {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(xlsx);
     assert.deepEqual(workbook.worksheets[0]?.getRow(3).values.slice(1), [
-      "رقم البند",
-      "تاريخ البند",
       "وصف البند",
-      "كمية البند",
-      "السعر الفردي",
+      "الكمية",
+      "السعر الإفرادي",
       "السعر الإجمالي",
+      "التاريخ",
     ]);
     const workbookText = workbook.worksheets
       .flatMap((sheet) => sheet.getSheetValues())
@@ -380,12 +378,11 @@ describe("project costs export", () => {
     const sheet = workbook.worksheets[0];
     assert(sheet);
     assert.deepEqual(sheet.getRow(3).values.slice(1), [
-      "رقم البند",
-      "تاريخ البند",
       "وصف البند",
-      "كمية البند",
-      "السعر الفردي",
+      "الكمية",
+      "السعر الإفرادي",
       "السعر الإجمالي",
+      "التاريخ",
     ]);
     const workbookText = sheet.getSheetValues()
       .flat()
