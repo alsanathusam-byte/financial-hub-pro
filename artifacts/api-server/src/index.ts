@@ -2,7 +2,7 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import { seedManager } from "./lib/auth";
 import { startWhatsAppReportScheduler } from "./lib/whatsapp-reports";
-import { cleanupExpiredInvoiceImages } from "./routes/finance";
+import { cleanupExpiredInvoiceImages, migrateLegacyInvoiceImages } from "./routes/finance";
 
 seedManager()
   .catch((err) => {
@@ -39,15 +39,17 @@ app.listen(port, (err) => {
     if (cleanupRunning) return;
     cleanupRunning = true;
     try {
-      const result = await cleanupExpiredInvoiceImages();
-      logger.info(result, "Invoice storage cleanup completed");
+      const migration = await migrateLegacyInvoiceImages();
+      logger.info(migration, "Invoice image migration completed");
+      const cleanup = await cleanupExpiredInvoiceImages();
+      logger.info(cleanup, "Invoice storage cleanup completed");
     } catch (cleanupError) {
       logger.error({ err: cleanupError }, "Invoice storage cleanup failed");
     } finally {
       cleanupRunning = false;
     }
   };
-  const cleanupTimer = setInterval(runInvoiceStorageCleanup, 24 * 60 * 60 * 1000);
-  cleanupTimer.unref();
+  const invoiceStorageTimer = setInterval(runInvoiceStorageCleanup, 24 * 60 * 60 * 1000);
+  invoiceStorageTimer.unref();
   setTimeout(runInvoiceStorageCleanup, 60 * 1000);
 });

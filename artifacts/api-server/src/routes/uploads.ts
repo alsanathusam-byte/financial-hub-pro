@@ -102,7 +102,9 @@ router.post(
       res.status(400).json({ message: "حجم الصورة غير صالح" });
       return;
     }
-    const key = await saveObject("invoices", buffer, parsed.data.mimeType, ext);
+    const key = await saveObject("invoices", buffer, parsed.data.mimeType, ext, {
+      metadata: { invoiceCompressionVersion: "1" },
+    });
     const base = `${req.protocol}://${req.get("host")}`;
     const name = key.slice("invoices/".length);
     res.status(201).json({ url: `${base}/api/objects/${key}?sig=${signObject(name)}` });

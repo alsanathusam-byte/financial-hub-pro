@@ -39,12 +39,17 @@ export async function saveObject(
   buffer: Buffer,
   contentType: string,
   extension: string,
+  options?: { metadata?: Record<string, string> },
 ): Promise<string> {
   const key = `${prefix}/${randomUUID()}${extension}`;
   const fullPath = `${getPrivateObjectDir()}/${key}`;
   const { bucketName, objectName } = parseObjectPath(fullPath);
   const file = objectStorageClient.bucket(bucketName).file(objectName);
-  await file.save(buffer, { contentType, resumable: false });
+  await file.save(buffer, {
+    contentType,
+    resumable: false,
+    metadata: options?.metadata ? { metadata: options.metadata } : undefined,
+  });
   return key;
 }
 
@@ -57,6 +62,20 @@ export function getObjectFile(key: string): File {
 
 export async function deleteObject(key: string): Promise<void> {
   await getObjectFile(key).delete({ ignoreNotFound: true });
+}
+
+export async function downloadObject(key: string): Promise<Buffer> {
+  const [buffer] = await getObjectFile(key).download();
+  return buffer;
+}
+
+/** Normalize invoice evidence to the same readable JPEG format used by the migration. */
+export async function compressInvoiceImage(buffer: Buffer): Promise<Buffer> {
+  const sharp = (await import("sharp")).default;
+  return sharp(buffer, { failOn: "error" })
+    .rotate()
+    .jpeg({ quality: 72, mozjpeg: true })
+    .toBuffer();
 }
 
 export function getStoredObjectKey(value: string): string | null {

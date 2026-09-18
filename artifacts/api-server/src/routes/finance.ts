@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Response } from "express";
-import { and, eq, gte, lte, desc, ne, sql, type SQL } from "drizzle-orm";
+import { and, eq, gte, lte, desc, isNull, ne, sql, type SQL } from "drizzle-orm";
 import {
   accountantPaymentsTable,
   craftsmenTable,
@@ -25,7 +25,17 @@ import {
 } from "@workspace/api-zod";
 import { requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
 import { addLog } from "../lib/audit";
-import { getStoredObjectKey, deleteObject, listObjects } from "../lib/storage";
+import {
+  compressInvoiceImage,
+  deleteObject,
+  downloadObject,
+  getObjectFile,
+  getStoredObjectKey,
+  listObjects,
+  saveObject,
+} from "../lib/storage";
+import { logger } from "../lib/logger";
+import { signObject } from "../lib/sign";
 import { lookupNames } from "./entries";
 
 function appendNotes(description: string, notes?: string | null): string {
@@ -93,6 +103,227 @@ export type ApiCostInvoiceGroup = {
 
 const INVOICE_MISMATCH_TOLERANCE = 0.01;
 const INVOICE_RETENTION_MS = 2 * 365 * 24 * 60 * 60 * 1000;
+const INVOICE_COMPRESSION_VERSION = "1";
+
+type InvoiceMigrationResult = {
+  scanned: number;
+  migrated: number;
+  skipped: number;
+  failed: number;
+  failures: Array<{ key: string; reason: string }>;
+};
+
+type InvoicePhotoRow = {
+  id: number;
+  invoicePhotoUrl: string | null;
+  invoiceGroups: string | null;
+  invoiceItems: string | null;
+};
+
+function replaceStoredInvoiceUrl(value: string, oldKey: string, newKey: string): string {
+  if (getStoredObjectKey(value) !== oldKey) return value;
+  const marker = "/api/objects/";
+  const markerIndex = value.indexOf(marker);
+  if (markerIndex < 0) return value;
+  const name = newKey.slice("invoices/".length);
+  return `${value.slice(0, markerIndex + marker.length)}${newKey}?sig=${signObject(name)}`;
+}
+
+function replacePhotoUrlsInValue(value: unknown, oldKey: string, newKey: string): { value: unknown; changed: boolean } {
+  if (typeof value === "string") {
+    const replaced = replaceStoredInvoiceUrl(value, oldKey, newKey);
+    return { value: replaced, changed: replaced !== value };
+  }
+  if (Array.isArray(value)) {
+    let changed = false;
+    const replaced = value.map((item) => {
+      const result = replacePhotoUrlsInValue(item, oldKey, newKey);
+      changed ||= result.changed;
+      return result.value;
+    });
+    return { value: replaced, changed };
+  }
+  if (value && typeof value === "object") {
+    let changed = false;
+    const replaced: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      const result = replacePhotoUrlsInValue(item, oldKey, newKey);
+      changed ||= result.changed;
+      replaced[key] = result.value;
+    }
+    return { value: replaced, changed };
+  }
+  return { value, changed: false };
+}
+
+function replacePhotoUrlsInSerializedValue(
+  serialized: string | null,
+  oldKey: string,
+  newKey: string,
+): string | null {
+  if (serialized === null) return null;
+  const direct = replaceStoredInvoiceUrl(serialized, oldKey, newKey);
+  if (direct !== serialized) return direct;
+  try {
+    const parsed: unknown = JSON.parse(serialized);
+    const replaced = replacePhotoUrlsInValue(parsed, oldKey, newKey);
+    return replaced.changed ? JSON.stringify(replaced.value) : serialized;
+  } catch {
+    return serialized;
+  }
+}
+
+function replacePhotoReferences(
+  row: InvoicePhotoRow,
+  oldKey: string,
+  newKey: string,
+): {
+  invoicePhotoUrl: string | null;
+  invoiceGroups: string | null;
+  invoiceItems: string | null;
+  changed: boolean;
+} {
+  const invoicePhotoUrl = replacePhotoUrlsInSerializedValue(row.invoicePhotoUrl, oldKey, newKey);
+  const invoiceGroups = replacePhotoUrlsInSerializedValue(row.invoiceGroups, oldKey, newKey);
+  const invoiceItems = replacePhotoUrlsInSerializedValue(row.invoiceItems, oldKey, newKey);
+  return {
+    invoicePhotoUrl,
+    invoiceGroups,
+    invoiceItems,
+    changed: invoicePhotoUrl !== row.invoicePhotoUrl
+      || invoiceGroups !== row.invoiceGroups
+      || invoiceItems !== row.invoiceItems,
+  };
+}
+
+let invoiceMigrationInFlight: Promise<InvoiceMigrationResult> | null = null;
+
+async function runLegacyInvoiceImageMigration(): Promise<InvoiceMigrationResult> {
+  let rows = await db
+    .select({
+      id: costsTable.id,
+      invoicePhotoUrl: costsTable.invoicePhotoUrl,
+      invoiceGroups: costsTable.invoiceGroups,
+      invoiceItems: costsTable.invoiceItems,
+      amount: costsTable.amount,
+    })
+    .from(costsTable);
+  const referencedKeys = [...new Set(rows.flatMap((row) => getStoredCostPhotoUrls(row)
+    .map(getStoredObjectKey)
+    .filter((key): key is string => Boolean(key))))];
+  let migrated = 0;
+  let skipped = 0;
+  let failed = 0;
+  const failures: Array<{ key: string; reason: string }> = [];
+
+  for (const oldKey of referencedKeys) {
+    try {
+      const sourceFile = getObjectFile(oldKey);
+      const [sourceMetadata] = await sourceFile.getMetadata();
+      if (sourceMetadata.metadata?.invoiceCompressionVersion === INVOICE_COMPRESSION_VERSION) {
+        skipped += 1;
+        continue;
+      }
+      const original = await downloadObject(oldKey);
+      const compressed = await compressInvoiceImage(original);
+      if (compressed.length >= original.length) {
+        await sourceFile.setMetadata({
+          metadata: {
+            ...(sourceMetadata.metadata ?? {}),
+            invoiceCompressionVersion: INVOICE_COMPRESSION_VERSION,
+            invoiceCompressionStatus: "already-optimal",
+          },
+        });
+        skipped += 1;
+        continue;
+      }
+
+      const newKey = await saveObject("invoices", compressed, "image/jpeg", ".jpg", {
+        metadata: {
+          invoiceCompressionVersion: INVOICE_COMPRESSION_VERSION,
+          invoiceCompressionSource: oldKey,
+        },
+      });
+      const [newMetadata] = await getObjectFile(newKey).getMetadata();
+      if (
+        newMetadata.contentType !== "image/jpeg"
+        || newMetadata.metadata?.invoiceCompressionVersion !== INVOICE_COMPRESSION_VERSION
+      ) {
+        await deleteObject(newKey);
+        throw new Error("النسخة المضغوطة لا تحمل بيانات عرض صالحة");
+      }
+
+      try {
+        await db.transaction(async (tx) => {
+          let updated = 0;
+          for (const row of rows) {
+            const replacement = replacePhotoReferences(row, oldKey, newKey);
+            if (!replacement.changed) continue;
+            const [updatedRow] = await tx
+              .update(costsTable)
+              .set({
+                invoicePhotoUrl: replacement.invoicePhotoUrl,
+                invoiceGroups: replacement.invoiceGroups,
+                invoiceItems: replacement.invoiceItems,
+              })
+              .where(and(
+                eq(costsTable.id, row.id),
+                row.invoicePhotoUrl === null
+                  ? isNull(costsTable.invoicePhotoUrl)
+                  : eq(costsTable.invoicePhotoUrl, row.invoicePhotoUrl),
+                row.invoiceGroups === null
+                  ? isNull(costsTable.invoiceGroups)
+                  : eq(costsTable.invoiceGroups, row.invoiceGroups),
+                row.invoiceItems === null
+                  ? isNull(costsTable.invoiceItems)
+                  : eq(costsTable.invoiceItems, row.invoiceItems),
+              ))
+              .returning({ id: costsTable.id });
+            if (!updatedRow) {
+              throw new Error(`تغير سجل التكلفة ${row.id} أثناء الترحيل`);
+            }
+            updated += 1;
+          }
+          if (updated === 0) {
+            throw new Error("لم يعد الملف مرتبطًا بسجل تكلفة");
+          }
+        });
+      } catch (error) {
+        await deleteObject(newKey).catch(() => undefined);
+        throw error;
+      }
+      rows = rows.map((row) => {
+        const replacement = replacePhotoReferences(row, oldKey, newKey);
+        return replacement.changed
+          ? { ...row, ...replacement }
+          : row;
+      });
+      migrated += 1;
+    } catch (error) {
+      failed += 1;
+      const reason = error instanceof Error ? error.message : String(error);
+      failures.push({ key: oldKey, reason });
+      logger.error({ err: error, invoiceObjectKey: oldKey }, "Invoice image migration skipped");
+    }
+  }
+
+  return {
+    scanned: referencedKeys.length,
+    migrated,
+    skipped,
+    failed,
+    failures,
+  };
+}
+
+export function migrateLegacyInvoiceImages(): Promise<InvoiceMigrationResult> {
+  if (!invoiceMigrationInFlight) {
+    invoiceMigrationInFlight = runLegacyInvoiceImageMigration().finally(() => {
+      invoiceMigrationInFlight = null;
+    });
+  }
+  return invoiceMigrationInFlight;
+}
 
 export async function cleanupExpiredInvoiceImages(): Promise<{ scanned: number; deleted: number }> {
   const rows = await db
@@ -123,6 +354,16 @@ export async function cleanupExpiredInvoiceImages(): Promise<{ scanned: number; 
 
   return { scanned: objects.length, deleted };
 }
+
+router.post(
+  "/invoice-storage/migrate",
+  requireAuth,
+  requireRole("manager"),
+  async (_req: AuthedRequest, res: Response): Promise<void> => {
+    const result = await migrateLegacyInvoiceImages();
+    res.json(result);
+  },
+);
 
 function roundMoney(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
