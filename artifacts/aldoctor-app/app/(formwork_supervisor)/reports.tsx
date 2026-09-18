@@ -137,6 +137,8 @@ export default function FormworkReportsScreen() {
     ]);
   };
 
+  const formworkEntries = report?.formworkEntries ?? [];
+
   if (isLoading) {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>
@@ -293,7 +295,7 @@ export default function FormworkReportsScreen() {
       {activeTab === 'workers' && (
         <View style={styles.listContent}>
           {(report?.workerTotals?.length ?? 0) > 0 ? report?.workerTotals?.map((item) => (
-            <View style={[styles.transactionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View key={`w_${item.craftsmanId}`} style={[styles.transactionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <View style={[styles.iconContainer, { backgroundColor: colors.primary + '1A' }]}>
                 <Feather name="user" size={20} color={colors.primary} />
               </View>
@@ -320,10 +322,10 @@ export default function FormworkReportsScreen() {
 
       {activeTab === 'entries' && (
         <View style={styles.listContent}>
-          {((report?.formworkEntries?.length ?? 0) > 0 ? report?.formworkEntries : [])?.map((item) => {
+          {formworkEntries.length > 0 ? formworkEntries.map((item) => {
             const entry = item as FormworkEntryItem;
             return (
-            <View style={[styles.transactionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View key={`e_${entry.id}`} style={[styles.transactionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <View style={[styles.iconContainer, { backgroundColor: colors.primary + '1A' }]}>
                 <Feather name="clock" size={20} color={colors.primary} />
               </View>
