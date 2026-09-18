@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { CostInquiry, useCreateCostInquiryMessage, useDeleteCostInquiry } from '@workspace/api-client-react';
-import { RecordingPresets, requestRecordingPermissionsAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
+import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useUploadAudioNote } from '@workspace/api-client-react';
 
@@ -35,6 +35,9 @@ export function CostInquiryThread({
   const [reply, setReply] = useState('');
   const [replyAudioUri, setReplyAudioUri] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+  const replyAudioUriRef = useRef<string | null>(null);
+  const recordingRef = useRef(false);
   const replyMutation = useCreateCostInquiryMessage();
   const uploadAudio = useUploadAudioNote();
   const recorder = useAudioRecorder(RecordingPresets.LOW_QUALITY);
@@ -42,48 +45,101 @@ export function CostInquiryThread({
   const deleteMutation = useDeleteCostInquiry();
 
   const startRecording = async () => {
+    if (recordingRef.current || isSending) return;
     const permission = await requestRecordingPermissionsAsync();
     if (!permission.granted) {
       Alert.alert('صلاحية الميكروفون مطلوبة', 'اسمح للتطبيق باستخدام الميكروفون لتسجيل الرد.');
       return;
     }
     try {
-      clearReplyAudio();
+      await clearReplyAudio();
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+        interruptionMode: 'doNotMix',
+        shouldRouteThroughEarpiece: false,
+      });
       await recorder.prepareToRecordAsync();
       recorder.record();
+      recordingRef.current = true;
       setRecording(true);
     } catch {
+      recordingRef.current = false;
+      setRecording(false);
+      await setAudioModeAsync({
+        allowsRecording: false,
+        playsInSilentMode: true,
+        interruptionMode: 'mixWithOthers',
+      }).catch(() => undefined);
       Alert.alert('تعذر بدء التسجيل', 'تحقق من صلاحية الميكروفون وحاول مرة أخرى.');
     }
   };
 
-  const clearReplyAudio = () => {
-    const uri = replyAudioUri;
+  const clearReplyAudio = async () => {
+    const uri = replyAudioUriRef.current;
+    replyAudioUriRef.current = null;
     setReplyAudioUri(null);
     if (uri) {
       replyPreviewPlayer.pause();
-      void FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
+      await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
     }
   };
 
+  useEffect(() => {
+    return () => {
+      let uri = replyAudioUriRef.current;
+      const cleanup = async () => {
+        if (recordingRef.current || recorder.isRecording) {
+          try {
+            await recorder.stop();
+            uri = uri ?? recorder.uri;
+          } catch {
+            // Cleanup is best effort when the screen is already being removed.
+          }
+        }
+        await setAudioModeAsync({
+          allowsRecording: false,
+          playsInSilentMode: true,
+          interruptionMode: 'mixWithOthers',
+        }).catch(() => undefined);
+        if (uri) {
+          await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
+        }
+      };
+      void cleanup();
+    };
+  }, [recorder]);
+
   const stopRecording = async () => {
+    if (!recordingRef.current && !recorder.isRecording) return;
     try {
       await recorder.stop();
-      setReplyAudioUri(recorder.uri);
-      setRecording(false);
+      const uri = recorder.uri;
+      if (!uri) throw new Error('Recording did not produce a local URI');
+      replyAudioUriRef.current = uri;
+      setReplyAudioUri(uri);
+      await setAudioModeAsync({
+        allowsRecording: false,
+        playsInSilentMode: true,
+        interruptionMode: 'mixWithOthers',
+      }).catch(() => undefined);
     } catch {
-      setRecording(false);
       Alert.alert('تعذر حفظ التسجيل', 'حاول تسجيل الرد مرة أخرى.');
+    } finally {
+      recordingRef.current = false;
+      setRecording(false);
     }
   };
 
   const sendReply = async () => {
     const message = reply.trim();
-    if ((!message && !replyAudioUri) || replyMutation.isPending || recording) return;
+    const currentAudioUri = replyAudioUriRef.current;
+    if ((!message && !currentAudioUri) || replyMutation.isPending || uploadAudio.isPending || recording || isSending) return;
+    setIsSending(true);
     try {
       let audioUrl: string | null = null;
-      if (replyAudioUri) {
-        const audioBase64 = await FileSystem.readAsStringAsync(replyAudioUri, {
+      if (currentAudioUri) {
+        const audioBase64 = await FileSystem.readAsStringAsync(currentAudioUri, {
           encoding: FileSystem.EncodingType.Base64,
         });
         const mimeType = Platform.OS === 'web'
@@ -96,10 +152,12 @@ export function CostInquiryThread({
       }
       await replyMutation.mutateAsync({ id: inquiry.id, data: { message, audioUrl } });
       setReply('');
-      clearReplyAudio();
+      await clearReplyAudio();
       onUpdated?.();
     } catch {
       Alert.alert('تعذر إرسال الرد', 'تحقق من الاتصال وحاول مرة أخرى.');
+    } finally {
+      setIsSending(false);
     }
   };
 
@@ -183,13 +241,13 @@ export function CostInquiryThread({
         <View style={{ marginTop: 4 }}>
           {replyAudioUri && !recording && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 7 }}>
-              <Pressable onPress={toggleReplyPreview} accessibilityLabel={replyPreviewPlayer.playing ? 'إيقاف معاينة الرد الصوتي' : 'تشغيل معاينة الرد الصوتي'}>
+            <Pressable onPress={toggleReplyPreview} disabled={isSending} accessibilityLabel={replyPreviewPlayer.playing ? 'إيقاف معاينة الرد الصوتي' : 'تشغيل معاينة الرد الصوتي'}>
                 <Feather name={replyPreviewPlayer.playing ? 'pause' : 'play'} size={15} color={colors.primary} />
               </Pressable>
               <Text style={{ flex: 1, color: colors.primary, fontFamily: 'Cairo_600SemiBold', fontSize: 11, textAlign: 'right' }}>
                 {replyPreviewPlayer.playing ? 'تشغيل معاينة الرد...' : 'معاينة الرد الصوتي'}
               </Text>
-              <Pressable onPress={clearReplyAudio} accessibilityLabel="حذف الرد الصوتي">
+              <Pressable onPress={clearReplyAudio} disabled={isSending} accessibilityLabel="حذف الرد الصوتي">
                 <Feather name="trash-2" size={15} color={colors.destructive} />
               </Pressable>
             </View>
@@ -216,9 +274,9 @@ export function CostInquiryThread({
               backgroundColor: colors.background,
             }}
           />
-          <Pressable
+            <Pressable
             onPress={recording ? stopRecording : startRecording}
-            disabled={replyMutation.isPending || uploadAudio.isPending}
+              disabled={replyMutation.isPending || uploadAudio.isPending || isSending}
             style={{
               width: 42,
               height: 42,
@@ -234,10 +292,10 @@ export function CostInquiryThread({
           </Pressable>
           <Pressable
             onPress={sendReply}
-            disabled={(!reply.trim() && !replyAudioUri) || replyMutation.isPending || uploadAudio.isPending || recording}
-            style={{ width: 42, height: 42, borderRadius: 9, justifyContent: 'center', alignItems: 'center', backgroundColor: (!reply.trim() && !replyAudioUri) || recording ? colors.mutedForeground + '40' : colors.primary }}
+            disabled={(!reply.trim() && !replyAudioUri) || replyMutation.isPending || uploadAudio.isPending || recording || isSending}
+            style={{ width: 42, height: 42, borderRadius: 9, justifyContent: 'center', alignItems: 'center', backgroundColor: (!reply.trim() && !replyAudioUri) || recording || isSending ? colors.mutedForeground + '40' : colors.primary }}
           >
-            {replyMutation.isPending || uploadAudio.isPending
+            {replyMutation.isPending || uploadAudio.isPending || isSending
               ? <ActivityIndicator size="small" color={colors.primaryForeground} />
               : <Feather name="send" size={17} color={colors.primaryForeground} />}
           </Pressable>

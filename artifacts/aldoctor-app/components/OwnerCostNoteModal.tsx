@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { CostEntry, CostInquiry, useCreateCostInquiry, useCreateCostInquiryMessage, useUploadAudioNote } from '@workspace/api-client-react';
-import { RecordingPresets, requestRecordingPermissionsAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
+import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
 import * as FileSystem from 'expo-file-system/legacy';
 
 type OwnerCostNoteModalProps = {
@@ -19,13 +19,15 @@ export function OwnerCostNoteModal({ cost, inquiry, colors, visible, onClose, on
   const [recording, setRecording] = useState(false);
   const [audioUri, setAudioUri] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
+  const audioUriRef = useRef<string | null>(null);
+  const recordingRef = useRef(false);
   const recorder = useAudioRecorder(RecordingPresets.LOW_QUALITY);
   const previewPlayer = useAudioPlayer(audioUri ? { uri: audioUri } : null);
   const createInquiry = useCreateCostInquiry();
   const addMessage = useCreateCostInquiryMessage();
   const uploadAudio = useUploadAudioNote();
 
-  const removeLocalAudio = async (uri: string | null = audioUri) => {
+  const removeLocalAudio = async (uri: string | null) => {
     if (!uri) return;
     try {
       previewPlayer.pause();
@@ -35,51 +37,119 @@ export function OwnerCostNoteModal({ cost, inquiry, colors, visible, onClose, on
     }
   };
 
-  const clearAudio = () => {
-    const uri = audioUri;
+  const clearAudio = async () => {
+    const uri = audioUriRef.current;
+    audioUriRef.current = null;
     setAudioUri(null);
-    void removeLocalAudio(uri);
+    await removeLocalAudio(uri);
   };
 
-  const reset = () => {
-    void removeLocalAudio();
-    setMessage('');
-    setAudioUri(null);
+  const discardRecording = async () => {
+    let uri = audioUriRef.current;
+    if (recordingRef.current || recorder.isRecording) {
+      try {
+        await recorder.stop();
+        uri = uri ?? recorder.uri;
+      } catch {
+        // The recorder may already have been released by the native audio session.
+      }
+    }
+    recordingRef.current = false;
+    audioUriRef.current = null;
     setRecording(false);
+    setAudioUri(null);
+    await setAudioModeAsync({
+      allowsRecording: false,
+      playsInSilentMode: true,
+      interruptionMode: 'mixWithOthers',
+    }).catch(() => undefined);
+    await removeLocalAudio(uri);
+  };
+
+  useEffect(() => {
+    return () => {
+      let uri = audioUriRef.current;
+      const cleanup = async () => {
+        if (recordingRef.current || recorder.isRecording) {
+          try {
+            await recorder.stop();
+            uri = uri ?? recorder.uri;
+          } catch {
+            // Cleanup is best effort when the screen is already being removed.
+          }
+        }
+        await setAudioModeAsync({
+          allowsRecording: false,
+          playsInSilentMode: true,
+          interruptionMode: 'mixWithOthers',
+        }).catch(() => undefined);
+        if (uri) {
+          await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
+        }
+      };
+      void cleanup();
+    };
+  }, [recorder]);
+
+  const reset = async () => {
+    await discardRecording();
+    setMessage('');
     setIsSending(false);
   };
 
-  const close = () => {
-    if (recording) {
-      void recorder.stop();
-    }
-    reset();
+  const close = async () => {
+    await reset();
     onClose();
   };
 
   const startRecording = async () => {
+    if (recordingRef.current || isSending) return;
     const permission = await requestRecordingPermissionsAsync();
     if (!permission.granted) {
       Alert.alert('صلاحية الميكروفون مطلوبة', 'اسمح للتطبيق باستخدام الميكروفون لتسجيل الملاحظة الصوتية.');
       return;
     }
     try {
-      clearAudio();
+      await clearAudio();
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+        interruptionMode: 'doNotMix',
+        shouldRouteThroughEarpiece: false,
+      });
       await recorder.prepareToRecordAsync();
       recorder.record();
+      recordingRef.current = true;
       setRecording(true);
     } catch {
+      recordingRef.current = false;
+      setRecording(false);
+      await setAudioModeAsync({
+        allowsRecording: false,
+        playsInSilentMode: true,
+        interruptionMode: 'mixWithOthers',
+      }).catch(() => undefined);
       Alert.alert('تعذر بدء التسجيل', 'تحقق من صلاحية الميكروفون وحاول مرة أخرى.');
     }
   };
 
   const stopRecording = async () => {
+    if (!recordingRef.current && !recorder.isRecording) return;
     try {
       await recorder.stop();
-      setAudioUri(recorder.uri);
-      setRecording(false);
+      const uri = recorder.uri;
+      if (!uri) throw new Error('Recording did not produce a local URI');
+      audioUriRef.current = uri;
+      setAudioUri(uri);
+      await setAudioModeAsync({
+        allowsRecording: false,
+        playsInSilentMode: true,
+        interruptionMode: 'mixWithOthers',
+      }).catch(() => undefined);
     } catch {
       Alert.alert('تعذر حفظ التسجيل', 'حاول تسجيل الملاحظة مرة أخرى.');
+    } finally {
+      recordingRef.current = false;
       setRecording(false);
     }
   };
@@ -94,17 +164,18 @@ export function OwnerCostNoteModal({ cost, inquiry, colors, visible, onClose, on
   };
 
   const replaceRecording = async () => {
-    clearAudio();
+    await clearAudio();
     await startRecording();
   };
 
   const send = async () => {
-    if (!cost || (!message.trim() && !audioUri)) return;
+    const currentAudioUri = audioUriRef.current;
+    if (!cost || (!message.trim() && !currentAudioUri)) return;
     setIsSending(true);
     try {
       let audioUrl: string | null = null;
-      if (audioUri) {
-        const audioBase64 = await FileSystem.readAsStringAsync(audioUri, {
+      if (currentAudioUri) {
+        const audioBase64 = await FileSystem.readAsStringAsync(currentAudioUri, {
           encoding: FileSystem.EncodingType.Base64,
         });
         const mimeType = Platform.OS === 'web'
@@ -121,8 +192,8 @@ export function OwnerCostNoteModal({ cost, inquiry, colors, visible, onClose, on
       } else {
         await createInquiry.mutateAsync({ id: cost.projectId, data: { costId: cost.id, ...payload } });
       }
+      await close();
       onSent();
-      close();
     } catch {
       setIsSending(false);
       Alert.alert('تعذر إرسال الملاحظة', 'تحقق من الاتصال وحاول مرة أخرى.');
