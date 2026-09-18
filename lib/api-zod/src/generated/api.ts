@@ -527,6 +527,16 @@ export const CreateCostInquiryMessageResponse = zod.object({
 
 
 /**
+ * @summary Delete an owner's cost inquiry
+ */
+export const DeleteCostInquiryParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const DeleteCostInquiryResponse = zod.void()
+
+
+/**
  * @summary Move a project work cost into the costs and invoices ledger
  */
 export const TransferProjectCostParams = zod.object({
@@ -1734,6 +1744,8 @@ export const ListLogsResponseItem = zod.object({
   "description": zod.string(),
   "projectId": zod.int().nullable(),
   "projectName": zod.string().nullable(),
+  "inquiryOwnerName": zod.string().nullable(),
+  "inquiryCostDescription": zod.string().nullable(),
   "createdAt": zod.string()
 })
 export const ListLogsResponse = zod.array(ListLogsResponseItem)
@@ -2081,6 +2093,8 @@ export const GetDashboardResponse = zod.object({
   "description": zod.string(),
   "projectId": zod.int().nullable(),
   "projectName": zod.string().nullable(),
+  "inquiryOwnerName": zod.string().nullable(),
+  "inquiryCostDescription": zod.string().nullable(),
   "createdAt": zod.string()
 }))
 })

@@ -164,6 +164,8 @@ export default function OwnerProjectsScreen() {
                 colors={colors}
                 canReply
                 onUpdated={refetchInquiries}
+                canDelete
+                onDeleted={refetchInquiries}
               />
             ))}
             {inquiries.length === 0 && (

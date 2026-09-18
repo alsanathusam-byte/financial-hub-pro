@@ -1409,7 +1409,7 @@ export default function ManagerProjectDetails() {
                 key={inquiry.id}
                 inquiry={inquiry}
                 colors={colors}
-                canReply={false}
+                canReply
                 onUpdated={() => refetchInquiries()}
               />
             ))}

@@ -11,6 +11,7 @@ import {
 import { CreateCostInquiryMessageBody, CreateCostInquiryBody } from "@workspace/api-zod";
 import { requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
 import { lookupNames } from "./entries";
+import { addLog } from "../lib/audit";
 
 const router: IRouter = Router();
 
@@ -160,6 +161,7 @@ router.post(
       return;
     }
 
+    let wasCreated = false;
     const inquiry = await db.transaction(async (tx) => {
       if (req.user!.role === "owner") {
         const [existing] = await tx
@@ -194,6 +196,7 @@ router.post(
         })
         .returning();
       if (!createdInquiry) throw new Error("تعذر إنشاء الاستفسار");
+      wasCreated = true;
       await tx.insert(costInquiryMessagesTable).values({
         inquiryId: createdInquiry.id,
         senderId: req.user!.id,
@@ -202,6 +205,15 @@ router.post(
       });
       return createdInquiry;
     });
+    await addLog(
+      req.user!.id,
+      wasCreated ? "create" : "update",
+      "cost_inquiry",
+      inquiry.id,
+      wasCreated
+        ? `إضافة استفسار مالك عن المصروف: ${inquiry.costId} للمشروع #${inquiry.projectId}`
+        : `إضافة رسالة إلى استفسار المصروف: ${inquiry.costId} للمشروع #${inquiry.projectId}`,
+    );
     const names = await lookupNames();
     res.status(201).json(await serializeInquiry(inquiry, names));
   },
@@ -250,12 +262,75 @@ router.post(
         .set({ updatedAt: new Date() })
         .where(eq(costInquiriesTable.id, inquiryId));
     });
+    await addLog(
+      req.user!.id,
+      "update",
+      "cost_inquiry",
+      inquiryId,
+      `إضافة رد إلى استفسار المصروف: ${inquiry.costId} للمشروع #${inquiry.projectId}`,
+    );
     const [updatedInquiry] = await db
       .select()
       .from(costInquiriesTable)
       .where(eq(costInquiriesTable.id, inquiryId));
     const names = await lookupNames();
     res.status(201).json(await serializeInquiry(updatedInquiry!, names));
+  },
+);
+
+router.delete(
+  "/cost-inquiries/:id",
+  requireAuth,
+  requireRole("owner"),
+  async (req: AuthedRequest, res: Response): Promise<void> => {
+    const inquiryId = parseInt(String(req.params["id"]), 10);
+    if (!Number.isInteger(inquiryId)) {
+      res.status(400).json({ message: "معرف غير صالح" });
+      return;
+    }
+
+    const [inquiry] = await db
+      .select()
+      .from(costInquiriesTable)
+      .where(eq(costInquiriesTable.id, inquiryId));
+    if (!inquiry) {
+      res.status(404).json({ message: "الاستفسار غير موجود" });
+      return;
+    }
+
+    const assigned = await db
+      .select({ projectId: userProjectsTable.projectId })
+      .from(userProjectsTable)
+      .where(and(
+        eq(userProjectsTable.userId, req.user!.id),
+        eq(userProjectsTable.projectId, inquiry.projectId),
+      ));
+    if (inquiry.ownerId !== req.user!.id || assigned.length === 0) {
+      res.status(403).json({ message: "لا تملك صلاحية لهذا الاستفسار" });
+      return;
+    }
+
+    const [cost] = await db
+      .select({ description: costsTable.description })
+      .from(costsTable)
+      .where(eq(costsTable.id, inquiry.costId));
+
+    await db.transaction(async (tx) => {
+      await tx
+        .delete(costInquiryMessagesTable)
+        .where(eq(costInquiryMessagesTable.inquiryId, inquiryId));
+      await tx
+        .delete(costInquiriesTable)
+        .where(eq(costInquiriesTable.id, inquiryId));
+    });
+    await addLog(
+      req.user!.id,
+      "delete",
+      "cost_inquiry",
+      inquiryId,
+      `حذف استفسار المالك عن المصروف: ${cost?.description ?? inquiry.costId} للمشروع #${inquiry.projectId}`,
+    );
+    res.status(204).send();
   },
 );
 

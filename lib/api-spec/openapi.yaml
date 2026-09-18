@@ -303,6 +303,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CostInquiry"
+  /cost-inquiries/{id}:
+    delete:
+      operationId: deleteCostInquiry
+      tags: [cost-inquiries]
+      summary: Delete an owner's cost inquiry
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "204":
+          description: Inquiry deleted
   /projects/{id}/transfer-cost:
     post:
       operationId: transferProjectCost
@@ -1852,8 +1862,10 @@ components:
         description: { type: string }
         projectId: { type: integer, nullable: true }
         projectName: { type: string, nullable: true }
+        inquiryOwnerName: { type: string, nullable: true }
+        inquiryCostDescription: { type: string, nullable: true }
         createdAt: { type: string }
-      required: [id, userId, userName, action, entityType, entityId, description, projectId, projectName, createdAt]
+      required: [id, userId, userName, action, entityType, entityId, description, projectId, projectName, inquiryOwnerName, inquiryCostDescription, createdAt]
     SupervisorReport:
       type: object
       properties:

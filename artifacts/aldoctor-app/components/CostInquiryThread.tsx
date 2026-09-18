@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { useCreateCostInquiryMessage, CostInquiry } from '@workspace/api-client-react';
+import { CostInquiry, useCreateCostInquiryMessage, useDeleteCostInquiry } from '@workspace/api-client-react';
 import { RecordingPresets, requestRecordingPermissionsAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useUploadAudioNote } from '@workspace/api-client-react';
@@ -22,11 +22,15 @@ export function CostInquiryThread({
   colors,
   canReply,
   onUpdated,
+  canDelete = false,
+  onDeleted,
 }: {
   inquiry: CostInquiry;
   colors: InquiryColors;
   canReply: boolean;
   onUpdated?: () => void;
+  canDelete?: boolean;
+  onDeleted?: () => void;
 }) {
   const [reply, setReply] = useState('');
   const [replyAudioUri, setReplyAudioUri] = useState<string | null>(null);
@@ -34,6 +38,8 @@ export function CostInquiryThread({
   const replyMutation = useCreateCostInquiryMessage();
   const uploadAudio = useUploadAudioNote();
   const recorder = useAudioRecorder(RecordingPresets.LOW_QUALITY);
+  const replyPreviewPlayer = useAudioPlayer(replyAudioUri ? { uri: replyAudioUri } : null);
+  const deleteMutation = useDeleteCostInquiry();
 
   const startRecording = async () => {
     const permission = await requestRecordingPermissionsAsync();
@@ -42,12 +48,21 @@ export function CostInquiryThread({
       return;
     }
     try {
-      setReplyAudioUri(null);
+      clearReplyAudio();
       await recorder.prepareToRecordAsync();
       recorder.record();
       setRecording(true);
     } catch {
       Alert.alert('تعذر بدء التسجيل', 'تحقق من صلاحية الميكروفون وحاول مرة أخرى.');
+    }
+  };
+
+  const clearReplyAudio = () => {
+    const uri = replyAudioUri;
+    setReplyAudioUri(null);
+    if (uri) {
+      replyPreviewPlayer.pause();
+      void FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
     }
   };
 
@@ -81,11 +96,40 @@ export function CostInquiryThread({
       }
       await replyMutation.mutateAsync({ id: inquiry.id, data: { message, audioUrl } });
       setReply('');
-      setReplyAudioUri(null);
+      clearReplyAudio();
       onUpdated?.();
     } catch {
       Alert.alert('تعذر إرسال الرد', 'تحقق من الاتصال وحاول مرة أخرى.');
     }
+  };
+
+  const toggleReplyPreview = () => {
+    if (!replyAudioUri) return;
+    if (replyPreviewPlayer.playing) replyPreviewPlayer.pause();
+    else replyPreviewPlayer.play();
+  };
+
+  const handleDelete = () => {
+    Alert.alert(
+      'حذف الاستفسار',
+      'سيتم حذف الاستفسار وجميع رسائله نهائيًا. هل تريد المتابعة؟',
+      [
+        { text: 'إلغاء', style: 'cancel' },
+        {
+          text: 'حذف',
+          style: 'destructive',
+          onPress: () => {
+            deleteMutation.mutate(
+              { id: inquiry.id },
+              {
+                onSuccess: () => onDeleted?.(),
+                onError: () => Alert.alert('تعذر حذف الاستفسار', 'تحقق من الاتصال وحاول مرة أخرى.'),
+              },
+            );
+          },
+        },
+      ],
+    );
   };
 
   return (
@@ -99,7 +143,16 @@ export function CostInquiryThread({
             {inquiry.costAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ
           </Text>
         </View>
-        <Feather name="message-circle" size={20} color={colors.primary} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          {canDelete && (
+            <Pressable onPress={handleDelete} disabled={deleteMutation.isPending} accessibilityLabel="حذف الاستفسار">
+              {deleteMutation.isPending
+                ? <ActivityIndicator size="small" color={colors.destructive} />
+                : <Feather name="trash-2" size={18} color={colors.destructive} />}
+            </Pressable>
+          )}
+          <Feather name="message-circle" size={20} color={colors.primary} />
+        </View>
       </View>
       <View style={{ marginTop: 12 }}>
         {inquiry.messages.map((message) => (
@@ -130,11 +183,13 @@ export function CostInquiryThread({
         <View style={{ marginTop: 4 }}>
           {replyAudioUri && !recording && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 7 }}>
-              <Feather name="check-circle" size={15} color={colors.primary} />
+              <Pressable onPress={toggleReplyPreview} accessibilityLabel={replyPreviewPlayer.playing ? 'إيقاف معاينة الرد الصوتي' : 'تشغيل معاينة الرد الصوتي'}>
+                <Feather name={replyPreviewPlayer.playing ? 'pause' : 'play'} size={15} color={colors.primary} />
+              </Pressable>
               <Text style={{ flex: 1, color: colors.primary, fontFamily: 'Cairo_600SemiBold', fontSize: 11, textAlign: 'right' }}>
-                تم تجهيز الرد الصوتي
+                {replyPreviewPlayer.playing ? 'تشغيل معاينة الرد...' : 'معاينة الرد الصوتي'}
               </Text>
-              <Pressable onPress={() => setReplyAudioUri(null)} accessibilityLabel="حذف الرد الصوتي">
+              <Pressable onPress={clearReplyAudio} accessibilityLabel="حذف الرد الصوتي">
                 <Feather name="trash-2" size={15} color={colors.destructive} />
               </Pressable>
             </View>

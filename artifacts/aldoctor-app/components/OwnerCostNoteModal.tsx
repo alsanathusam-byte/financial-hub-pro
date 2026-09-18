@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Alert, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { CostEntry, CostInquiry, useCreateCostInquiry, useCreateCostInquiryMessage, useUploadAudioNote } from '@workspace/api-client-react';
-import { RecordingPresets, requestRecordingPermissionsAsync, useAudioRecorder } from 'expo-audio';
+import { RecordingPresets, requestRecordingPermissionsAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
 import * as FileSystem from 'expo-file-system/legacy';
 
 type OwnerCostNoteModalProps = {
@@ -20,11 +20,29 @@ export function OwnerCostNoteModal({ cost, inquiry, colors, visible, onClose, on
   const [audioUri, setAudioUri] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
   const recorder = useAudioRecorder(RecordingPresets.LOW_QUALITY);
+  const previewPlayer = useAudioPlayer(audioUri ? { uri: audioUri } : null);
   const createInquiry = useCreateCostInquiry();
   const addMessage = useCreateCostInquiryMessage();
   const uploadAudio = useUploadAudioNote();
 
+  const removeLocalAudio = async (uri: string | null = audioUri) => {
+    if (!uri) return;
+    try {
+      previewPlayer.pause();
+      await FileSystem.deleteAsync(uri, { idempotent: true });
+    } catch {
+      // The local recording is temporary; failure to remove it must not block closing the modal.
+    }
+  };
+
+  const clearAudio = () => {
+    const uri = audioUri;
+    setAudioUri(null);
+    void removeLocalAudio(uri);
+  };
+
   const reset = () => {
+    void removeLocalAudio();
     setMessage('');
     setAudioUri(null);
     setRecording(false);
@@ -46,7 +64,7 @@ export function OwnerCostNoteModal({ cost, inquiry, colors, visible, onClose, on
       return;
     }
     try {
-      setAudioUri(null);
+      clearAudio();
       await recorder.prepareToRecordAsync();
       recorder.record();
       setRecording(true);
@@ -64,6 +82,20 @@ export function OwnerCostNoteModal({ cost, inquiry, colors, visible, onClose, on
       Alert.alert('تعذر حفظ التسجيل', 'حاول تسجيل الملاحظة مرة أخرى.');
       setRecording(false);
     }
+  };
+
+  const replayRecording = () => {
+    if (!audioUri) return;
+    if (previewPlayer.playing) {
+      previewPlayer.pause();
+    } else {
+      previewPlayer.play();
+    }
+  };
+
+  const replaceRecording = async () => {
+    clearAudio();
+    await startRecording();
   };
 
   const send = async () => {
@@ -125,9 +157,16 @@ export function OwnerCostNoteModal({ cost, inquiry, colors, visible, onClose, on
 
           {audioUri && !recording && (
             <View style={[styles.recordedRow, { backgroundColor: colors.primary + '12' }]}>
-              <Feather name="check-circle" size={18} color={colors.primary} />
-              <Text style={[styles.recordedText, { color: colors.primary }]}>تم تجهيز التسجيل الصوتي</Text>
-              <Pressable onPress={() => setAudioUri(null)} accessibilityLabel="حذف التسجيل الصوتي">
+              <Pressable onPress={replayRecording} accessibilityLabel={previewPlayer.playing ? 'إيقاف التسجيل قبل الإرسال' : 'تشغيل التسجيل قبل الإرسال'}>
+                <Feather name={previewPlayer.playing ? 'pause' : 'play'} size={18} color={colors.primary} />
+              </Pressable>
+              <Text style={[styles.recordedText, { color: colors.primary }]}>
+                {previewPlayer.playing ? 'تشغيل التسجيل...' : 'معاينة التسجيل قبل الإرسال'}
+              </Text>
+              <Pressable onPress={replaceRecording} disabled={isSending} accessibilityLabel="إعادة تسجيل الملاحظة الصوتية">
+                <Feather name="refresh-cw" size={17} color={colors.primary} />
+              </Pressable>
+              <Pressable onPress={clearAudio} disabled={isSending} accessibilityLabel="حذف التسجيل الصوتي">
                 <Feather name="trash-2" size={17} color={colors.destructive} />
               </Pressable>
             </View>

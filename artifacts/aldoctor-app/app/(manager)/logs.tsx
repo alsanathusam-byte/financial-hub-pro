@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, Modal } from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import { useListLogs, useListProjects, LogEntry, ListLogsUserRole } from '@workspace/api-client-react';
+import { CostInquiry, useListCostInquiries, useListLogs, useListProjects, LogEntry, ListLogsUserRole } from '@workspace/api-client-react';
 import { Feather } from '@expo/vector-icons';
 import { format, subMonths } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { DayPickerDropdown } from '@/components/DayPickerDropdown';
+import { CostInquiryThread } from '@/components/CostInquiryThread';
 
 const ROLE_FILTERS: { value: ListLogsUserRole | undefined; label: string }[] = [
   { value: undefined, label: 'الكل' },
@@ -39,6 +40,19 @@ export default function LogsScreen() {
   }), [fromDate, toDate, selectedProjectId, selectedUserRole]);
   const { data: logs, isLoading, refetch, isRefetching } = useListLogs(logParams);
   const selectedProject = projects?.find(project => project.id === selectedProjectId);
+  const selectedInquiryLog = selectedLog?.entityType === 'cost_inquiry' ? selectedLog : null;
+  const {
+    data: selectedLogInquiries,
+    refetch: refetchSelectedLogInquiries,
+  } = useListCostInquiries(selectedInquiryLog?.projectId ?? 0, {
+    query: {
+      queryKey: ['/api/projects/cost-inquiry-log', selectedInquiryLog?.projectId ?? 0],
+      enabled: Boolean(selectedInquiryLog?.projectId),
+    },
+  });
+  const selectedLogInquiry = selectedInquiryLog
+    ? (selectedLogInquiries ?? []).find((inquiry) => inquiry.id === selectedInquiryLog.entityId)
+    : undefined;
 
   const resetFilters = () => {
     setFromDate(format(subMonths(new Date(), 2), 'yyyy-MM-dd'));
@@ -87,6 +101,7 @@ export default function LogsScreen() {
       case 'payment': return 'دفعة';
       case 'supplier_payment': return 'دفعة مورد';
       case 'accountant_payment': return 'دفعة محاسب';
+      case 'cost_inquiry': return 'استفسار مصروف';
       default: return entityType;
     }
   };
@@ -210,6 +225,13 @@ export default function LogsScreen() {
                     </Text>
                   </View>
                 )}
+                {item.entityType === 'cost_inquiry' && (
+                  <View style={styles.logInquiryContext}>
+                    <Text style={[styles.logInquiryContextText, { color: colors.mutedForeground }]}>
+                      المالك: {item.inquiryOwnerName ?? '—'} · المصروف: {item.inquiryCostDescription ?? '—'}
+                    </Text>
+                  </View>
+                )}
                 <View style={styles.logFooter}>
                   <Text style={[styles.logUser, { color: colors.mutedForeground }]}>بواسطة: {item.userName}</Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -290,8 +312,23 @@ export default function LogsScreen() {
               </Pressable>
             </View>
 
-            {selectedLog && (
-              <View style={{ gap: 12 }}>
+             {selectedLog && selectedLog.entityType === 'cost_inquiry' && selectedLogInquiry ? (
+               <View style={{ gap: 12 }}>
+                 <DetailRow label="المشروع" value={selectedLog.projectName ?? '—'} colors={colors} highlight />
+                 <DetailRow label="المالك" value={selectedLogInquiry.ownerName} colors={colors} />
+                 <DetailRow label="المصروف" value={selectedLogInquiry.costDescription} colors={colors} />
+                 <CostInquiryThread
+                   inquiry={selectedLogInquiry as CostInquiry}
+                   colors={colors}
+                   canReply
+                   onUpdated={() => {
+                     void refetchSelectedLogInquiries();
+                     void refetch();
+                   }}
+                 />
+               </View>
+             ) : selectedLog ? (
+               <View style={{ gap: 12 }}>
                 <DetailRow label="النوع" value={`${getActionName(selectedLog.action)} ${getEntityName(selectedLog.entityType)}`} colors={colors} />
                 <DetailRow label="المستخدم" value={selectedLog.userName} colors={colors} />
                 {selectedLog.projectName && <DetailRow label="المشروع" value={selectedLog.projectName} colors={colors} highlight />}
@@ -302,7 +339,7 @@ export default function LogsScreen() {
                   <DetailRow label="المبلغ" value={extractAmount(selectedLog.description)!} colors={colors} highlight />
                 )}
               </View>
-            )}
+             ) : null}
           </Pressable>
         </Pressable>
       </Modal>
@@ -348,6 +385,8 @@ const styles = StyleSheet.create({
   logDesc: { fontFamily: 'Cairo_400Regular', fontSize: 14, marginBottom: 8, lineHeight: 20 },
   logProjectRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 8 },
   logProject: { fontFamily: 'Cairo_600SemiBold', fontSize: 12, flexShrink: 1 },
+  logInquiryContext: { marginBottom: 8 },
+  logInquiryContextText: { fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'right' },
   logFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: '#00000010', paddingTop: 8 },
   logUser: { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
   logDate: { fontFamily: 'Cairo_400Regular', fontSize: 12 },

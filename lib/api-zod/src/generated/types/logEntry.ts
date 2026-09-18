@@ -17,5 +17,7 @@ export interface LogEntry {
   description: string;
   projectId: number | null;
   projectName: string | null;
+  inquiryOwnerName: string | null;
+  inquiryCostDescription: string | null;
   createdAt: string;
 }

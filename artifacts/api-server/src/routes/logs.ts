@@ -1,7 +1,8 @@
 import { Router, type IRouter, type Response } from "express";
-import { and, desc, eq, gte, inArray, lte, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, like, lte, or, type SQL } from "drizzle-orm";
 import {
   costsTable,
+  costInquiriesTable,
   db,
   formworkEntriesTable,
   logsTable,
@@ -19,8 +20,16 @@ export function toApiLog(
   l: typeof logsTable.$inferSelect,
   names: Awaited<ReturnType<typeof lookupNames>>,
   projectIdsByEntity: ReadonlyMap<string, number> = new Map(),
+  inquiryDetailsById: ReadonlyMap<number, { ownerName: string | null; costDescription: string | null }> = new Map(),
 ): Record<string, unknown> {
-  const projectId = projectIdsByEntity.get(`${l.entityType}:${l.entityId}`) ?? null;
+  const mappedProjectId = projectIdsByEntity.get(`${l.entityType}:${l.entityId}`);
+  const inferredInquiryProjectId = l.entityType === "cost_inquiry"
+    ? Number(l.description.match(/للمشروع #(\d+)/)?.[1] ?? 0)
+    : 0;
+  const projectId = mappedProjectId ?? (inferredInquiryProjectId > 0 ? inferredInquiryProjectId : null);
+  const inquiryDetails = l.entityType === "cost_inquiry"
+    ? inquiryDetailsById.get(l.entityId)
+    : undefined;
   return {
     id: l.id,
     userId: l.userId,
@@ -31,6 +40,8 @@ export function toApiLog(
     description: l.description,
     projectId,
     projectName: projectId ? (names.projects.get(projectId) ?? null) : null,
+    inquiryOwnerName: inquiryDetails?.ownerName ?? null,
+    inquiryCostDescription: inquiryDetails?.costDescription ?? null,
     createdAt: l.createdAt.toISOString(),
   };
 }
@@ -69,12 +80,14 @@ router.get(
         pourRows,
         paymentRows,
         supplierPaymentRows,
+        inquiryRows,
       ] = await Promise.all([
         db.select({ id: costsTable.id }).from(costsTable).where(eq(costsTable.projectId, projectId!)),
         db.select({ id: formworkEntriesTable.id }).from(formworkEntriesTable).where(eq(formworkEntriesTable.projectId, projectId!)),
         db.select({ id: pourEntriesTable.id }).from(pourEntriesTable).where(eq(pourEntriesTable.projectId, projectId!)),
         db.select({ id: paymentsTable.id }).from(paymentsTable).where(eq(paymentsTable.projectId, projectId!)),
         db.select({ id: supplierPaymentsTable.id }).from(supplierPaymentsTable).where(eq(supplierPaymentsTable.projectId, projectId!)),
+        db.select({ id: costInquiriesTable.id }).from(costInquiriesTable).where(eq(costInquiriesTable.projectId, projectId!)),
       ]);
       const projectLogConditions: SQL[] = [
         and(eq(logsTable.entityType, "project"), eq(logsTable.entityId, projectId!))!,
@@ -94,6 +107,13 @@ router.get(
       if (supplierPaymentRows.length > 0) {
         projectLogConditions.push(and(eq(logsTable.entityType, "supplier_payment"), inArray(logsTable.entityId, supplierPaymentRows.map((row) => row.id)))!);
       }
+      if (inquiryRows.length > 0) {
+        projectLogConditions.push(and(eq(logsTable.entityType, "cost_inquiry"), inArray(logsTable.entityId, inquiryRows.map((row) => row.id)))!);
+      }
+      projectLogConditions.push(and(
+        eq(logsTable.entityType, "cost_inquiry"),
+        like(logsTable.description, `%للمشروع #${projectId}%`),
+      )!);
       conditions.push(or(...projectLogConditions)!);
     }
     const rows = await db
@@ -110,7 +130,11 @@ router.get(
     const pourIds = idsFor("pour_entry");
     const paymentIds = idsFor("payment");
     const supplierPaymentIds = idsFor("supplier_payment");
-    const [costRows, formworkRows, pourRows, paymentRows, supplierPaymentRows] = await Promise.all([
+    const inquiryIds = idsFor("cost_inquiry");
+    const inquiryCostIds = [...new Set(inquiryIds.length
+      ? (await db.select({ costId: costInquiriesTable.costId }).from(costInquiriesTable).where(inArray(costInquiriesTable.id, inquiryIds))).map((row) => row.costId)
+      : [])];
+    const [costRows, formworkRows, pourRows, paymentRows, supplierPaymentRows, inquiryRows, inquiryCostRows] = await Promise.all([
       (async () => costIds.length
         ? await db.select({ id: costsTable.id, projectId: costsTable.projectId }).from(costsTable).where(inArray(costsTable.id, costIds))
         : [])(),
@@ -126,6 +150,12 @@ router.get(
       (async () => supplierPaymentIds.length
         ? await db.select({ id: supplierPaymentsTable.id, projectId: supplierPaymentsTable.projectId }).from(supplierPaymentsTable).where(inArray(supplierPaymentsTable.id, supplierPaymentIds))
         : [])(),
+      (async () => inquiryIds.length
+        ? await db.select({ id: costInquiriesTable.id, projectId: costInquiriesTable.projectId, ownerId: costInquiriesTable.ownerId, costId: costInquiriesTable.costId }).from(costInquiriesTable).where(inArray(costInquiriesTable.id, inquiryIds))
+        : [])(),
+      (async () => inquiryCostIds.length
+        ? await db.select({ id: costsTable.id, description: costsTable.description }).from(costsTable).where(inArray(costsTable.id, inquiryCostIds))
+        : [])(),
     ]);
     const projectIdsByEntity = new Map<string, number>();
     rows
@@ -140,7 +170,16 @@ router.get(
     supplierPaymentRows.forEach((row) => {
       if (row.projectId) projectIdsByEntity.set(`supplier_payment:${row.id}`, row.projectId);
     });
-    res.json(rows.map((row) => toApiLog(row, names, projectIdsByEntity)));
+    inquiryRows.forEach((row) => projectIdsByEntity.set(`cost_inquiry:${row.id}`, row.projectId));
+    const costDescriptionsById = new Map(inquiryCostRows.map((row) => [row.id, row.description]));
+    const inquiryDetailsById = new Map(inquiryRows.map((row) => [
+      row.id,
+      {
+        ownerName: names.users.get(row.ownerId) ?? null,
+        costDescription: costDescriptionsById.get(row.costId) ?? null,
+      },
+    ]));
+    res.json(rows.map((row) => toApiLog(row, names, projectIdsByEntity, inquiryDetailsById)));
   },
 );
 

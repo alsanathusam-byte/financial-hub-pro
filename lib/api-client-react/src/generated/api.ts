@@ -1313,6 +1313,77 @@ export const useCreateCostInquiryMessage = <TError = ErrorType<unknown>,
       return useMutation(getCreateCostInquiryMessageMutationOptions(options));
     }
 
+export const getDeleteCostInquiryUrl = (id: number,) => {
+
+
+
+
+  return `/api/cost-inquiries/${id}`
+}
+
+/**
+ * @summary Delete an owner's cost inquiry
+ */
+export const deleteCostInquiry = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeleteCostInquiryUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteCostInquiryMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCostInquiry>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteCostInquiry>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['deleteCostInquiry'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteCostInquiry>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteCostInquiry(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteCostInquiryMutationResult = NonNullable<Awaited<ReturnType<typeof deleteCostInquiry>>>
+
+    export type DeleteCostInquiryMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Delete an owner's cost inquiry
+ */
+export const useDeleteCostInquiry = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCostInquiry>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteCostInquiry>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getDeleteCostInquiryMutationOptions(options));
+    }
+
 export const getTransferProjectCostUrl = (id: number,) => {
 
 
