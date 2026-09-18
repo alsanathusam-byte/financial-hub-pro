@@ -27,7 +27,7 @@ import {
 import { buildPdf, buildXlsx, type ReportTable } from "../lib/exporters";
 import { signExport, verifyExportSig } from "../lib/sign";
 import { lookupNames, toApiFormwork, toApiPour } from "./entries";
-import { toApiCost, toApiPayment } from "./finance";
+import { signedCostAmount, toApiCost, toApiPayment } from "./finance";
 import { toApiPayment as toApiSupplierPayment } from "./suppliers";
 import { projectExpenseTotals, projectTotals, toApiProject } from "./projects";
 import { toApiLog } from "./logs";
@@ -187,7 +187,7 @@ router.get(
       ? []
       : await db.select({ id: suppliersTable.id, name: suppliersTable.name }).from(suppliersTable);
     const supplierNames = new Map(supplierRows.map((supplier) => [supplier.id, supplier.name]));
-    const totalMaterials = costs.reduce((s, c) => s + Number(c.amount), 0);
+    const totalMaterials = costs.reduce((s, c) => s + signedCostAmount(c), 0);
     const totalFormwork = fw.reduce(
       (s, e) => e.movedToCosts ? s : s + Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount),
       0,
@@ -338,10 +338,10 @@ router.post(
           ]),
           ...r.costs.map((c) => [
             String(c["date"]),
-            "مواد",
+            c["isReturned"] ? "مرتجع مواد/فاتورة" : "مواد",
             String(c["projectName"]),
             String(c["description"]),
-            fmt(Number(c["amount"])),
+            fmt(c["isReturned"] ? -Number(c["amount"]) : Number(c["amount"])),
           ]),
         ],
         summary: [
@@ -386,7 +386,7 @@ router.post(
       const costs = await db.select().from(costsTable).where(eq(costsTable.projectId, d.projectId));
       const fw = await db.select().from(formworkEntriesTable).where(eq(formworkEntriesTable.projectId, d.projectId));
       const pours = await db.select().from(pourEntriesTable).where(eq(pourEntriesTable.projectId, d.projectId));
-      const totalMaterials = costs.reduce((s, c) => s + Number(c.amount), 0);
+      const totalMaterials = costs.reduce((s, c) => s + signedCostAmount(c), 0);
       const totalFormwork = fw.reduce(
         (s, e) => e.movedToCosts ? s : s + Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount),
         0,
@@ -396,7 +396,7 @@ router.post(
         title: `تقرير مشروع: ${project.name}`,
         headers: ["التاريخ", "البند", "الوصف", "المبلغ"],
         rows: [
-          ...costs.map((c) => [String(c.date), "تكلفة/فاتورة", c.description, fmt(Number(c.amount))]),
+          ...costs.map((c) => [String(c.date), c.isReturned ? "مرتجع تكلفة/فاتورة" : "تكلفة/فاتورة", c.description, fmt(signedCostAmount(c))]),
           ...fw.filter((e) => !e.movedToCosts).map((e) => [
             String(e.date),
             "طوبار",

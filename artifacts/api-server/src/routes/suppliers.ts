@@ -16,7 +16,7 @@ import {
 import { requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
 import { addLog } from "../lib/audit";
 import { lookupNames } from "./entries";
-import { toApiCost } from "./finance";
+import { signedCostAmount, toApiCost } from "./finance";
 
 type SupplierTotals = {
   purchaseTotal: number;
@@ -74,11 +74,11 @@ async function getSupplierTotals(supplierId: number, projectId?: number): Promis
     ? eq(supplierPaymentsTable.supplierId, supplierId)
     : and(eq(supplierPaymentsTable.supplierId, supplierId), eq(supplierPaymentsTable.projectId, projectId));
   const [costs, payments] = await Promise.all([
-    db.select({ amount: costsTable.amount }).from(costsTable).where(costWhere),
+    db.select({ amount: costsTable.amount, isReturned: costsTable.isReturned }).from(costsTable).where(costWhere),
     db.select({ amount: supplierPaymentsTable.amount }).from(supplierPaymentsTable).where(paymentWhere),
   ]);
   return {
-    purchaseTotal: costs.reduce((sum, cost) => sum + Number(cost.amount), 0),
+    purchaseTotal: costs.reduce((sum, cost) => sum + signedCostAmount(cost), 0),
     paidTotal: payments.reduce((sum, payment) => sum + Number(payment.amount), 0),
   };
 }
@@ -159,7 +159,7 @@ router.get("/suppliers/:id", requireRole("manager"), async (req: AuthedRequest, 
     lookupNames(),
   ]);
   const totals = {
-    purchaseTotal: costs.reduce((sum, cost) => sum + Number(cost.amount), 0),
+    purchaseTotal: costs.reduce((sum, cost) => sum + signedCostAmount(cost), 0),
     paidTotal: payments.reduce((sum, payment) => sum + Number(payment.amount), 0),
   };
   res.json({

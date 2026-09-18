@@ -47,6 +47,7 @@ export const costsTable = pgTable("costs", {
   invoiceItems: text("invoice_items"),
   invoiceGroups: text("invoice_groups"),
   invoicePhotoUrl: text("invoice_photo_url"),
+  isReturned: boolean("is_returned").notNull().default(false),
   movedToCosts: boolean("moved_to_costs").notNull().default(false),
   transferSourceType: text("transfer_source_type"),
   transferSourceId: integer("transfer_source_id"),

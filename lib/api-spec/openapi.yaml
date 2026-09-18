@@ -1566,13 +1566,14 @@ components:
         invoicePhotoUrls:
           type: array
           items: { type: string }
+        isReturned: { type: boolean }
         movedToCosts: { type: boolean }
         transferSourceType: { type: string, nullable: true }
         transferSourceId: { type: integer, nullable: true }
         createdBy: { type: integer }
         createdByName: { type: string }
         createdAt: { type: string }
-      required: [id, date, projectId, projectName, amount, description, category, movedToCosts, createdBy, createdByName, createdAt]
+      required: [id, date, projectId, projectName, amount, description, category, isReturned, movedToCosts, createdBy, createdByName, createdAt]
     CreateCostRequest:
       type: object
       properties:
@@ -1596,6 +1597,7 @@ components:
         invoicePhotoUrls:
           type: array
           items: { type: string }
+        isReturned: { type: boolean }
       required: [date, projectId, amount, description, category]
     UpdateCostRequest:
       type: object
@@ -1620,6 +1622,7 @@ components:
         invoicePhotoUrls:
           type: array
           items: { type: string }
+        isReturned: { type: boolean }
     Supplier:
       type: object
       properties:

@@ -7,3 +7,4 @@
 - [Expo SDK 57 compatibility](expo-sdk-57-compatibility.md) — SDK 57 uses splash-screen plugin config, TypeScript 6 needs explicit baseUrl deprecation handling, and web needs a SecureStore fallback.
 - [Orval parameter export collisions](orval-param-export-collision.md) — new query params can collide between generated zod schemas and types; resolve with explicit index re-exports.
 - [Invoice totals and photo retention](invoice-printed-total.md) — keep printed amounts separate from calculated totals; retain invoice evidence for at least two years.
+- [Returned cost accounting](returned-cost-accounting.md) — preserve the positive original amount, expose the returned state, and use a signed value in every cost total and report.

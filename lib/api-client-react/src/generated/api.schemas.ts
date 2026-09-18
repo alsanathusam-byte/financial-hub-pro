@@ -189,6 +189,7 @@ export interface CostEntry {
   invoiceGroups?: CostInvoiceGroup[];
   invoicePhotoUrl?: string | null;
   invoicePhotoUrls?: string[];
+  isReturned: boolean;
   movedToCosts: boolean;
   transferSourceType?: string | null;
   transferSourceId?: number | null;
@@ -442,6 +443,7 @@ export interface CreateCostRequest {
   invoiceGroups?: CostInvoiceGroup[];
   invoicePhotoUrl?: string;
   invoicePhotoUrls?: string[];
+  isReturned?: boolean;
 }
 
 export interface UpdateCostRequest {
@@ -457,6 +459,7 @@ export interface UpdateCostRequest {
   invoiceGroups?: CostInvoiceGroup[];
   invoicePhotoUrl?: string;
   invoicePhotoUrls?: string[];
+  isReturned?: boolean;
 }
 
 export interface Supplier {

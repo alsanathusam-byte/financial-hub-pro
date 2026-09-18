@@ -128,6 +128,11 @@ function roundMoney(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
+export function signedCostAmount(cost: Pick<typeof costsTable.$inferSelect, "amount" | "isReturned">): number {
+  const amount = Number(cost.amount);
+  return cost.isReturned ? -amount : amount;
+}
+
 function normalizeCostItem(item: ApiCostItem): ApiCostItem {
   const calculatedTotal = item.quantity !== null && item.quantity >= 0
     && item.unitPrice !== null && item.unitPrice >= 0
@@ -349,6 +354,7 @@ export function toApiCost(c: typeof costsTable.$inferSelect, names: Names): Reco
     invoiceGroups,
     invoicePhotoUrl: invoicePhotoUrls[0] ?? null,
     invoicePhotoUrls,
+     isReturned: c.isReturned,
     movedToCosts: c.movedToCosts,
     transferSourceType: c.transferSourceType,
     transferSourceId: c.transferSourceId,
@@ -618,6 +624,10 @@ router.post("/costs", async (req: AuthedRequest, res: Response): Promise<void> =
     return;
   }
   const d = parsed.data;
+  if (d.isReturned !== undefined && req.user!.role !== "manager") {
+    res.status(403).json({ message: "تحديد المصروف كمرتجع متاح للمدير فقط" });
+    return;
+  }
   let supplierName = d.supplierName?.trim() || null;
   if (d.supplierId !== undefined && d.supplierId !== null) {
     const [supplier] = await db
@@ -674,6 +684,7 @@ router.post("/costs", async (req: AuthedRequest, res: Response): Promise<void> =
       invoicePhotoUrl: serializeInvoicePhotoUrls(
         invoicePhotoUrls,
       ),
+       isReturned: d.isReturned ?? false,
       createdBy: req.user!.id,
     })
     .returning();
@@ -707,11 +718,16 @@ router.patch("/costs/:id", async (req: AuthedRequest, res: Response): Promise<vo
     return;
   }
   const d = parsed.data;
+  if (d.isReturned !== undefined && req.user!.role !== "manager") {
+    res.status(403).json({ message: "تحديد المصروف كمرتجع متاح للمدير فقط" });
+    return;
+  }
   const update: Record<string, unknown> = {};
   if (d.date !== undefined) update["date"] = d.date;
   if (d.projectId !== undefined) update["projectId"] = d.projectId;
   if (d.description !== undefined) update["description"] = d.description;
   if (d.category !== undefined) update["category"] = d.category;
+  if (d.isReturned !== undefined) update["isReturned"] = d.isReturned;
   if (d.craftsmanId !== undefined) update["craftsmanId"] = d.craftsmanId;
   if (d.supplierId !== undefined) {
     if (d.supplierId === null) {

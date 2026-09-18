@@ -154,7 +154,13 @@ async function buildScheduledPdf(row: WhatsAppReportSettingsRow, from: string, t
         ...report.budgets.map((item) => [String(item["date"]), "ميزانية مستلمة", String(item["createdByName"]), String(item["notes"] ?? ""), `${Number(item["amount"]).toFixed(3)} د.أ`]),
         ...report.accountantPayments.map((item) => [String(item["date"]), item["source"] === "manager_payment" ? "دفعة من المدير" : "مبلغ مستلم", String(item["createdByName"]), String(item["notes"] ?? ""), `${Number(item["amount"]).toFixed(3)} د.أ`]),
         ...report.payments.map((item) => [String(item["date"]), "دفعة", String(item["craftsmanName"] ?? item["payeeUserName"] ?? ""), String(item["notes"] ?? ""), `${Number(item["amount"]).toFixed(3)} د.أ`]),
-        ...report.costs.map((item) => [String(item["date"]), "مصروف", String(item["projectName"]), String(item["description"]), `${Number(item["amount"]).toFixed(3)} د.أ`]),
+        ...report.costs.map((item) => [
+          String(item["date"]),
+          item["isReturned"] ? "مصروف مرتجع" : "مصروف",
+          String(item["projectName"]),
+          String(item["description"]),
+          `${((item["isReturned"] ? -1 : 1) * Number(item["amount"])).toFixed(3)} د.أ`,
+        ]),
       ],
       summary: [
         ["إجمالي المقبوضات", `${report.totalReceived.toFixed(3)} د.أ`],
@@ -203,7 +209,12 @@ async function buildScheduledPdf(row: WhatsAppReportSettingsRow, from: string, t
       tables.push({
         title: `مصروفات ${reportTitle(row.reportType)} ${range}`,
         headers: ["التاريخ", "المشروع", "الوصف", "المبلغ"],
-        rows: report.costs.map((item) => [String(item["date"]), String(item["projectName"]), String(item["description"]), `${Number(item["amount"]).toFixed(3)} د.أ`]),
+        rows: report.costs.map((item) => [
+          String(item["date"]),
+          String(item["projectName"]),
+          `${item["isReturned"] ? "مرتجع — " : ""}${String(item["description"])}`,
+          `${((item["isReturned"] ? -1 : 1) * Number(item["amount"])).toFixed(3)} د.أ`,
+        ]),
       });
     }
     tables[0]!.summary = [

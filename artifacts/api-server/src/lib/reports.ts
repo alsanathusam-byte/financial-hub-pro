@@ -12,7 +12,7 @@ import {
   supplierPaymentsTable,
 } from "@workspace/db";
 import { lookupNames, toApiFormwork, toApiPour } from "../routes/entries";
-import { toApiAccountantPayment, toApiBudget, toApiCost, toApiPayment } from "../routes/finance";
+import { signedCostAmount, toApiAccountantPayment, toApiBudget, toApiCost, toApiPayment } from "../routes/finance";
 import { toApiPayment as toApiSupplierPayment } from "../routes/suppliers";
 
 export interface ReportFilters {
@@ -100,7 +100,7 @@ export async function buildSupervisorReport(
   const supervisorCosts = costRows.filter((cost) => !isTransferredWorkCost(cost));
 
   // Supervisor expenses are part of their total work
-  const totalCosts = supervisorCosts.reduce((s, c) => s + Number(c.amount), 0);
+  const totalCosts = supervisorCosts.reduce((s, c) => s + signedCostAmount(c), 0);
   const totalWork = totalEntries + totalCosts;
 
   const workerMap = new Map<number, { totalDays: number; totalAmount: number }>();
@@ -198,7 +198,7 @@ export async function buildAccountantReport(
     accountantPayments.reduce((s, payment) => s + Number(payment.amount), 0);
   const totalSpent =
     payments.reduce((s, p) => s + Number(p.amount), 0) +
-    costs.reduce((s, c) => s + Number(c.amount), 0) +
+    costs.reduce((s, c) => s + signedCostAmount(c), 0) +
     supplierPayments.reduce((s, payment) => s + Number(payment.amount), 0);
 
   return {
@@ -252,7 +252,7 @@ export async function buildCraftsmanReport(
       .reduce((s, e) => s + Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount), 0) +
     costs
       .filter((cost) => !isTransferredWorkCost(cost))
-      .reduce((s, c) => s + Number(c.amount), 0);
+      .reduce((s, c) => s + signedCostAmount(c), 0);
   const totalPaid = payments.reduce((s, p) => s + Number(p.amount), 0);
 
   return {

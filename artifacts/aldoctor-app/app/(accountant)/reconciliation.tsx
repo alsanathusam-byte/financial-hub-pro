@@ -64,7 +64,14 @@ export default function ReconciliationScreen() {
     })) || []),
     ...(report?.budgets.map(b => ({ ...b, type: 'in', title: 'ميزانية مستلمة', amountStr: `+${formatJOD(b.amount)}`, icon: 'arrow-down-left', sortDate: new Date(b.createdAt).getTime() })) || []),
     ...(report?.payments.map(p => ({ ...p, type: 'out', title: `دفعة لـ ${p.craftsmanName || p.payeeUserName || 'مجهول'}`, amountStr: `-${formatJOD(p.amount)}`, icon: 'user-check', sortDate: new Date(p.createdAt).getTime() })) || []),
-    ...(report?.costs.map(c => ({ ...c, type: 'out', title: c.description, amountStr: `-${formatJOD(c.amount)}`, icon: 'shopping-bag', sortDate: new Date(c.createdAt).getTime() })) || [])
+    ...(report?.costs.map(c => ({
+      ...c,
+      type: 'out',
+      title: c.isReturned ? `مرتجع — ${c.description}` : c.description,
+      amountStr: c.isReturned ? `+${formatJOD(c.amount)}` : `-${formatJOD(c.amount)}`,
+      icon: c.isReturned ? 'corner-left-up' : 'shopping-bag',
+      sortDate: new Date(c.createdAt).getTime(),
+    })) || [])
   ].sort((a, b) => b.sortDate - a.sortDate);
 
   const filteredTransactions = allTransactions.filter(t => {

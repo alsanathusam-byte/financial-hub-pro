@@ -11,6 +11,7 @@ import {
 import { CreateProjectBody, ReorderProjectsBody, UpdateProjectBody } from "@workspace/api-zod";
 import { getUserProjectIds, requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
 import { addLog } from "../lib/audit";
+import { signedCostAmount } from "./finance";
 
 const router: IRouter = Router();
 const PROJECT_ORDER_LOCK = 49149;
@@ -20,10 +21,9 @@ export async function projectTotals(): Promise<Map<number, number>> {
   const add = (projectId: number, amount: number) =>
     totals.set(projectId, (totals.get(projectId) ?? 0) + amount);
   const costs = await db
-    .select({ projectId: costsTable.projectId, total: sum(costsTable.amount) })
+    .select()
     .from(costsTable)
-    .groupBy(costsTable.projectId);
-  for (const c of costs) add(c.projectId, Number(c.total ?? 0));
+  for (const c of costs) add(c.projectId, signedCostAmount(c));
   const fw = await db
     .select()
     .from(formworkEntriesTable)
@@ -50,7 +50,7 @@ export async function projectExpenseTotals(): Promise<Map<number, number>> {
     const visible = cost.movedToCosts
       || (cost.category !== "labor" && !formworkSupervisorIds.has(cost.createdBy));
     if (visible) {
-      totals.set(cost.projectId, (totals.get(cost.projectId) ?? 0) + Number(cost.amount));
+      totals.set(cost.projectId, (totals.get(cost.projectId) ?? 0) + signedCostAmount(cost));
     }
   }
   return totals;

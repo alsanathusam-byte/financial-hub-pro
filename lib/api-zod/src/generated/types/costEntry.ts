@@ -25,6 +25,7 @@ export interface CostEntry {
   invoiceGroups?: CostInvoiceGroup[];
   invoicePhotoUrl?: string | null;
   invoicePhotoUrls?: string[];
+  isReturned: boolean;
   movedToCosts: boolean;
   transferSourceType?: string | null;
   transferSourceId?: number | null;

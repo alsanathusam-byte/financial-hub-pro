@@ -579,7 +579,9 @@ export default function CostsScreen() {
           >
             <View style={styles.costHeader}>
               <Text style={[styles.costTitle, { color: colors.foreground }]} numberOfLines={1}>{costDisplayName(item)}</Text>
-              <Text style={[styles.costAmount, { color: colors.primary }]}>{formatJOD(item.amount)}</Text>
+              <Text style={[styles.costAmount, { color: item.isReturned ? colors.destructive : colors.primary }]}>
+                {item.isReturned ? `−${formatJOD(item.amount)}` : formatJOD(item.amount)}
+              </Text>
             </View>
             <View style={styles.costFooter}>
               <View style={{ flex: 1 }}>
@@ -588,6 +590,9 @@ export default function CostsScreen() {
                 </Text>
                 {item.projectName && (
                   <Text style={[styles.costSub, { color: colors.mutedForeground }]}>{item.projectName}</Text>
+                )}
+                {item.isReturned && (
+                  <Text style={[styles.costSub, { color: colors.destructive }]}>مرتجع — يُخصم من الإجماليات</Text>
                 )}
               </View>
               <View style={{ flexDirection: 'row', gap: 8 }}>

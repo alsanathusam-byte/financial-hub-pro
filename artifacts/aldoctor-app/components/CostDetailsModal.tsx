@@ -73,6 +73,9 @@ export function CostDetailsModal({ cost, colors, formatJOD, visible, onClose, on
                   {cost.supplierName?.trim() || cost.description}
                 </Text>
               )}
+              {cost?.isReturned && (
+                <Text style={[styles.returnedBadge, { color: colors.destructive }]}>مرتجع — يُخصم من الإجماليات</Text>
+              )}
             </View>
             <View style={styles.headerActions}>
               {onEdit && (
@@ -173,7 +176,9 @@ export function CostDetailsModal({ cost, colors, formatJOD, visible, onClose, on
               </ScrollView>
               <View style={[styles.grandTotal, { borderTopColor: colors.border }]}>
                 <Text style={[styles.grandTotalLabel, { color: colors.foreground }]}>إجمالي المصروف</Text>
-                <Text style={[styles.grandTotalValue, { color: colors.primary }]}>{formatJOD(cost.amount)}</Text>
+                <Text style={[styles.grandTotalValue, { color: cost.isReturned ? colors.destructive : colors.primary }]}>
+                  {cost.isReturned ? `−${formatJOD(cost.amount)}` : formatJOD(cost.amount)}
+                </Text>
               </View>
             </>
           )}
@@ -210,6 +215,7 @@ const styles = StyleSheet.create({
   titleWrap: { flex: 1, marginRight: 12 },
   title: { fontFamily: 'Cairo_700Bold', fontSize: 18 },
   subtitle: { fontFamily: 'Cairo_400Regular', fontSize: 13, marginTop: 3 },
+  returnedBadge: { fontFamily: 'Cairo_700Bold', fontSize: 12, marginTop: 5 },
   detailsScroll: { flexGrow: 0 },
   invoiceSection: { marginBottom: 14 },
   invoiceSectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, marginBottom: 6 },

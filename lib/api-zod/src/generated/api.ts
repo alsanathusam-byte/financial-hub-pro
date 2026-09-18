@@ -360,6 +360,7 @@ export const GetProjectSummaryResponse = zod.object({
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
+  "isReturned": zod.boolean(),
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
@@ -578,6 +579,7 @@ export const TransferProjectCostResponse = zod.object({
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
+  "isReturned": zod.boolean(),
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
@@ -779,6 +781,7 @@ export const GetSupplierResponse = zod.object({
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
+  "isReturned": zod.boolean(),
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
@@ -1218,6 +1221,7 @@ export const ListCostsResponseItem = zod.object({
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
+  "isReturned": zod.boolean(),
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
@@ -1267,7 +1271,8 @@ export const CreateCostBody = zod.object({
   "subtotal": zod.number()
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),
   "invoicePhotoUrl": zod.string().optional(),
-  "invoicePhotoUrls": zod.array(zod.string()).optional()
+  "invoicePhotoUrls": zod.array(zod.string()).optional(),
+  "isReturned": zod.boolean().optional()
 })
 
 export const CreateCostResponse = zod.object({
@@ -1310,6 +1315,7 @@ export const CreateCostResponse = zod.object({
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
+  "isReturned": zod.boolean(),
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
@@ -1362,7 +1368,8 @@ export const UpdateCostBody = zod.object({
   "subtotal": zod.number()
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),
   "invoicePhotoUrl": zod.string().optional(),
-  "invoicePhotoUrls": zod.array(zod.string()).optional()
+  "invoicePhotoUrls": zod.array(zod.string()).optional(),
+  "isReturned": zod.boolean().optional()
 })
 
 export const UpdateCostResponse = zod.object({
@@ -1405,6 +1412,7 @@ export const UpdateCostResponse = zod.object({
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
+  "isReturned": zod.boolean(),
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
@@ -1835,6 +1843,7 @@ export const GetSupervisorReportResponse = zod.object({
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
+  "isReturned": zod.boolean(),
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
@@ -1941,6 +1950,7 @@ export const GetAccountantReportResponse = zod.object({
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
+  "isReturned": zod.boolean(),
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
@@ -2044,6 +2054,7 @@ export const GetCraftsmanReportResponse = zod.object({
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),
   "invoicePhotoUrl": zod.string().nullish(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
+  "isReturned": zod.boolean(),
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),

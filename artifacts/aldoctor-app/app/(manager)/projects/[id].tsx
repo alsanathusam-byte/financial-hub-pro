@@ -152,6 +152,7 @@ export default function ManagerProjectDetails() {
   const [costSupplierId, setCostSupplierId] = useState<number | null>(null);
   const [costCategory, setCostCategory] = useState<'materials' | 'craftsman'>('materials');
   const [selectedCraftsmanId, setSelectedCraftsmanId] = useState<number | null>(null);
+  const [costIsReturned, setCostIsReturned] = useState(false);
   const [invoiceImages, setInvoiceImages] = useState<InvoiceImage[]>([]);
   const [invoiceAnalysis, setInvoiceAnalysis] = useState<InvoiceLineItem[]>([]);
   const [invoiceAnalysisError, setInvoiceAnalysisError] = useState<string | null>(null);
@@ -169,6 +170,7 @@ export default function ManagerProjectDetails() {
   const [laborQty, setLaborQty]           = useState('');
   const [laborUnitPrice, setLaborUnitPrice] = useState('');
   const [laborAmount, setLaborAmount]     = useState('');
+  const [laborIsReturned, setLaborIsReturned] = useState(false);
   const [laborError, setLaborError]       = useState<string | null>(null);
 
   // ── Edit cost modal ─────────────────────────────────────────
@@ -181,6 +183,7 @@ export default function ManagerProjectDetails() {
   const [editSupplierId, setEditSupplierId] = useState<number | null>(null);
   const [editSupplierName, setEditSupplierName] = useState('');
   const [editInvoiceGroups, setEditInvoiceGroups] = useState<CostInvoiceGroup[]>([]);
+  const [editIsReturned, setEditIsReturned] = useState(false);
 
   // ── Visibility modal ────────────────────────────────────────
   const [visModalOpen, setVisModalOpen]     = useState(false);
@@ -261,13 +264,14 @@ export default function ManagerProjectDetails() {
     ),
     [summary?.formworkEntries]
   );
-  const totalFormworkSupervisorCosts = formworkSupervisorCosts.reduce((s, c) => s + c.amount, 0);
+  const signedCost = (cost: CostEntry) => cost.isReturned ? -cost.amount : cost.amount;
+  const totalFormworkSupervisorCosts = formworkSupervisorCosts.reduce((s, c) => s + signedCost(c), 0);
   const totalPourEntries = useMemo(
     () => (summary?.pourEntries ?? []).filter(entry => !entry.movedToCosts).reduce((total, entry) => total + entry.cost, 0),
     [summary?.pourEntries]
   );
-  const totalManualLabor = manualLaborCosts.reduce((s, c) => s + c.amount, 0);
-  const totalOtherCosts = otherCosts.reduce((s, c) => s + c.amount, 0);
+  const totalManualLabor = manualLaborCosts.reduce((s, c) => s + signedCost(c), 0);
+  const totalOtherCosts = otherCosts.reduce((s, c) => s + signedCost(c), 0);
   const totalFormworkWork = totalFormworkEntries + totalFormworkSupervisorCosts;
   const totalLabor = totalFormworkWork + totalPourEntries + totalManualLabor;
 
@@ -625,11 +629,12 @@ export default function ManagerProjectDetails() {
         items: costItems.length > 0 ? costItems.map(({ invoiceIndex: _index, ...item }) => item) : undefined,
         invoiceGroups,
         invoicePhotoUrls: photoUrls.length > 0 ? photoUrls : undefined,
+         isReturned: costIsReturned,
       } },
       {
         onSuccess: () => {
           setIsAddCostMode(false);
-          setCostAmount(''); setCostDesc(''); setCostSupplierId(null); setCostHasQty(false);
+           setCostAmount(''); setCostDesc(''); setCostSupplierId(null); setCostHasQty(false); setCostIsReturned(false);
           setCostQty(''); setCostUnitPrice('');
            setInvoiceImages([]); setInvoiceAnalysis([]); setInvoiceAnalysisError(null);
           setSelectedCraftsmanId(null);
@@ -659,12 +664,12 @@ export default function ManagerProjectDetails() {
       : laborDesc.trim();
 
     createCostMutation.mutate(
-      { data: { projectId, amount: finalAmount, description: desc, category: 'labor', date: todayDateOnly() } },
+      { data: { projectId, amount: finalAmount, description: desc, category: 'labor', date: todayDateOnly(), isReturned: laborIsReturned } },
       {
         onSuccess: () => {
           setIsAddLaborMode(false);
           setLaborDesc(''); setLaborHasQty(false);
-          setLaborQty(''); setLaborUnitPrice(''); setLaborAmount('');
+           setLaborQty(''); setLaborUnitPrice(''); setLaborAmount(''); setLaborIsReturned(false);
           setLaborError(null);
           invalidate();
         },
@@ -677,6 +682,7 @@ export default function ManagerProjectDetails() {
   const openEditCost = (cost: CostEntry) => {
     setEditingCost(cost);
     setEditCostAmount(cost.amount.toString());
+    setEditIsReturned(cost.isReturned);
     setEditSupplierId(cost.supplierId ?? null);
     setEditSupplierName(cost.supplierName ?? '');
     const groups = cost.invoiceGroups?.length
@@ -814,6 +820,7 @@ export default function ManagerProjectDetails() {
           supplierId: editSupplierId,
           supplierName: editSupplierName.trim() || null,
           invoiceGroups: normalizedGroups,
+           isReturned: editIsReturned,
         },
       },
       { onSuccess: () => { setEditingCost(null); invalidate(); } }
@@ -949,6 +956,21 @@ export default function ManagerProjectDetails() {
             </View>
           )}
 
+          <View style={[s.inputGroup, s.row]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[s.label, { color: colors.foreground, marginBottom: 0 }]}>هذا البند مرتجع</Text>
+              <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 11, color: colors.mutedForeground, textAlign: 'right' }}>
+                سيُخصم المبلغ من إجماليات المشروع
+              </Text>
+            </View>
+            <Switch
+              value={laborIsReturned}
+              onValueChange={setLaborIsReturned}
+              trackColor={{ false: colors.border, true: colors.destructive }}
+              thumbColor={colors.primaryForeground}
+            />
+          </View>
+
           {laborError && <Text style={[s.errorText, { color: colors.destructive }]}>{laborError}</Text>}
 
           <View style={{ flexDirection: 'row', gap: 12, marginTop: 8 }}>
@@ -1015,6 +1037,21 @@ export default function ManagerProjectDetails() {
           )}
 
           <SupplierPicker value={costSupplierId} onChange={setCostSupplierId} />
+
+          <View style={[s.inputGroup, s.row]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[s.label, { color: colors.foreground, marginBottom: 0 }]}>هذا المصروف مرتجع</Text>
+              <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 11, color: colors.mutedForeground, textAlign: 'right' }}>
+                سيُخصم المبلغ من إجماليات المشروع
+              </Text>
+            </View>
+            <Switch
+              value={costIsReturned}
+              onValueChange={setCostIsReturned}
+              trackColor={{ false: colors.border, true: colors.destructive }}
+              thumbColor={colors.primaryForeground}
+            />
+          </View>
 
           {/* Quantity toggle */}
           <View style={[s.inputGroup, s.row]}>
@@ -1605,6 +1642,21 @@ export default function ManagerProjectDetails() {
                 />
               </View>
 
+              <View style={[s.inputGroup, s.row]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[s.label, { color: colors.foreground, marginBottom: 0 }]}>هذا المصروف مرتجع</Text>
+                  <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 11, color: colors.mutedForeground, textAlign: 'right' }}>
+                    سيُخصم المبلغ من الإجماليات
+                  </Text>
+                </View>
+                <Switch
+                  value={editIsReturned}
+                  onValueChange={setEditIsReturned}
+                  trackColor={{ false: colors.border, true: colors.destructive }}
+                  thumbColor={colors.primaryForeground}
+                />
+              </View>
+
               {editInvoiceGroups.length === 0 && (
                 <>
                   {/* Quantity toggle */}
@@ -1886,6 +1938,10 @@ function costDisplayName(cost: CostEntry): string {
     || 'مصروف';
 }
 
+function costAmountLabel(cost: CostEntry, formatJOD: (n: number) => string): string {
+  return cost.isReturned ? `−${formatJOD(cost.amount)}` : formatJOD(cost.amount);
+}
+
 function CostCard({ cost, colors, formatJOD, onPress, onEdit, onDelete, onTransfer, onViewInvoice, onAskInquiry, editable = true }: {
   cost: CostEntry; colors: any; formatJOD: (n: number) => string;
   onPress?: () => void; onEdit?: () => void; onDelete?: () => void; onTransfer?: () => void; onViewInvoice?: () => void; onAskInquiry?: () => void; editable?: boolean;
@@ -1908,7 +1964,9 @@ function CostCard({ cost, colors, formatJOD, onPress, onEdit, onDelete, onTransf
         >
           <Text style={[s.listItemTitle, { color: colors.foreground }]} numberOfLines={1}>{costDisplayName(cost)}</Text>
         </Pressable>
-        <Text style={[s.listItemAmount, { color: colors.primary }]}>{formatJOD(cost.amount)}</Text>
+        <Text style={[s.listItemAmount, { color: cost.isReturned ? colors.destructive : colors.primary }]}>
+          {costAmountLabel(cost, formatJOD)}
+        </Text>
       </View>
       <View style={s.listItemFooter}>
         <View style={s.costMeta}>
@@ -1926,6 +1984,12 @@ function CostCard({ cost, colors, formatJOD, onPress, onEdit, onDelete, onTransf
             <View style={[s.movedBadge, { backgroundColor: colors.primary + '16' }]}>
               <Feather name="check" size={12} color={colors.primary} />
               <Text style={[s.movedBadgeText, { color: colors.primary }]}>{sourceLabel}</Text>
+            </View>
+          )}
+          {cost.isReturned && (
+            <View style={[s.movedBadge, { backgroundColor: colors.destructive + '16' }]}>
+              <Feather name="corner-left-up" size={12} color={colors.destructive} />
+              <Text style={[s.movedBadgeText, { color: colors.destructive }]}>مرتجع — يُخصم</Text>
             </View>
           )}
           {onTransfer && !cost.movedToCosts && (

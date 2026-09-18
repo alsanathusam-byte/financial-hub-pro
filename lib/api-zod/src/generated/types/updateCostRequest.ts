@@ -21,4 +21,5 @@ export interface UpdateCostRequest {
   invoiceGroups?: CostInvoiceGroup[];
   invoicePhotoUrl?: string;
   invoicePhotoUrls?: string[];
+  isReturned?: boolean;
 }
