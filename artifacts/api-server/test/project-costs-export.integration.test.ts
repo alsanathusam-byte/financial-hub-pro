@@ -88,6 +88,24 @@ async function extractPdfText(pdf: Buffer): Promise<string> {
   }
 }
 
+function findRowContaining(
+  sheet: ExcelJS.Worksheet,
+  value: string,
+  predicate: (row: ExcelJS.Row) => boolean = () => true,
+): ExcelJS.Row {
+  const row = sheet.getRows(1, sheet.rowCount)?.find((candidate) =>
+    candidate.values.some((cell) => typeof cell === "string" && cell.includes(value)) && predicate(candidate),
+  );
+  assert(row, `Expected a row containing ${value}`);
+  return row;
+}
+
+function findNumericAmountRow(sheet: ExcelJS.Worksheet, value: string): ExcelJS.Row {
+  return findRowContaining(sheet, value, (row) =>
+    typeof row.getCell(4).value === "number",
+  );
+}
+
 describe("project costs export", () => {
   before(async () => {
     const [manager] = await db.insert(usersTable).values({
@@ -303,12 +321,23 @@ describe("project costs export", () => {
     assert.match(cellText, /cement item/);
     assert.match(cellText, /legacy item/);
     assert.doesNotMatch(cellText, /pour only - must not be exported/);
-    assert.match(cellText, /8\.000/);
-    assert.match(cellText, /-7\.000/);
-    assert.match(cellText, /6\.000/);
-    assert.match(cellText, /16\.000/);
-    assert.match(cellText, /5\.000/);
-    assert.match(cellText, /28\.000/);
+
+    const sandRow = findRowContaining(sheet, "sand item");
+    assert.equal(sandRow.getCell(2).value, 2);
+    assert.equal(typeof sandRow.getCell(2).value, "number");
+    assert.equal(sandRow.getCell(3).value, 3);
+    assert.equal(typeof sandRow.getCell(3).value, "number");
+    assert.equal(sandRow.getCell(4).value, 6);
+    assert.equal(typeof sandRow.getCell(4).value, "number");
+    assert.equal(sandRow.getCell(5).value, "2026-09-14");
+
+    const returnedRow = findNumericAmountRow(sheet, "returned export cost");
+    assert.equal(returnedRow.getCell(4).value, -7);
+    assert.equal(typeof returnedRow.getCell(4).value, "number");
+
+    const summaryRow = findRowContaining(sheet, "الإجمالي النهائي");
+    assert.equal(summaryRow.getCell(2).value, 28);
+    assert.equal(typeof summaryRow.getCell(2).value, "number");
 
     const sectionTitles = sheet.getColumn(1).values
       .filter((value): value is string => typeof value === "string")
@@ -350,15 +379,26 @@ describe("project costs export", () => {
     assert.match(workbookText, /أعمال الطوبار/);
     assert.match(workbookText, /أعمال الصب/);
     assert.match(workbookText, /pour only - must not be exported/);
-    assert.match(workbookText, /100\.000/);
-    assert.match(workbookText, /200\.000/);
     assert.match(workbookText, /دفعات الموردين في مشروع/);
     assert.match(workbookText, /Export test supplier/);
     assert.match(workbookText, /linked supplier payment/);
     assert.doesNotMatch(workbookText, /general supplier payment - must not be exported/);
-    assert.match(workbookText, /45\.000/);
-    assert.match(workbookText, /إجمالي دفعات الموردين/);
-    assert.match(workbookText, /45\.000/);
+
+    const projectSheet = workbook.worksheets[0];
+    assert(projectSheet);
+    const pourRow = findRowContaining(projectSheet, "pour only - must not be exported");
+    assert.equal(pourRow.getCell(4).value, 200);
+    assert.equal(typeof pourRow.getCell(4).value, "number");
+    assert.equal(pourRow.getCell(5).value, "2026-09-15");
+
+    const supplierSheet = workbook.worksheets[1];
+    assert(supplierSheet);
+    const supplierPaymentRow = findRowContaining(supplierSheet, "linked supplier payment");
+    assert.equal(supplierPaymentRow.getCell(3).value, 45);
+    assert.equal(typeof supplierPaymentRow.getCell(3).value, "number");
+    const supplierSummaryRow = findRowContaining(supplierSheet, "إجمالي دفعات الموردين");
+    assert.equal(supplierSummaryRow.getCell(2).value, 45);
+    assert.equal(typeof supplierSummaryRow.getCell(2).value, "number");
   });
 
   test("exports owner costs with project context and the shared invoice columns", async () => {
@@ -391,8 +431,17 @@ describe("project costs export", () => {
       .join("\n");
     assert.match(workbookText, /المشروع: Project costs export/);
     assert.match(workbookText, /multi invoice/);
-    assert.match(workbookText, /22\.000|28\.000/);
-    assert.match(workbookText, /30\.800/);
     assert.doesNotMatch(workbookText, /د\.أ/);
+
+    const sandRow = findRowContaining(sheet, "sand item");
+    assert.equal(sandRow.getCell(2).value, 2);
+    assert.equal(typeof sandRow.getCell(2).value, "number");
+    assert.equal(sandRow.getCell(3).value, 3);
+    assert.equal(typeof sandRow.getCell(3).value, "number");
+    assert.equal(sandRow.getCell(4).value, 6);
+    assert.equal(typeof sandRow.getCell(4).value, "number");
+    const ownerSummaryRow = findRowContaining(sheet, "الإجمالي بعد المرابحة");
+    assert.equal(ownerSummaryRow.getCell(2).value, 30.8);
+    assert.equal(typeof ownerSummaryRow.getCell(2).value, "number");
   });
 });

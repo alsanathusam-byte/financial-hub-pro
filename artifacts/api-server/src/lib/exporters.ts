@@ -9,6 +9,7 @@ export interface ReportTable {
   title: string;
   headers: string[];
   rows: (string | number)[][];
+  numericColumns?: number[];
   sections?: ReportTableSection[];
   summary?: [string, string | number][];
 }
@@ -24,9 +25,20 @@ function arabicFontPath(): string {
   return path.join(path.dirname(pkg), "400Regular", "Cairo_400Regular.ttf");
 }
 
+const NUMERIC_TEXT = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
+
+function toExcelValue(value: string | number, numeric: boolean): string | number {
+  if (!numeric || value === "") return value;
+  if (typeof value === "number") return Number.isFinite(value) ? value : "";
+  if (!NUMERIC_TEXT.test(value.trim())) return value;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : value;
+}
+
 export async function buildXlsx(tables: ReportTable[]): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   for (const table of tables) {
+    const numericColumns = new Set(table.numericColumns ?? []);
     // Excel forbids these chars in sheet names: * ? : \ / [ ]
     const sheetName = table.title.replace(/[*?:\\/\[\]]/g, '-').slice(0, 31);
     const ws = wb.addWorksheet(sheetName, {
@@ -55,7 +67,7 @@ export async function buildXlsx(tables: ReportTable[]): Promise<Buffer> {
     });
     const dataRows: ExcelJS.Row[] = [];
     const addDataRow = (values: (string | number)[]) => {
-      const row = ws.addRow(values);
+      const row = ws.addRow(values.map((value, index) => toExcelValue(value, numericColumns.has(index))));
       dataRows.push(row);
       return row;
     };
@@ -70,7 +82,7 @@ export async function buildXlsx(tables: ReportTable[]): Promise<Buffer> {
       if (section.summary?.length) {
         ws.addRow([]);
         for (const [label, value] of section.summary) {
-          const summaryRow = ws.addRow([label, value]);
+          const summaryRow = ws.addRow([label, toExcelValue(value, true)]);
           summaryRow.font = { bold: true };
           summaryRow.alignment = { horizontal: "right", vertical: "middle" };
           summaryRow.getCell(1).fill = {
@@ -110,7 +122,7 @@ export async function buildXlsx(tables: ReportTable[]): Promise<Buffer> {
     if (table.summary?.length) {
       ws.addRow([]);
       for (const [label, value] of table.summary) {
-        const r = ws.addRow([label, value]);
+          const r = ws.addRow([label, toExcelValue(value, true)]);
         r.font = { bold: true };
         r.alignment = { horizontal: "right", vertical: "middle" };
         r.getCell(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBEAFE" } };

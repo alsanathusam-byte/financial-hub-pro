@@ -361,6 +361,7 @@ router.post(
       tables.push({
         title: `تقرير الطوبار ${range}`,
         headers: ["التاريخ", "المشروع", "الصنايعي", "اليوميات", "اليومية", "إضافي", "المجموع"],
+        numericColumns: [3, 4, 5, 6],
         rows: r.formworkEntries.map((e) => [
           String(e["date"]),
           String(e["projectName"]),
@@ -380,6 +381,7 @@ router.post(
         tables.push({
           title: `أعمال الصب ${range}`,
           headers: ["التاريخ", "المشروع", "الأيام", "العمال", "الوصف", "التكلفة"],
+          numericColumns: [2, 3, 5],
           rows: r.pourEntries.map((e) => [
             String(e["date"]),
             String(e["projectName"]),
@@ -404,6 +406,7 @@ router.post(
       tables.push({
         title: `تقرير المحاسب ${range}`,
         headers: ["التاريخ", "النوع", "الجهة", "الوصف", "المبلغ"],
+        numericColumns: [4],
         rows: [
           ...r.budgets.map((b) => [
             String(b["date"]),
@@ -455,6 +458,7 @@ router.post(
       tables.push({
         title: `كشف حساب: ${r.craftsman.name} ${range}`,
         headers: ["التاريخ", "المشروع", "ملاحظات", "المبلغ"],
+        numericColumns: [3],
         rows: r.payments.map((p) => [
           String(p["date"]),
           String(p["projectName"] ?? ""),
@@ -507,6 +511,7 @@ router.post(
       tables.push({
         title: "مصاريف وفواتير المالك",
         headers: COST_EXPORT_HEADERS,
+        numericColumns: [1, 2, 3],
         rows: [],
         sections,
         summary: [
@@ -534,6 +539,7 @@ router.post(
       tables.push({
         title: `مصاريف وفواتير مشروع: ${project.name}`,
         headers: COST_EXPORT_HEADERS,
+        numericColumns: [1, 2, 3],
         rows: [],
         sections,
         summary: [
@@ -609,6 +615,7 @@ router.post(
       tables.push({
         title: `تقرير مشروع: ${project.name}`,
         headers: COST_EXPORT_HEADERS,
+        numericColumns: [1, 2, 3],
         rows: [],
         sections,
         summary: [
@@ -621,6 +628,7 @@ router.post(
       tables.push({
         title: `دفعات الموردين في مشروع: ${project.name}`,
         headers: ["اسم المورد", "التاريخ", "المبلغ", "ملاحظات"],
+        numericColumns: [2],
         rows: supplierPayments.map((payment) => [
           supplierNames.get(payment.supplierId) ?? "",
           String(payment.date),
