@@ -355,6 +355,15 @@ export async function runScheduledWhatsAppReports(now = new Date()): Promise<voi
 }
 
 export function startWhatsAppReportScheduler(): void {
+  const explicitlyEnabledInProduction = process.env["ENABLE_WHATSAPP_REPORT_SCHEDULER"] === "true";
+  if (process.env["NODE_ENV"] === "production" && !explicitlyEnabledInProduction) {
+    logger.info("WhatsApp report scheduler disabled in production");
+    return;
+  }
+  if (!isWhatsAppConfigured()) {
+    logger.info("WhatsApp report scheduler disabled because WhatsApp Business is not configured");
+    return;
+  }
   const interval = setInterval(() => void runScheduledWhatsAppReports(), 60_000);
   interval.unref();
   void runScheduledWhatsAppReports();
