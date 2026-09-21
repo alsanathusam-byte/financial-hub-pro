@@ -480,9 +480,42 @@ export interface WarehouseMaterial {
   updatedAt: string;
 }
 
+export type WarehouseMovementType = typeof WarehouseMovementType[keyof typeof WarehouseMovementType];
+
+
+export const WarehouseMovementType = {
+  receipt: 'receipt',
+  issue: 'issue',
+} as const;
+
+export interface WarehouseMovementItem {
+  itemName: string;
+  quantity: number;
+  unitPrice: number;
+  totalAmount: number;
+}
+
+export interface WarehouseMovement {
+  id: number;
+  type: WarehouseMovementType;
+  date: string;
+  amount: number;
+  label: string;
+  supplierName: string | null;
+  projectId: number | null;
+  projectName: string | null;
+  itemCount: number;
+  items: WarehouseMovementItem[];
+  createdAt: string;
+}
+
 export interface WarehouseSummary {
   materials: WarehouseMaterial[];
   lowStockCount: number;
+  totalReceivedAmount: number;
+  totalIssuedAmount: number;
+  differenceAmount: number;
+  movements: WarehouseMovement[];
 }
 
 export interface WarehouseReceiptItemInput {

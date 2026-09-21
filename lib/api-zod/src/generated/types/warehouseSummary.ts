@@ -6,8 +6,13 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { WarehouseMaterial } from './warehouseMaterial';
+import type { WarehouseMovement } from './warehouseMovement';
 
 export interface WarehouseSummary {
   materials: WarehouseMaterial[];
   lowStockCount: number;
+  totalReceivedAmount: number;
+  totalIssuedAmount: number;
+  differenceAmount: number;
+  movements: WarehouseMovement[];
 }

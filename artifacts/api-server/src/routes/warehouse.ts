@@ -34,6 +34,27 @@ type MaterialSummary = {
   updatedAt: string;
 };
 
+type WarehouseMovementItem = {
+  itemName: string;
+  quantity: number;
+  unitPrice: number;
+  totalAmount: number;
+};
+
+type WarehouseMovement = {
+  id: number;
+  type: "receipt" | "issue";
+  date: string;
+  amount: number;
+  label: string;
+  supplierName: string | null;
+  projectId: number | null;
+  projectName: string | null;
+  itemCount: number;
+  items: WarehouseMovementItem[];
+  createdAt: string;
+};
+
 function round(value: number): number {
   return Math.round((value + Number.EPSILON) * 1000) / 1000;
 }
@@ -86,6 +107,91 @@ async function getMaterialSummaries(client: any): Promise<MaterialSummary[]> {
   );
 }
 
+async function getWarehouseMovements(client: any): Promise<{
+  movements: WarehouseMovement[];
+  totalReceivedAmount: number;
+  totalIssuedAmount: number;
+}> {
+  const [receipts, receiptItems, issues, issueItems] = await Promise.all([
+    client.select().from(warehouseReceiptsTable),
+    client.select().from(warehouseReceiptItemsTable),
+    client
+      .select({
+        issue: warehouseIssuesTable,
+        projectName: projectsTable.name,
+      })
+      .from(warehouseIssuesTable)
+      .leftJoin(projectsTable, eq(projectsTable.id, warehouseIssuesTable.projectId)),
+    client.select().from(warehouseIssueItemsTable),
+  ]);
+  const receiptItemsByReceipt = new Map<number, typeof warehouseReceiptItemsTable.$inferSelect[]>();
+  for (const item of receiptItems) {
+    const current = receiptItemsByReceipt.get(item.receiptId) ?? [];
+    current.push(item);
+    receiptItemsByReceipt.set(item.receiptId, current);
+  }
+  const issueItemsByIssue = new Map<number, typeof warehouseIssueItemsTable.$inferSelect[]>();
+  for (const item of issueItems) {
+    const current = issueItemsByIssue.get(item.issueId) ?? [];
+    current.push(item);
+    issueItemsByIssue.set(item.issueId, current);
+  }
+
+  const receiptMovements: WarehouseMovement[] = receipts.map((receipt: typeof warehouseReceiptsTable.$inferSelect) => {
+    const items = receiptItemsByReceipt.get(receipt.id) ?? [];
+    return {
+      id: receipt.id,
+      type: "receipt",
+      date: receipt.date,
+      amount: round(items.reduce((total, item) => total + Number(item.calculatedTotal ?? 0), 0)),
+      label: receipt.receiptType === "supplier_order" ? "طلبية مورد" : "توريد فاتورة",
+      supplierName: receipt.supplierName,
+      projectId: null,
+      projectName: null,
+      itemCount: items.length,
+      items: items.map((item) => ({
+        itemName: item.itemName,
+        quantity: Number(item.quantity),
+        unitPrice: Number(item.unitPrice),
+        totalAmount: Number(item.calculatedTotal ?? 0),
+      })),
+      createdAt: receipt.createdAt.toISOString(),
+    };
+  });
+  const issueMovements: WarehouseMovement[] = issues.map((row: {
+    issue: typeof warehouseIssuesTable.$inferSelect;
+    projectName: string | null;
+  }) => {
+    const items = issueItemsByIssue.get(row.issue.id) ?? [];
+    return {
+      id: row.issue.id,
+      type: "issue",
+      date: row.issue.date,
+      amount: Number(row.issue.totalAmount),
+      label: "صرف إلى مشروع",
+      supplierName: null,
+      projectId: row.issue.projectId,
+      projectName: row.projectName,
+      itemCount: items.length,
+      items: items.map((item) => ({
+        itemName: item.itemName,
+        quantity: Number(item.quantity),
+        unitPrice: Number(item.unitPrice),
+        totalAmount: Number(item.totalPrice),
+      })),
+      createdAt: row.issue.createdAt.toISOString(),
+    };
+  });
+  const movements = [...receiptMovements, ...issueMovements]
+    .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+    .slice(0, 100);
+  return {
+    movements,
+    totalReceivedAmount: round(receiptMovements.reduce((total, movement) => total + movement.amount, 0)),
+    totalIssuedAmount: round(issueMovements.reduce((total, movement) => total + movement.amount, 0)),
+  };
+}
+
 function issueResponse(
   issue: typeof warehouseIssuesTable.$inferSelect,
   costId: number,
@@ -119,10 +225,15 @@ router.use(
 );
 
 router.get("/warehouse/summary", async (_req: AuthedRequest, res: Response): Promise<void> => {
-  const materials = await getMaterialSummaries(db);
+  const [materials, movementSummary] = await Promise.all([
+    getMaterialSummaries(db),
+    getWarehouseMovements(db),
+  ]);
   res.json({
     materials,
     lowStockCount: materials.filter((material) => material.lowStock).length,
+    ...movementSummary,
+    differenceAmount: round(movementSummary.totalReceivedAmount - movementSummary.totalIssuedAmount),
   });
 });
 

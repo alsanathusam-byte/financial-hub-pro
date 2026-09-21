@@ -1478,7 +1478,28 @@ export const GetWarehouseSummaryResponse = zod.object({
   "active": zod.boolean(),
   "updatedAt": zod.string()
 })),
-  "lowStockCount": zod.int()
+  "lowStockCount": zod.int(),
+  "totalReceivedAmount": zod.number(),
+  "totalIssuedAmount": zod.number(),
+  "differenceAmount": zod.number(),
+  "movements": zod.array(zod.object({
+  "id": zod.int(),
+  "type": zod.enum(['receipt', 'issue']),
+  "date": zod.string(),
+  "amount": zod.number(),
+  "label": zod.string(),
+  "supplierName": zod.string().nullable(),
+  "projectId": zod.int().nullable(),
+  "projectName": zod.string().nullable(),
+  "itemCount": zod.int(),
+  "items": zod.array(zod.object({
+  "itemName": zod.string(),
+  "quantity": zod.number(),
+  "unitPrice": zod.number(),
+  "totalAmount": zod.number()
+})),
+  "createdAt": zod.string()
+}))
 })
 
 

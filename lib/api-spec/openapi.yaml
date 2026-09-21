@@ -1687,7 +1687,42 @@ components:
           items:
             $ref: "#/components/schemas/WarehouseMaterial"
         lowStockCount: { type: integer }
-      required: [materials, lowStockCount]
+        totalReceivedAmount: { type: number }
+        totalIssuedAmount: { type: number }
+        differenceAmount: { type: number }
+        movements:
+          type: array
+          items:
+            $ref: "#/components/schemas/WarehouseMovement"
+      required: [materials, lowStockCount, totalReceivedAmount, totalIssuedAmount, differenceAmount, movements]
+    WarehouseMovement:
+      type: object
+      properties:
+        id: { type: integer }
+        type:
+          type: string
+          enum: [receipt, issue]
+        date: { type: string }
+        amount: { type: number }
+        label: { type: string }
+        supplierName: { type: string, nullable: true }
+        projectId: { type: integer, nullable: true }
+        projectName: { type: string, nullable: true }
+        itemCount: { type: integer }
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WarehouseMovementItem"
+        createdAt: { type: string }
+      required: [id, type, date, amount, label, supplierName, projectId, projectName, itemCount, items, createdAt]
+    WarehouseMovementItem:
+      type: object
+      properties:
+        itemName: { type: string }
+        quantity: { type: number }
+        unitPrice: { type: number }
+        totalAmount: { type: number }
+      required: [itemName, quantity, unitPrice, totalAmount]
     WarehouseReceiptItemInput:
       type: object
       properties:
