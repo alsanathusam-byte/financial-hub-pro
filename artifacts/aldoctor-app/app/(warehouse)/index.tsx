@@ -18,6 +18,7 @@ import {
   CreateWarehouseIssueRequest,
   CreateWarehouseReceiptRequest,
   WarehouseMaterial,
+  WarehouseMovement,
   useAnalyzeInvoicePhoto,
   useCreateWarehouseIssue,
   useCreateWarehouseReceipt,
@@ -27,7 +28,6 @@ import {
   getGetWarehouseSummaryQueryKey,
 } from '@workspace/api-client-react';
 import { useColors } from '@/hooks/useColors';
-import { useAuth } from '@/contexts/AuthContext';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { prepareInvoiceImage } from '@/lib/invoiceImage';
 
@@ -76,7 +76,6 @@ function lineMismatch(line: ReceiptLine): boolean {
 
 export default function WarehouseScreen() {
   const colors = useColors();
-  const { user } = useAuth();
   const queryClient = useQueryClient();
   const { data: summary, isLoading, refetch, isRefetching } = useGetWarehouseSummary();
   const { data: projects } = useListProjects();
@@ -103,6 +102,7 @@ export default function WarehouseScreen() {
   const [issueError, setIssueError] = useState<string | null>(null);
 
   const materials = summary?.materials ?? [];
+  const movements = summary?.movements ?? [];
   const activeProjects = (projects ?? []).filter((project) => project.status === 'active');
   const filteredMaterials = useMemo(() => {
     const query = materialSearch.trim().toLocaleLowerCase();
@@ -325,25 +325,27 @@ export default function WarehouseScreen() {
       bottomOffset={20}
       refreshControl={undefined}
     >
-      <View style={[styles.hero, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <View style={[styles.heroIcon, { backgroundColor: colors.primary + '18' }]}>
-          <Feather name="archive" size={26} color={colors.primary} />
+      <View style={styles.summaryHeader}>
+        <View>
+          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>ملخص حركة المستودع</Text>
+          <Text style={[styles.helper, { color: colors.mutedForeground }]}>إجمالي قيم الإدخال والإخراج والفرق بينهما</Text>
         </View>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.heroTitle, { color: colors.foreground }]}>مستودع المواد</Text>
-          <Text style={[styles.heroSub, { color: colors.mutedForeground }]}>
-            {user?.role === 'warehouse_keeper' ? 'إدارة التوريد والصرف للمشاريع المسندة' : 'متابعة الأرصدة والتوريد والصرف'}
-          </Text>
-        </View>
-        <Pressable onPress={() => refetch()} style={styles.iconButton} accessibilityLabel="تحديث الأرصدة">
+        <Pressable onPress={() => refetch()} style={styles.iconButton} accessibilityLabel="تحديث الحركات">
           <Feather name="refresh-cw" size={20} color={isRefetching ? colors.mutedForeground : colors.primary} />
         </Pressable>
       </View>
-
-      <View style={styles.statGrid}>
-        <StatCard label="المواد" value={String(materials.length)} icon="package" colors={colors} />
-        <StatCard label="تنبيهات النقص" value={String(summary?.lowStockCount ?? 0)} icon="alert-triangle" danger={(summary?.lowStockCount ?? 0) > 0} colors={colors} />
+      <View style={styles.amountGrid}>
+        <AmountCard label="مجموع المدخلات" value={summary?.totalReceivedAmount ?? 0} icon="arrow-down-left" colors={colors} />
+        <AmountCard label="مجموع المخرجات" value={summary?.totalIssuedAmount ?? 0} icon="arrow-up-right" colors={colors} danger />
+        <AmountCard label="الفرق" value={summary?.differenceAmount ?? 0} icon="bar-chart-2" colors={colors} />
       </View>
+
+      <View style={styles.movementHeader}>
+        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>الحركات</Text>
+        <Text style={[styles.helper, { color: colors.mutedForeground }]}>آخر 100 حركة إدخال وإخراج للمواد</Text>
+      </View>
+      {movements.map((movement) => <MovementCard key={`${movement.type}-${movement.id}`} movement={movement} colors={colors} />)}
+      {movements.length === 0 && <Text style={[styles.empty, { color: colors.mutedForeground }]}>لا توجد حركات مسجلة بعد.</Text>}
 
       <View style={[styles.segmented, { backgroundColor: colors.card, borderColor: colors.border }]}>
         {[
@@ -547,12 +549,42 @@ function ActionButton({ icon, label, onPress, colors }: { icon: 'camera' | 'imag
   );
 }
 
-function StatCard({ label, value, icon, danger, colors }: { label: string; value: string; icon: 'package' | 'alert-triangle'; danger?: boolean; colors: ReturnType<typeof useColors> }) {
+function AmountCard({ label, value, icon, danger, colors }: { label: string; value: number; icon: 'arrow-down-left' | 'arrow-up-right' | 'bar-chart-2'; danger?: boolean; colors: ReturnType<typeof useColors> }) {
   return (
-    <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: danger ? colors.destructive : colors.border }]}>
-      <Feather name={icon} size={20} color={danger ? colors.destructive : colors.primary} />
-      <Text style={[styles.statValue, { color: danger ? colors.destructive : colors.foreground }]}>{value}</Text>
-      <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>{label}</Text>
+    <View style={[styles.amountCard, { backgroundColor: colors.card, borderColor: danger ? colors.destructive : colors.border }]}>
+      <Feather name={icon} size={19} color={danger ? colors.destructive : colors.primary} />
+      <Text style={[styles.amountValue, { color: danger ? colors.destructive : colors.foreground }]}>{formatAmount(value)}</Text>
+      <Text style={[styles.amountLabel, { color: colors.mutedForeground }]}>{label}</Text>
+    </View>
+  );
+}
+
+function MovementCard({ movement, colors }: { movement: WarehouseMovement; colors: ReturnType<typeof useColors> }) {
+  const isReceipt = movement.type === 'receipt';
+  return (
+    <View style={[styles.movementCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <View style={styles.movementTop}>
+        <View style={[styles.movementIcon, { backgroundColor: isReceipt ? colors.primary + '18' : colors.destructive + '18' }]}>
+          <Feather name={isReceipt ? 'arrow-down-left' : 'arrow-up-right'} size={18} color={isReceipt ? colors.primary : colors.destructive} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.movementTitle, { color: colors.foreground }]}>{movement.label}</Text>
+          <Text style={[styles.materialMeta, { color: colors.mutedForeground }]}>
+            {movement.date}{movement.supplierName ? ` • ${movement.supplierName}` : ''}{movement.projectName ? ` • ${movement.projectName}` : ''}
+          </Text>
+        </View>
+        <Text style={[styles.movementAmount, { color: isReceipt ? colors.primary : colors.destructive }]}>
+          {isReceipt ? '+' : '-'}{formatAmount(movement.amount)}
+        </Text>
+      </View>
+      <View style={[styles.movementItems, { borderTopColor: colors.border }]}>
+        {movement.items.slice(0, 3).map((item, index) => (
+          <Text key={`${movement.id}-${index}`} style={[styles.movementItem, { color: colors.mutedForeground }]}>
+            {item.itemName} · {item.quantity} × {item.unitPrice.toFixed(3)} = {formatAmount(item.totalAmount)}
+          </Text>
+        ))}
+        {movement.itemCount > 3 && <Text style={[styles.movementItem, { color: colors.primary }]}>+ {movement.itemCount - 3} بنود أخرى</Text>}
+      </View>
     </View>
   );
 }
@@ -569,15 +601,11 @@ function BalanceStat({ label, value, colors }: { label: string; value: number; c
 const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   content: { padding: 16, paddingBottom: 36 },
-  hero: { borderWidth: 1, borderRadius: 20, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  heroIcon: { width: 52, height: 52, borderRadius: 16, justifyContent: 'center', alignItems: 'center' },
-  heroTitle: { fontFamily: 'Cairo_700Bold', fontSize: 19, textAlign: 'right' },
-  heroSub: { fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'right', marginTop: 2 },
   iconButton: { width: 36, height: 36, justifyContent: 'center', alignItems: 'center' },
-  statGrid: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  statCard: { flex: 1, minHeight: 82, borderWidth: 1, borderRadius: 16, padding: 12, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  statValue: { fontFamily: 'Cairo_700Bold', fontSize: 21 },
-  statLabel: { fontFamily: 'Cairo_400Regular', fontSize: 12 },
+  amountGrid: { flexDirection: 'row', gap: 8 },
+  amountCard: { flex: 1, minHeight: 96, borderWidth: 1, borderRadius: 15, padding: 9, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  amountValue: { fontFamily: 'Cairo_700Bold', fontSize: 13, textAlign: 'center' },
+  amountLabel: { fontFamily: 'Cairo_400Regular', fontSize: 10, textAlign: 'center' },
   segmented: { flexDirection: 'row', borderWidth: 1, borderRadius: 14, padding: 4, marginTop: 16, gap: 4 },
   segment: { flex: 1, minHeight: 44, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   segmentText: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
@@ -620,7 +648,15 @@ const styles = StyleSheet.create({
   materialMeta: { fontFamily: 'Cairo_400Regular', fontSize: 11, textAlign: 'right', marginTop: 1 },
   issueLine: { borderWidth: 1, borderRadius: 12, padding: 10, flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 9 },
   quantityInput: { width: 84, minHeight: 42, borderWidth: 1, borderRadius: 8, fontFamily: 'Cairo_400Regular', fontSize: 14 },
-  summaryHeader: { marginTop: 22, marginBottom: 8 },
+  summaryHeader: { marginTop: 16, marginBottom: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  movementHeader: { marginTop: 22, marginBottom: 8 },
+  movementCard: { borderWidth: 1, borderRadius: 16, padding: 12, marginBottom: 9 },
+  movementTop: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  movementIcon: { width: 36, height: 36, borderRadius: 11, justifyContent: 'center', alignItems: 'center' },
+  movementTitle: { fontFamily: 'Cairo_700Bold', fontSize: 14, textAlign: 'right' },
+  movementAmount: { fontFamily: 'Cairo_700Bold', fontSize: 13 },
+  movementItems: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 10, paddingTop: 7 },
+  movementItem: { fontFamily: 'Cairo_400Regular', fontSize: 11, textAlign: 'right', lineHeight: 19 },
   balanceCard: { borderWidth: 1, borderRadius: 16, padding: 13, marginBottom: 9 },
   balanceTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   available: { fontFamily: 'Cairo_700Bold', fontSize: 20 },
