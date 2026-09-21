@@ -1,16 +1,11 @@
 import app from "./app";
 import { logger } from "./lib/logger";
 import { seedManager } from "./lib/auth";
-import { startWhatsAppReportScheduler } from "./lib/whatsapp-reports";
 import { cleanupExpiredInvoiceImages, migrateLegacyInvoiceImages } from "./routes/finance";
 
-seedManager()
-  .catch((err) => {
-    logger.error({ err }, "Failed to seed manager account");
-  })
-  .finally(() => {
-    startWhatsAppReportScheduler();
-  });
+seedManager().catch((err) => {
+  logger.error({ err }, "Failed to seed manager account");
+});
 
 const rawPort = process.env["PORT"];
 
