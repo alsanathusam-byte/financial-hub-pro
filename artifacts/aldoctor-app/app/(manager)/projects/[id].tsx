@@ -1965,7 +1965,8 @@ function invoiceUrlsForCost(cost: CostEntry): string[] {
 }
 
 // ─── Shared cost card component ───────────────────────────────────────
-function transferSourceLabel(sourceType?: string | null): string | null {
+function transferSourceLabel(sourceType?: string | null, warehouseIssueId?: number | null): string | null {
+  if (warehouseIssueId != null) return 'من صرف المستودع';
   switch (sourceType) {
     case 'formwork_entry': return 'منقول من يومية طوبار';
     case 'pour_entry': return 'منقول من إدخال صب';
@@ -1989,7 +1990,9 @@ function CostCard({ cost, colors, formatJOD, onPress, onEdit, onDelete, onTransf
   cost: CostEntry; colors: any; formatJOD: (n: number) => string;
   onPress?: () => void; onEdit?: () => void; onDelete?: () => void; onTransfer?: () => void; onViewInvoice?: () => void; onAskInquiry?: () => void; editable?: boolean;
 }) {
-  const sourceLabel = cost.movedToCosts ? transferSourceLabel(cost.transferSourceType) : null;
+  const sourceLabel = cost.movedToCosts
+    ? transferSourceLabel(cost.transferSourceType, cost.warehouseIssueId)
+    : null;
   const invoiceUrls = invoiceUrlsForCost(cost);
   return (
     <Pressable
