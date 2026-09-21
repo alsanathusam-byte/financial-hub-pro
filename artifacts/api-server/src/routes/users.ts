@@ -113,7 +113,7 @@ router.patch("/users/:id", requireAuth, requireRole("manager"), async (req: Auth
   res.json(await toApiUser(user));
 });
 
-router.delete("/users/:id", async (req: AuthedRequest, res: Response): Promise<void> => {
+router.delete("/users/:id", requireAuth, requireRole("manager"), async (req: AuthedRequest, res: Response): Promise<void> => {
   const id = parseInt(String(req.params["id"]), 10);
   if (!Number.isInteger(id)) {
     res.status(400).json({ message: "معرف غير صالح" });

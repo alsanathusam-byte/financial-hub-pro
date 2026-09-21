@@ -35,7 +35,7 @@ export const LoginResponse = zod.object({
   "id": zod.int(),
   "username": zod.string(),
   "name": zod.string(),
-  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner']),
+  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper']),
   "profitMargin": zod.number().min(loginResponseUserProfitMarginMin).max(loginResponseUserProfitMarginMax).describe('Owner profit margin percentage'),
   "projectIds": zod.array(zod.int()).describe('For owners, the projects they can view'),
   "active": zod.boolean(),
@@ -56,7 +56,7 @@ export const GetMeResponse = zod.object({
   "id": zod.int(),
   "username": zod.string(),
   "name": zod.string(),
-  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner']),
+  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper']),
   "profitMargin": zod.number().min(getMeResponseProfitMarginMin).max(getMeResponseProfitMarginMax).describe('Owner profit margin percentage'),
   "projectIds": zod.array(zod.int()).describe('For owners, the projects they can view'),
   "active": zod.boolean(),
@@ -93,7 +93,7 @@ export const ListUsersResponseItem = zod.object({
   "id": zod.int(),
   "username": zod.string(),
   "name": zod.string(),
-  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner']),
+  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper']),
   "profitMargin": zod.number().min(listUsersResponseProfitMarginMin).max(listUsersResponseProfitMarginMax).describe('Owner profit margin percentage'),
   "projectIds": zod.array(zod.int()).describe('For owners, the projects they can view'),
   "active": zod.boolean(),
@@ -116,7 +116,7 @@ export const CreateUserBody = zod.object({
   "username": zod.string(),
   "password": zod.string().min(createUserBodyPasswordMin),
   "name": zod.string(),
-  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner']),
+  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper']),
   "profitMargin": zod.number().min(createUserBodyProfitMarginMin).max(createUserBodyProfitMarginMax).optional(),
   "projectIds": zod.array(zod.int()).optional()
 })
@@ -130,7 +130,7 @@ export const CreateUserResponse = zod.object({
   "id": zod.int(),
   "username": zod.string(),
   "name": zod.string(),
-  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner']),
+  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper']),
   "profitMargin": zod.number().min(createUserResponseProfitMarginMin).max(createUserResponseProfitMarginMax).describe('Owner profit margin percentage'),
   "projectIds": zod.array(zod.int()).describe('For owners, the projects they can view'),
   "active": zod.boolean(),
@@ -156,7 +156,7 @@ export const UpdateUserBody = zod.object({
   "username": zod.string().optional(),
   "password": zod.string().min(updateUserBodyPasswordMin).optional(),
   "name": zod.string().optional(),
-  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner']).optional(),
+  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper']).optional(),
   "profitMargin": zod.number().min(updateUserBodyProfitMarginMin).max(updateUserBodyProfitMarginMax).optional(),
   "projectIds": zod.array(zod.int()).optional(),
   "active": zod.boolean().optional()
@@ -171,7 +171,7 @@ export const UpdateUserResponse = zod.object({
   "id": zod.int(),
   "username": zod.string(),
   "name": zod.string(),
-  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner']),
+  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper']),
   "profitMargin": zod.number().min(updateUserResponseProfitMarginMin).max(updateUserResponseProfitMarginMax).describe('Owner profit margin percentage'),
   "projectIds": zod.array(zod.int()).describe('For owners, the projects they can view'),
   "active": zod.boolean(),
@@ -364,6 +364,7 @@ export const GetProjectSummaryResponse = zod.object({
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
+  "warehouseIssueId": zod.int().nullish(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -605,6 +606,7 @@ export const TransferProjectCostResponse = zod.object({
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
+  "warehouseIssueId": zod.int().nullish(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -807,6 +809,7 @@ export const GetSupplierResponse = zod.object({
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
+  "warehouseIssueId": zod.int().nullish(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -1247,6 +1250,7 @@ export const ListCostsResponseItem = zod.object({
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
+  "warehouseIssueId": zod.int().nullish(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -1341,6 +1345,7 @@ export const CreateCostResponse = zod.object({
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
+  "warehouseIssueId": zod.int().nullish(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -1438,6 +1443,7 @@ export const UpdateCostResponse = zod.object({
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
+  "warehouseIssueId": zod.int().nullish(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -1453,6 +1459,123 @@ export const DeleteCostParams = zod.object({
 
 export const DeleteCostResponse = zod.object({
   "ok": zod.boolean()
+})
+
+
+/**
+ * @summary List warehouse material balances
+ */
+export const GetWarehouseSummaryResponse = zod.object({
+  "materials": zod.array(zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "unitPrice": zod.number(),
+  "totalReceived": zod.number(),
+  "totalIssued": zod.number(),
+  "available": zod.number(),
+  "threshold": zod.number(),
+  "lowStock": zod.boolean(),
+  "active": zod.boolean(),
+  "updatedAt": zod.string()
+})),
+  "lowStockCount": zod.int()
+})
+
+
+/**
+ * @summary Receive materials into the warehouse
+ */
+
+export const createWarehouseReceiptBodyItemsItemQuantityExclusiveMin = 0;
+
+export const createWarehouseReceiptBodyItemsItemUnitPriceMin = 0;
+
+export const createWarehouseReceiptBodyItemsItemPrintedTotalMin = 0;
+
+export const createWarehouseReceiptBodyItemsItemCalculatedTotalMin = 0;
+
+
+
+
+export const CreateWarehouseReceiptBody = zod.object({
+  "receiptType": zod.enum(['invoice', 'supplier_order']).optional(),
+  "date": zod.string(),
+  "supplierName": zod.string().nullish(),
+  "invoicePhotoUrl": zod.string().nullish(),
+  "printedTotal": zod.number().nullish(),
+  "notes": zod.string().nullish(),
+  "analysisSnapshot": zod.string().nullish(),
+  "confirmed": zod.boolean().optional(),
+  "items": zod.array(zod.object({
+  "itemName": zod.string().min(1),
+  "quantity": zod.number().gt(createWarehouseReceiptBodyItemsItemQuantityExclusiveMin),
+  "unitPrice": zod.number().min(createWarehouseReceiptBodyItemsItemUnitPriceMin),
+  "printedTotal": zod.number().min(createWarehouseReceiptBodyItemsItemPrintedTotalMin).nullish(),
+  "calculatedTotal": zod.number().min(createWarehouseReceiptBodyItemsItemCalculatedTotalMin).nullish(),
+  "difference": zod.number().nullish(),
+  "hasMismatch": zod.boolean().optional()
+})).min(1)
+})
+
+export const CreateWarehouseReceiptResponse = zod.object({
+  "id": zod.int(),
+  "receiptType": zod.string(),
+  "date": zod.string(),
+  "supplierName": zod.string().nullish(),
+  "invoicePhotoUrl": zod.string().nullish(),
+  "printedTotal": zod.number().nullish(),
+  "totalAmount": zod.number(),
+  "items": zod.array(zod.object({
+  "id": zod.int(),
+  "materialId": zod.int(),
+  "itemName": zod.string(),
+  "quantity": zod.number(),
+  "unitPrice": zod.number(),
+  "printedTotal": zod.number().nullish(),
+  "calculatedTotal": zod.number(),
+  "difference": zod.number().nullish(),
+  "hasMismatch": zod.boolean()
+})),
+  "createdBy": zod.int(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Issue materials to a project and create its project cost atomically
+ */
+export const createWarehouseIssueBodyItemsItemQuantityExclusiveMin = 0;
+
+
+
+
+export const CreateWarehouseIssueBody = zod.object({
+  "projectId": zod.int(),
+  "date": zod.string(),
+  "notes": zod.string().nullish(),
+  "items": zod.array(zod.object({
+  "materialId": zod.int(),
+  "quantity": zod.number().gt(createWarehouseIssueBodyItemsItemQuantityExclusiveMin)
+})).min(1)
+})
+
+export const CreateWarehouseIssueResponse = zod.object({
+  "id": zod.int(),
+  "projectId": zod.int(),
+  "projectName": zod.string(),
+  "date": zod.string(),
+  "totalAmount": zod.number(),
+  "costId": zod.int(),
+  "items": zod.array(zod.object({
+  "id": zod.int(),
+  "materialId": zod.int(),
+  "itemName": zod.string(),
+  "quantity": zod.number(),
+  "unitPrice": zod.number(),
+  "totalPrice": zod.number()
+})),
+  "createdBy": zod.int(),
+  "createdAt": zod.string()
 })
 
 
@@ -1871,6 +1994,7 @@ export const GetSupervisorReportResponse = zod.object({
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
+  "warehouseIssueId": zod.int().nullish(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -1978,6 +2102,7 @@ export const GetAccountantReportResponse = zod.object({
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
+  "warehouseIssueId": zod.int().nullish(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
@@ -2082,6 +2207,7 @@ export const GetCraftsmanReportResponse = zod.object({
   "movedToCosts": zod.boolean(),
   "transferSourceType": zod.string().nullish(),
   "transferSourceId": zod.int().nullish(),
+  "warehouseIssueId": zod.int().nullish(),
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()

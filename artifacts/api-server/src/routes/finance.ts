@@ -599,6 +599,7 @@ export function toApiCost(c: typeof costsTable.$inferSelect, names: Names): Reco
     movedToCosts: c.movedToCosts,
     transferSourceType: c.transferSourceType,
     transferSourceId: c.transferSourceId,
+    warehouseIssueId: c.warehouseIssueId,
     createdBy: c.createdBy,
     createdByName: names.users.get(c.createdBy) ?? "",
     createdAt: c.createdAt.toISOString(),

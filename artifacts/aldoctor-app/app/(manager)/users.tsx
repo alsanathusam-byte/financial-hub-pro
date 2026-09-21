@@ -24,6 +24,7 @@ export default function UsersScreen() {
   const [newName, setNewName] = useState('');
   const [newRole, setNewRole] = useState<UserRole>('manager');
   const [newProfitMargin, setNewProfitMargin] = useState('0');
+  const [newProjectIds, setNewProjectIds] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   // Edit modal state
@@ -33,6 +34,7 @@ export default function UsersScreen() {
   const [editUsername, setEditUsername] = useState('');
   const [editPassword, setEditPassword] = useState('');
   const [editProfitMargin, setEditProfitMargin] = useState('0');
+  const [editProjectIds, setEditProjectIds] = useState<number[]>([]);
   const [editError, setEditError] = useState<string | null>(null);
 
   const getRoleName = (role: string) => {
@@ -42,6 +44,7 @@ export default function UsersScreen() {
       case 'pour_supervisor': return 'مسؤول الصب';
       case 'accountant': return 'محاسب';
       case 'owner': return 'المالك';
+      case 'warehouse_keeper': return 'أمين المستودع';
       default: return role;
     }
   };
@@ -90,6 +93,7 @@ export default function UsersScreen() {
     setEditUsername(user.username);
     setEditPassword('');
     setEditProfitMargin(String(user.profitMargin ?? 0));
+    setEditProjectIds(user.projectIds ?? []);
     setEditError(null);
     setIsEditModalVisible(true);
   };
@@ -108,7 +112,7 @@ export default function UsersScreen() {
       return;
     }
 
-    const data: { name: string; username: string; password?: string; profitMargin?: number } = {
+    const data: { name: string; username: string; password?: string; profitMargin?: number; projectIds?: number[] } = {
       name: editName.trim(),
       username: editUsername.trim(),
     };
@@ -122,6 +126,9 @@ export default function UsersScreen() {
         return;
       }
       data.profitMargin = margin;
+    }
+    if (editingUser.role === 'warehouse_keeper') {
+      data.projectIds = editProjectIds;
     }
 
     updateUserMutation.mutate(
@@ -159,6 +166,7 @@ export default function UsersScreen() {
           name: newName, 
            role: newRole,
            ...(newRole === 'owner' ? { profitMargin: Number(newProfitMargin) || 0 } : {}),
+            ...(newRole === 'warehouse_keeper' ? { projectIds: newProjectIds } : {}),
         } 
       },
       {
@@ -169,6 +177,7 @@ export default function UsersScreen() {
           setNewName('');
           setNewRole('manager');
            setNewProfitMargin('0');
+           setNewProjectIds([]);
           queryClient.invalidateQueries({ queryKey: getListUsersQueryKey() });
         },
         onError: (err) => {
@@ -307,7 +316,7 @@ export default function UsersScreen() {
           <View style={styles.inputGroup}>
             <Text style={[styles.label, { color: colors.foreground }]}>الدور / الصلاحية</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner'].map((role) => (
+               {['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper'].map((role) => (
                 <Pressable
                   key={role}
                   style={[
@@ -344,6 +353,15 @@ export default function UsersScreen() {
               />
               <Text style={[styles.helperText, { color: colors.mutedForeground }]}>تُطبّق على مجموع مصاريف وفواتير المالك</Text>
             </View>
+          )}
+
+          {newRole === 'warehouse_keeper' && (
+            <ProjectAssignment
+              projects={projects ?? []}
+              selected={newProjectIds}
+              onChange={setNewProjectIds}
+              colors={colors}
+            />
           )}
 
           {error && <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>}
@@ -425,6 +443,15 @@ export default function UsersScreen() {
             </View>
           )}
 
+          {editingUser?.role === 'warehouse_keeper' && (
+            <ProjectAssignment
+              projects={projects ?? []}
+              selected={editProjectIds}
+              onChange={setEditProjectIds}
+              colors={colors}
+            />
+          )}
+
           {editError && <Text style={[styles.errorText, { color: colors.destructive }]}>{editError}</Text>}
 
           <Pressable
@@ -440,6 +467,47 @@ export default function UsersScreen() {
           </Pressable>
         </KeyboardAwareScrollViewCompat>
       </Modal>
+    </View>
+  );
+}
+
+function ProjectAssignment({
+  projects,
+  selected,
+  onChange,
+  colors,
+}: {
+  projects: Array<{ id: number; name: string }>;
+  selected: number[];
+  onChange: (ids: number[]) => void;
+  colors: ReturnType<typeof useColors>;
+}) {
+  return (
+    <View style={styles.inputGroup}>
+      <Text style={[styles.label, { color: colors.foreground }]}>المشاريع المسموحة لأمين المستودع</Text>
+      <Text style={[styles.helperText, { color: colors.mutedForeground }]}>اختر المشاريع التي يستطيع صرف المواد إليها.</Text>
+      <View style={styles.projectGrid}>
+        {projects.map((project) => {
+          const isSelected = selected.includes(project.id);
+          return (
+            <Pressable
+              key={project.id}
+              style={[
+                styles.projectChip,
+                {
+                  backgroundColor: isSelected ? colors.primary : colors.card,
+                  borderColor: isSelected ? colors.primary : colors.border,
+                },
+              ]}
+              onPress={() => onChange(isSelected ? selected.filter((id) => id !== project.id) : [...selected, project.id])}
+            >
+              <Feather name={isSelected ? 'check-square' : 'square'} size={15} color={isSelected ? colors.primaryForeground : colors.mutedForeground} />
+              <Text style={[styles.projectChipText, { color: isSelected ? colors.primaryForeground : colors.foreground }]}>{project.name}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {projects.length === 0 && <Text style={[styles.helperText, { color: colors.mutedForeground }]}>لا توجد مشاريع لإسنادها.</Text>}
     </View>
   );
 }
@@ -594,5 +662,23 @@ const styles = StyleSheet.create({
     fontFamily: 'Cairo_400Regular',
     fontSize: 14,
     marginBottom: 16,
-  }
+  },
+  projectGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  projectChip: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  projectChipText: {
+    fontFamily: 'Cairo_400Regular',
+    fontSize: 12,
+  },
 });

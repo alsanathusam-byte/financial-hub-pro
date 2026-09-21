@@ -23,6 +23,7 @@ tags:
   - name: logs
   - name: reports
   - name: uploads
+  - name: warehouse
 paths:
   /healthz:
     get:
@@ -780,6 +781,58 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OkResponse"
+  /warehouse/summary:
+    get:
+      operationId: getWarehouseSummary
+      tags: [warehouse]
+      summary: List warehouse material balances
+      responses:
+        "200":
+          description: Warehouse balances and low-stock materials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseSummary"
+  /warehouse/receipts:
+    post:
+      operationId: createWarehouseReceipt
+      tags: [warehouse]
+      summary: Receive materials into the warehouse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateWarehouseReceiptRequest"
+      responses:
+        "201":
+          description: Receipt saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseReceipt"
+        "409":
+          description: Invoice values require confirmation
+  /warehouse/issues:
+    post:
+      operationId: createWarehouseIssue
+      tags: [warehouse]
+      summary: Issue materials to a project and create its project cost atomically
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateWarehouseIssueRequest"
+      responses:
+        "201":
+          description: Issue saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseIssue"
+        "409":
+          description: Insufficient stock or concurrent issue
   /budgets:
     get:
       operationId: listBudgets
@@ -1214,7 +1267,7 @@ components:
       required: [message]
     UserRole:
       type: string
-      enum: [manager, formwork_supervisor, pour_supervisor, accountant, owner]
+      enum: [manager, formwork_supervisor, pour_supervisor, accountant, owner, warehouse_keeper]
     LoginRequest:
       type: object
       properties:
@@ -1558,6 +1611,7 @@ components:
         movedToCosts: { type: boolean }
         transferSourceType: { type: string, nullable: true }
         transferSourceId: { type: integer, nullable: true }
+        warehouseIssueId: { type: integer, nullable: true }
         createdBy: { type: integer }
         createdByName: { type: string }
         createdAt: { type: string }
@@ -1611,6 +1665,133 @@ components:
           type: array
           items: { type: string }
         isReturned: { type: boolean }
+    WarehouseMaterial:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        unitPrice: { type: number }
+        totalReceived: { type: number }
+        totalIssued: { type: number }
+        available: { type: number }
+        threshold: { type: number }
+        lowStock: { type: boolean }
+        active: { type: boolean }
+        updatedAt: { type: string }
+      required: [id, name, unitPrice, totalReceived, totalIssued, available, threshold, lowStock, active, updatedAt]
+    WarehouseSummary:
+      type: object
+      properties:
+        materials:
+          type: array
+          items:
+            $ref: "#/components/schemas/WarehouseMaterial"
+        lowStockCount: { type: integer }
+      required: [materials, lowStockCount]
+    WarehouseReceiptItemInput:
+      type: object
+      properties:
+        itemName: { type: string, minLength: 1 }
+        quantity: { type: number, exclusiveMinimum: 0 }
+        unitPrice: { type: number, minimum: 0 }
+        printedTotal: { type: number, minimum: 0, nullable: true }
+        calculatedTotal: { type: number, minimum: 0, nullable: true }
+        difference: { type: number, nullable: true }
+        hasMismatch: { type: boolean }
+      required: [itemName, quantity, unitPrice]
+    CreateWarehouseReceiptRequest:
+      type: object
+      properties:
+        receiptType:
+          type: string
+          enum: [invoice, supplier_order]
+        date: { type: string }
+        supplierName: { type: string, nullable: true }
+        invoicePhotoUrl: { type: string, nullable: true }
+        printedTotal: { type: number, nullable: true }
+        notes: { type: string, nullable: true }
+        analysisSnapshot: { type: string, nullable: true }
+        confirmed: { type: boolean }
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/WarehouseReceiptItemInput"
+      required: [date, items]
+    WarehouseReceipt:
+      type: object
+      properties:
+        id: { type: integer }
+        receiptType: { type: string }
+        date: { type: string }
+        supplierName: { type: string, nullable: true }
+        invoicePhotoUrl: { type: string, nullable: true }
+        printedTotal: { type: number, nullable: true }
+        totalAmount: { type: number }
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WarehouseReceiptItem"
+        createdBy: { type: integer }
+        createdAt: { type: string }
+      required: [id, receiptType, date, totalAmount, items, createdBy, createdAt]
+    WarehouseReceiptItem:
+      type: object
+      properties:
+        id: { type: integer }
+        materialId: { type: integer }
+        itemName: { type: string }
+        quantity: { type: number }
+        unitPrice: { type: number }
+        printedTotal: { type: number, nullable: true }
+        calculatedTotal: { type: number }
+        difference: { type: number, nullable: true }
+        hasMismatch: { type: boolean }
+      required: [id, materialId, itemName, quantity, unitPrice, calculatedTotal, hasMismatch]
+    WarehouseIssueItemInput:
+      type: object
+      properties:
+        materialId: { type: integer }
+        quantity: { type: number, exclusiveMinimum: 0 }
+      required: [materialId, quantity]
+    CreateWarehouseIssueRequest:
+      type: object
+      properties:
+        projectId: { type: integer }
+        date: { type: string }
+        notes: { type: string, nullable: true }
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/WarehouseIssueItemInput"
+      required: [projectId, date, items]
+    WarehouseIssue:
+      type: object
+      properties:
+        id: { type: integer }
+        projectId: { type: integer }
+        projectName: { type: string }
+        date: { type: string }
+        totalAmount: { type: number }
+        costId: { type: integer }
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WarehouseIssueItem"
+        createdBy: { type: integer }
+        createdAt: { type: string }
+      required: [id, projectId, projectName, date, totalAmount, costId, items, createdBy, createdAt]
+    WarehouseIssueItem:
+      type: object
+      properties:
+        id: { type: integer }
+        materialId: { type: integer }
+        itemName: { type: string }
+        quantity: { type: number }
+        unitPrice: { type: number }
+        totalPrice: { type: number }
+      required: [id, materialId, itemName, quantity, unitPrice, totalPrice]
     Supplier:
       type: object
       properties:

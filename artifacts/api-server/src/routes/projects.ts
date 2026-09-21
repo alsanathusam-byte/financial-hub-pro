@@ -75,7 +75,7 @@ export function toApiProject(
   };
 }
 
-const PROJECT_RESTRICTED_ROLES = ["owner", "formwork_supervisor", "pour_supervisor", "accountant"];
+const PROJECT_RESTRICTED_ROLES = ["owner", "formwork_supervisor", "pour_supervisor", "accountant", "warehouse_keeper"];
 
 router.get("/projects", requireAuth, async (req: AuthedRequest, res: Response): Promise<void> => {
   let projects = await db

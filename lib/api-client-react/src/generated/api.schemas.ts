@@ -26,6 +26,7 @@ export const UserRole = {
   pour_supervisor: 'pour_supervisor',
   accountant: 'accountant',
   owner: 'owner',
+  warehouse_keeper: 'warehouse_keeper',
 } as const;
 
 export interface LoginRequest {
@@ -193,6 +194,7 @@ export interface CostEntry {
   movedToCosts: boolean;
   transferSourceType?: string | null;
   transferSourceId?: number | null;
+  warehouseIssueId?: number | null;
   createdBy: number;
   createdByName: string;
   createdAt: string;
@@ -463,6 +465,120 @@ export interface UpdateCostRequest {
   invoicePhotoUrl?: string;
   invoicePhotoUrls?: string[];
   isReturned?: boolean;
+}
+
+export interface WarehouseMaterial {
+  id: number;
+  name: string;
+  unitPrice: number;
+  totalReceived: number;
+  totalIssued: number;
+  available: number;
+  threshold: number;
+  lowStock: boolean;
+  active: boolean;
+  updatedAt: string;
+}
+
+export interface WarehouseSummary {
+  materials: WarehouseMaterial[];
+  lowStockCount: number;
+}
+
+export interface WarehouseReceiptItemInput {
+  /** @minLength 1 */
+  itemName: string;
+  /** @exclusiveMinimum 0 */
+  quantity: number;
+  /** @minimum 0 */
+  unitPrice: number;
+  /** @minimum 0 */
+  printedTotal?: number | null;
+  /** @minimum 0 */
+  calculatedTotal?: number | null;
+  difference?: number | null;
+  hasMismatch?: boolean;
+}
+
+export type CreateWarehouseReceiptRequestReceiptType = typeof CreateWarehouseReceiptRequestReceiptType[keyof typeof CreateWarehouseReceiptRequestReceiptType];
+
+
+export const CreateWarehouseReceiptRequestReceiptType = {
+  invoice: 'invoice',
+  supplier_order: 'supplier_order',
+} as const;
+
+export interface CreateWarehouseReceiptRequest {
+  receiptType?: CreateWarehouseReceiptRequestReceiptType;
+  date: string;
+  supplierName?: string | null;
+  invoicePhotoUrl?: string | null;
+  printedTotal?: number | null;
+  notes?: string | null;
+  analysisSnapshot?: string | null;
+  confirmed?: boolean;
+  /** @minItems 1 */
+  items: WarehouseReceiptItemInput[];
+}
+
+export interface WarehouseReceiptItem {
+  id: number;
+  materialId: number;
+  itemName: string;
+  quantity: number;
+  unitPrice: number;
+  printedTotal?: number | null;
+  calculatedTotal: number;
+  difference?: number | null;
+  hasMismatch: boolean;
+}
+
+export interface WarehouseReceipt {
+  id: number;
+  receiptType: string;
+  date: string;
+  supplierName?: string | null;
+  invoicePhotoUrl?: string | null;
+  printedTotal?: number | null;
+  totalAmount: number;
+  items: WarehouseReceiptItem[];
+  createdBy: number;
+  createdAt: string;
+}
+
+export interface WarehouseIssueItemInput {
+  materialId: number;
+  /** @exclusiveMinimum 0 */
+  quantity: number;
+}
+
+export interface CreateWarehouseIssueRequest {
+  projectId: number;
+  date: string;
+  notes?: string | null;
+  /** @minItems 1 */
+  items: WarehouseIssueItemInput[];
+}
+
+export interface WarehouseIssueItem {
+  id: number;
+  materialId: number;
+  itemName: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+}
+
+export interface WarehouseIssue {
+  id: number;
+  projectId: number;
+  projectName: string;
+  date: string;
+  totalAmount: number;
+  costId: number;
+  items: WarehouseIssueItem[];
+  createdBy: number;
+  createdAt: string;
 }
 
 export interface Supplier {

@@ -26,6 +26,7 @@ import { CostDetailsModal } from '@/components/CostDetailsModal';
 import { InvoiceImageViewer } from '@/components/InvoiceImageViewer';
 import { SupplierPicker } from '@/components/SupplierPicker';
 import { CostInquiryThread } from '@/components/CostInquiryThread';
+import { WarehouseIssueModal } from '@/components/WarehouseIssueModal';
 
 const todayDateOnly = () => format(new Date(), 'yyyy-MM-dd');
 
@@ -139,6 +140,7 @@ export default function ManagerProjectDetails() {
   const [activeTab, setActiveTab]     = useState<TabId>('overview');
   const [isAddCostMode, setIsAddCostMode] = useState(false);
   const [isAddLaborMode, setIsAddLaborMode] = useState(false);
+  const [warehouseIssueModalVisible, setWarehouseIssueModalVisible] = useState(false);
   const [expandedLaborSections, setExpandedLaborSections] = useState<Record<LaborSection, boolean>>({
     formworkEntries: false,
     formworkCosts: false,
@@ -999,6 +1001,7 @@ export default function ManagerProjectDetails() {
   // ── Add cost form view ──────────────────────────────────────
   if (isAddCostMode) {
     return (
+      <>
       <KeyboardAwareScrollViewCompat style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={s.addContainer} bottomOffset={20}>
         <View style={s.addHeader}>
           <Text style={[s.addTitle, { color: colors.foreground }]}>إضافة مصروف / فاتورة</Text>
@@ -1019,6 +1022,13 @@ export default function ManagerProjectDetails() {
                 </Pressable>
               ))}
             </View>
+            <Pressable
+              style={[s.warehouseButton, { backgroundColor: colors.secondary, borderColor: colors.primary }]}
+              onPress={() => setWarehouseIssueModalVisible(true)}
+            >
+              <Feather name="archive" size={18} color={colors.primary} />
+              <Text style={[s.warehouseButtonText, { color: colors.primary }]}>توريد من المستودع</Text>
+            </Pressable>
           </View>
 
           {costCategory === 'craftsman' && (
@@ -1294,6 +1304,17 @@ export default function ManagerProjectDetails() {
           </View>
         </View>
       </KeyboardAwareScrollViewCompat>
+      <WarehouseIssueModal
+        visible={warehouseIssueModalVisible}
+        projectId={projectId}
+        onClose={() => setWarehouseIssueModalVisible(false)}
+        onSuccess={() => {
+          setWarehouseIssueModalVisible(false);
+          setIsAddCostMode(false);
+          invalidate();
+        }}
+      />
+      </>
     );
   }
 
@@ -2173,6 +2194,8 @@ const s = StyleSheet.create({
   summaryLabel:     { fontFamily: 'Cairo_600SemiBold', fontSize: 13, marginBottom: 8 },
   summaryValue:     { fontFamily: 'Cairo_700Bold', fontSize: 20 },
   addBtn:           { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16, borderRadius: 12, borderWidth: 1, marginBottom: 16 },
+  warehouseButton:  { minHeight: 46, borderWidth: 1, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 12 },
+  warehouseButtonText: { fontFamily: 'Cairo_700Bold', fontSize: 13 },
   costsHint:        { fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'center', marginTop: -6, marginBottom: 14 },
   laborSummaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
   laborSummaryCard: { flex: 1, minWidth: '30%', padding: 12, borderRadius: 10, borderWidth: 1 },

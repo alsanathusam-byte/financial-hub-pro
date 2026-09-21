@@ -9,3 +9,4 @@
 - [Invoice totals and photo retention](invoice-printed-total.md) — keep printed amounts separate from calculated totals; retain invoice evidence for at least two years.
 - [Returned cost accounting](returned-cost-accounting.md) — preserve the positive original amount, expose the returned state, and use a signed value in every cost total and report.
 - [WhatsApp legacy tables](whatsapp-legacy-tables.md) — removing the feature does not remove historical WhatsApp tables unless data deletion is explicitly approved.
+- [Warehouse ledger boundaries](warehouse-ledger.md) — receipts/issues stay independent; issue-linked project costs are committed atomically outside transfer-cost.

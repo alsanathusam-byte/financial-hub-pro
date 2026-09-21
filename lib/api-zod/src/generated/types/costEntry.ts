@@ -29,6 +29,7 @@ export interface CostEntry {
   movedToCosts: boolean;
   transferSourceType?: string | null;
   transferSourceId?: number | null;
+  warehouseIssueId?: number | null;
   createdBy: number;
   createdByName: string;
   createdAt: string;

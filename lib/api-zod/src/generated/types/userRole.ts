@@ -15,4 +15,5 @@ export const UserRole = {
   pour_supervisor: 'pour_supervisor',
   accountant: 'accountant',
   owner: 'owner',
+  warehouse_keeper: 'warehouse_keeper',
 } as const;

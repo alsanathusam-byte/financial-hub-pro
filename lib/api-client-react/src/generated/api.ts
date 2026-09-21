@@ -42,6 +42,8 @@ import type {
   CreatePourEntryRequest,
   CreateProjectRequest,
   CreateUserRequest,
+  CreateWarehouseIssueRequest,
+  CreateWarehouseReceiptRequest,
   Dashboard,
   ExportRequest,
   ExportResponse,
@@ -91,7 +93,10 @@ import type {
   UploadAudioRequest,
   UploadInvoiceRequest,
   UploadInvoiceResponse,
-  User
+  User,
+  WarehouseIssue,
+  WarehouseReceipt,
+  WarehouseSummary
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -3397,6 +3402,225 @@ export const useDeleteCost = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getDeleteCostMutationOptions(options));
+    }
+
+export const getGetWarehouseSummaryUrl = () => {
+
+
+
+
+  return `/api/warehouse/summary`
+}
+
+/**
+ * @summary List warehouse material balances
+ */
+export const getWarehouseSummary = async ( options?: Parameters<typeof customFetch>[1]): Promise<WarehouseSummary> => {
+
+  return customFetch<WarehouseSummary>(getGetWarehouseSummaryUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetWarehouseSummaryQueryKey = () => {
+    return [
+    `/api/warehouse/summary`
+    ] as const;
+    }
+
+
+export const getGetWarehouseSummaryQueryOptions = <TData = Awaited<ReturnType<typeof getWarehouseSummary>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getWarehouseSummary>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetWarehouseSummaryQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getWarehouseSummary>>> = ({ signal }) => getWarehouseSummary({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getWarehouseSummary>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetWarehouseSummaryQueryResult = NonNullable<Awaited<ReturnType<typeof getWarehouseSummary>>>
+export type GetWarehouseSummaryQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List warehouse material balances
+ */
+
+export function useGetWarehouseSummary<TData = Awaited<ReturnType<typeof getWarehouseSummary>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getWarehouseSummary>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetWarehouseSummaryQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateWarehouseReceiptUrl = () => {
+
+
+
+
+  return `/api/warehouse/receipts`
+}
+
+/**
+ * @summary Receive materials into the warehouse
+ */
+export const createWarehouseReceipt = async (createWarehouseReceiptRequest: CreateWarehouseReceiptRequest, options?: Parameters<typeof customFetch>[1]): Promise<WarehouseReceipt> => {
+
+  return customFetch<WarehouseReceipt>(getCreateWarehouseReceiptUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(createWarehouseReceiptRequest)
+  }
+);}
+
+
+
+
+
+export const getCreateWarehouseReceiptMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createWarehouseReceipt>>, TError,{data: BodyType<CreateWarehouseReceiptRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createWarehouseReceipt>>, TError,{data: BodyType<CreateWarehouseReceiptRequest>}, TContext> => {
+
+const mutationKey = ['createWarehouseReceipt'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createWarehouseReceipt>>, {data: BodyType<CreateWarehouseReceiptRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createWarehouseReceipt(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateWarehouseReceiptMutationResult = NonNullable<Awaited<ReturnType<typeof createWarehouseReceipt>>>
+    export type CreateWarehouseReceiptMutationBody = BodyType<CreateWarehouseReceiptRequest>
+    export type CreateWarehouseReceiptMutationError = ErrorType<void>
+
+    /**
+ * @summary Receive materials into the warehouse
+ */
+export const useCreateWarehouseReceipt = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createWarehouseReceipt>>, TError,{data: BodyType<CreateWarehouseReceiptRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createWarehouseReceipt>>,
+        TError,
+        {data: BodyType<CreateWarehouseReceiptRequest>},
+        TContext
+      > => {
+      return useMutation(getCreateWarehouseReceiptMutationOptions(options));
+    }
+
+export const getCreateWarehouseIssueUrl = () => {
+
+
+
+
+  return `/api/warehouse/issues`
+}
+
+/**
+ * @summary Issue materials to a project and create its project cost atomically
+ */
+export const createWarehouseIssue = async (createWarehouseIssueRequest: CreateWarehouseIssueRequest, options?: Parameters<typeof customFetch>[1]): Promise<WarehouseIssue> => {
+
+  return customFetch<WarehouseIssue>(getCreateWarehouseIssueUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(createWarehouseIssueRequest)
+  }
+);}
+
+
+
+
+
+export const getCreateWarehouseIssueMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createWarehouseIssue>>, TError,{data: BodyType<CreateWarehouseIssueRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createWarehouseIssue>>, TError,{data: BodyType<CreateWarehouseIssueRequest>}, TContext> => {
+
+const mutationKey = ['createWarehouseIssue'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createWarehouseIssue>>, {data: BodyType<CreateWarehouseIssueRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createWarehouseIssue(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateWarehouseIssueMutationResult = NonNullable<Awaited<ReturnType<typeof createWarehouseIssue>>>
+    export type CreateWarehouseIssueMutationBody = BodyType<CreateWarehouseIssueRequest>
+    export type CreateWarehouseIssueMutationError = ErrorType<void>
+
+    /**
+ * @summary Issue materials to a project and create its project cost atomically
+ */
+export const useCreateWarehouseIssue = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createWarehouseIssue>>, TError,{data: BodyType<CreateWarehouseIssueRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createWarehouseIssue>>,
+        TError,
+        {data: BodyType<CreateWarehouseIssueRequest>},
+        TContext
+      > => {
+      return useMutation(getCreateWarehouseIssueMutationOptions(options));
     }
 
 export const getListBudgetsUrl = (params?: ListBudgetsParams,) => {

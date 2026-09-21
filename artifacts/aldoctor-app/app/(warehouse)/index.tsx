@@ -1,0 +1,631 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import { format } from 'date-fns';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  CreateWarehouseIssueRequest,
+  CreateWarehouseReceiptRequest,
+  WarehouseMaterial,
+  useAnalyzeInvoicePhoto,
+  useCreateWarehouseIssue,
+  useCreateWarehouseReceipt,
+  useGetWarehouseSummary,
+  useListProjects,
+  useUploadInvoicePhoto,
+  getGetWarehouseSummaryQueryKey,
+} from '@workspace/api-client-react';
+import { useColors } from '@/hooks/useColors';
+import { useAuth } from '@/contexts/AuthContext';
+import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
+import { prepareInvoiceImage } from '@/lib/invoiceImage';
+
+type ReceiptLine = {
+  itemName: string;
+  quantity: string;
+  unitPrice: string;
+  printedTotal: string;
+};
+
+type IssueLine = {
+  materialId: number;
+  quantity: string;
+};
+
+const todayDateOnly = () => format(new Date(), 'yyyy-MM-dd');
+const imageTypes = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+
+function numberOrNull(value: string): number | null {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function formatAmount(value: number): string {
+  return `${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} د.أ`;
+}
+
+function lineTotal(line: ReceiptLine): number | null {
+  const quantity = numberOrNull(line.quantity);
+  const unitPrice = numberOrNull(line.unitPrice);
+  return quantity !== null && quantity > 0 && unitPrice !== null && unitPrice >= 0
+    ? Math.round(quantity * unitPrice * 1000) / 1000
+    : null;
+}
+
+function printedTotal(line: ReceiptLine): number | null {
+  const value = numberOrNull(line.printedTotal);
+  return value !== null && value >= 0 ? value : null;
+}
+
+function lineMismatch(line: ReceiptLine): boolean {
+  const calculated = lineTotal(line);
+  const printed = printedTotal(line);
+  return calculated !== null && printed !== null && Math.abs(calculated - printed) > 0.01;
+}
+
+export default function WarehouseScreen() {
+  const colors = useColors();
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const { data: summary, isLoading, refetch, isRefetching } = useGetWarehouseSummary();
+  const { data: projects } = useListProjects();
+  const analyzeMutation = useAnalyzeInvoicePhoto();
+  const uploadMutation = useUploadInvoicePhoto();
+  const receiptMutation = useCreateWarehouseReceipt();
+  const issueMutation = useCreateWarehouseIssue();
+
+  const [section, setSection] = useState<'inputs' | 'outputs'>('inputs');
+  const [receiptType, setReceiptType] = useState<'invoice' | 'supplier_order'>('invoice');
+  const [supplierName, setSupplierName] = useState('');
+  const [receiptNotes, setReceiptNotes] = useState('');
+  const [receiptLines, setReceiptLines] = useState<ReceiptLine[]>([
+    { itemName: '', quantity: '', unitPrice: '', printedTotal: '' },
+  ]);
+  const [receiptImage, setReceiptImage] = useState<{ uri: string; base64: string; type: string } | null>(null);
+  const [analysisSnapshot, setAnalysisSnapshot] = useState<string | null>(null);
+  const [receiptError, setReceiptError] = useState<string | null>(null);
+
+  const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null);
+  const [materialSearch, setMaterialSearch] = useState('');
+  const [issueLines, setIssueLines] = useState<IssueLine[]>([]);
+  const [issueNotes, setIssueNotes] = useState('');
+  const [issueError, setIssueError] = useState<string | null>(null);
+
+  const materials = summary?.materials ?? [];
+  const activeProjects = (projects ?? []).filter((project) => project.status === 'active');
+  const filteredMaterials = useMemo(() => {
+    const query = materialSearch.trim().toLocaleLowerCase();
+    return materials.filter((material) =>
+      !query || material.name.toLocaleLowerCase().includes(query),
+    );
+  }, [materials, materialSearch]);
+  const issueTotal = useMemo(() => issueLines.reduce((total, line) => {
+    const material = materials.find((item) => item.id === line.materialId);
+    const quantity = numberOrNull(line.quantity);
+    return material && quantity !== null && quantity > 0 ? total + quantity * material.unitPrice : total;
+  }, 0), [issueLines, materials]);
+  const receiptHasMismatch = receiptLines.some(lineMismatch);
+  const receiptTotal = receiptLines.reduce((total, line) => total + (lineTotal(line) ?? 0), 0);
+  const isBusy = analyzeMutation.isPending || uploadMutation.isPending || receiptMutation.isPending || issueMutation.isPending;
+
+  const invalidateWarehouse = () => {
+    queryClient.invalidateQueries({ queryKey: getGetWarehouseSummaryQueryKey() });
+    refetch();
+  };
+
+  const pickInvoice = async (fromCamera: boolean) => {
+    const permission = fromCamera
+      ? await ImagePicker.requestCameraPermissionsAsync()
+      : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert('الإذن مطلوب', fromCamera ? 'اسمح باستخدام الكاميرا لالتقاط الفاتورة.' : 'اسمح بالوصول إلى الصور لاختيار الفاتورة.');
+      return;
+    }
+    const result = fromCamera
+      ? await ImagePicker.launchCameraAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, allowsEditing: true, quality: 0.7 })
+      : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, allowsEditing: false, quality: 0.7 });
+    if (result.canceled || !result.assets[0]) return;
+    try {
+      setReceiptImage(await prepareInvoiceImage(result.assets[0].uri));
+      setAnalysisSnapshot(null);
+      setReceiptError(null);
+    } catch {
+      setReceiptError('تعذر تجهيز صورة الفاتورة. اختر صورة أخرى.');
+    }
+  };
+
+  const analyzeInvoice = async () => {
+    if (!receiptImage || !imageTypes.has(receiptImage.type)) {
+      setReceiptError('اختر صورة بصيغة JPG أو PNG أو WEBP للتحليل.');
+      return;
+    }
+    setReceiptError(null);
+    try {
+      const result = await analyzeMutation.mutateAsync({
+        data: {
+          images: [{ imageBase64: receiptImage.base64, mimeType: receiptImage.type as 'image/jpeg' | 'image/jpg' | 'image/png' | 'image/webp' }],
+        },
+      });
+      const invoice = result.invoices?.[0];
+      const analyzed = invoice?.items ?? result.items ?? [];
+      const nextLines = analyzed
+        .filter((item) => item.itemName.trim())
+        .map((item) => ({
+          itemName: item.itemName.trim(),
+          quantity: item.quantity == null ? '' : String(item.quantity),
+          unitPrice: item.unitPrice == null ? '' : String(item.unitPrice),
+          printedTotal: item.printedTotal == null ? (item.totalPrice == null ? '' : String(item.totalPrice)) : String(item.printedTotal),
+        }));
+      if (nextLines.length === 0) {
+        setReceiptError('لم يتمكن الذكاء الاصطناعي من قراءة بنود واضحة.');
+        return;
+      }
+      setReceiptLines(nextLines);
+      setAnalysisSnapshot(JSON.stringify(result.invoiceGroups ?? result.items ?? []));
+    } catch {
+      setReceiptError('فشل تحليل الفاتورة. حاول بصورة أوضح.');
+    }
+  };
+
+  const saveReceipt = async (confirmed: boolean) => {
+    setReceiptError(null);
+    const validLines = receiptLines.filter((line) => line.itemName.trim());
+    if (validLines.length === 0) {
+      setReceiptError('أضف مادة واحدة على الأقل.');
+      return;
+    }
+    if (validLines.some((line) => lineTotal(line) === null)) {
+      setReceiptError('أدخل اسم المادة والكمية والسعر الإفرادي لكل بند.');
+      return;
+    }
+    if (receiptHasMismatch && !confirmed) {
+      Alert.alert(
+        'تأكيد فروقات الفاتورة',
+        'يوجد اختلاف بين الإجمالي المطبوع والإجمالي المحسوب. راجع القيم ثم أكد الحفظ.',
+        [
+          { text: 'مراجعة', style: 'cancel' },
+          { text: 'تأكيد وحفظ', onPress: () => saveReceipt(true) },
+        ],
+      );
+      return;
+    }
+
+    let invoicePhotoUrl: string | undefined;
+    if (receiptImage) {
+      try {
+        const uploaded = await uploadMutation.mutateAsync({
+          data: { imageBase64: receiptImage.base64, mimeType: receiptImage.type },
+        });
+        invoicePhotoUrl = uploaded.url;
+      } catch {
+        setReceiptError('فشل رفع صورة الفاتورة.');
+        return;
+      }
+    }
+    const items = validLines.map((line) => {
+      const calculated = lineTotal(line)!;
+      const printed = printedTotal(line);
+      const difference = printed === null ? null : printed - calculated;
+      return {
+        itemName: line.itemName.trim(),
+        quantity: Number(line.quantity),
+        unitPrice: Number(line.unitPrice),
+        printedTotal: printed,
+        calculatedTotal: calculated,
+        difference,
+        hasMismatch: difference !== null && Math.abs(difference) > 0.01,
+      };
+    });
+    const data: CreateWarehouseReceiptRequest = {
+      receiptType,
+      date: todayDateOnly(),
+      supplierName: supplierName.trim() || null,
+      notes: receiptNotes.trim() || null,
+      invoicePhotoUrl: invoicePhotoUrl ?? null,
+      printedTotal: null,
+      analysisSnapshot,
+      confirmed,
+      items,
+    };
+    receiptMutation.mutate(
+      { data },
+      {
+        onSuccess: () => {
+          setReceiptLines([{ itemName: '', quantity: '', unitPrice: '', printedTotal: '' }]);
+          setSupplierName('');
+          setReceiptNotes('');
+          setReceiptImage(null);
+          setAnalysisSnapshot(null);
+          setReceiptError(null);
+          invalidateWarehouse();
+          Alert.alert('تم الحفظ', 'تمت إضافة المواد إلى رصيد المستودع.');
+        },
+        onError: (error: any) => setReceiptError(error.message || 'فشل حفظ التوريد.'),
+      },
+    );
+  };
+
+  const addIssueMaterial = (material: WarehouseMaterial) => {
+    if (issueLines.some((line) => line.materialId === material.id)) return;
+    setIssueLines((current) => [...current, { materialId: material.id, quantity: '' }]);
+    setMaterialSearch('');
+  };
+
+  const saveIssue = () => {
+    setIssueError(null);
+    if (!selectedProjectId) {
+      setIssueError('اختر المشروع أولًا.');
+      return;
+    }
+    const validLines = issueLines
+      .map((line) => ({ materialId: line.materialId, quantity: numberOrNull(line.quantity) }))
+      .filter((line): line is { materialId: number; quantity: number } => line.quantity !== null && line.quantity > 0);
+    if (validLines.length === 0) {
+      setIssueError('أدخل كمية مادة واحدة على الأقل.');
+      return;
+    }
+    const invalid = validLines.find((line) => {
+      const material = materials.find((item) => item.id === line.materialId);
+      return !material || line.quantity > material.available;
+    });
+    if (invalid) {
+      const material = materials.find((item) => item.id === invalid.materialId);
+      setIssueError(`الكمية المطلوبة تتجاوز الرصيد المتاح من ${material?.name ?? 'المادة'}.`);
+      return;
+    }
+    const data: CreateWarehouseIssueRequest = {
+      projectId: selectedProjectId,
+      date: todayDateOnly(),
+      notes: issueNotes.trim() || null,
+      items: validLines,
+    };
+    issueMutation.mutate(
+      { data },
+      {
+        onSuccess: () => {
+          setIssueLines([]);
+          setIssueNotes('');
+          setSelectedProjectId(null);
+          setIssueError(null);
+          invalidateWarehouse();
+          Alert.alert('تم الصرف', `تم تسجيل صرف بقيمة ${formatAmount(issueTotal)} وإضافته إلى تكلفة المشروع.`);
+        },
+        onError: (error: any) => setIssueError(error.message || 'فشل تسجيل الصرف.'),
+      },
+    );
+  };
+
+  const updateReceiptLine = (index: number, key: keyof ReceiptLine, value: string) => {
+    setReceiptLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, [key]: value } : line));
+  };
+
+  if (isLoading) {
+    return (
+      <View style={[styles.center, { backgroundColor: colors.background }]}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
+
+  return (
+    <KeyboardAwareScrollViewCompat
+      style={{ flex: 1, backgroundColor: colors.background }}
+      contentContainerStyle={styles.content}
+      bottomOffset={20}
+      refreshControl={undefined}
+    >
+      <View style={[styles.hero, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={[styles.heroIcon, { backgroundColor: colors.primary + '18' }]}>
+          <Feather name="archive" size={26} color={colors.primary} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.heroTitle, { color: colors.foreground }]}>مستودع المواد</Text>
+          <Text style={[styles.heroSub, { color: colors.mutedForeground }]}>
+            {user?.role === 'warehouse_keeper' ? 'إدارة التوريد والصرف للمشاريع المسندة' : 'متابعة الأرصدة والتوريد والصرف'}
+          </Text>
+        </View>
+        <Pressable onPress={() => refetch()} style={styles.iconButton} accessibilityLabel="تحديث الأرصدة">
+          <Feather name="refresh-cw" size={20} color={isRefetching ? colors.mutedForeground : colors.primary} />
+        </Pressable>
+      </View>
+
+      <View style={styles.statGrid}>
+        <StatCard label="المواد" value={String(materials.length)} icon="package" colors={colors} />
+        <StatCard label="تنبيهات النقص" value={String(summary?.lowStockCount ?? 0)} icon="alert-triangle" danger={(summary?.lowStockCount ?? 0) > 0} colors={colors} />
+      </View>
+
+      <View style={[styles.segmented, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        {[
+          { id: 'inputs' as const, label: 'المدخلات', icon: 'log-in' as const },
+          { id: 'outputs' as const, label: 'المخرجات', icon: 'log-out' as const },
+        ].map((item) => (
+          <Pressable
+            key={item.id}
+            style={[styles.segment, section === item.id && { backgroundColor: colors.primary }]}
+            onPress={() => setSection(item.id)}
+          >
+            <Feather name={item.icon} size={17} color={section === item.id ? colors.primaryForeground : colors.mutedForeground} />
+            <Text style={[styles.segmentText, { color: section === item.id ? colors.primaryForeground : colors.mutedForeground }]}>{item.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {section === 'inputs' ? (
+        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>إدخال توريد جديد</Text>
+          <Text style={[styles.helper, { color: colors.mutedForeground }]}>الفاتورة والطلبية يضيفان الكميات إلى الرصيد بعد الحفظ.</Text>
+          <View style={styles.chipRow}>
+            {[
+              { id: 'invoice' as const, label: 'فاتورة مورد' },
+              { id: 'supplier_order' as const, label: 'طلبية مورد' },
+            ].map((item) => (
+              <Pressable
+                key={item.id}
+                style={[styles.chip, { backgroundColor: receiptType === item.id ? colors.primary : colors.background, borderColor: receiptType === item.id ? colors.primary : colors.border }]}
+                onPress={() => setReceiptType(item.id)}
+              >
+                <Text style={[styles.chipText, { color: receiptType === item.id ? colors.primaryForeground : colors.foreground }]}>{item.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Field label="اسم المورد (اختياري)" value={supplierName} onChangeText={setSupplierName} placeholder="اسم المورد" colors={colors} />
+          <Text style={[styles.label, { color: colors.foreground }]}>صورة الفاتورة</Text>
+          <View style={styles.actionRow}>
+            <ActionButton icon="camera" label="التقاط" onPress={() => pickInvoice(true)} colors={colors} />
+            <ActionButton icon="image" label="من الهاتف" onPress={() => pickInvoice(false)} colors={colors} />
+            {receiptImage && <Image source={{ uri: receiptImage.uri }} style={styles.previewImage} />}
+          </View>
+          {receiptImage && (
+            <Pressable style={[styles.analyzeButton, { backgroundColor: colors.secondary }]} onPress={analyzeInvoice} disabled={isBusy}>
+              <Feather name="zap" size={17} color={colors.primary} />
+              <Text style={[styles.actionText, { color: colors.primary }]}>تحليل الفاتورة بالذكاء الاصطناعي</Text>
+            </Pressable>
+          )}
+          <View style={styles.divider} />
+          {receiptLines.map((line, index) => {
+            const mismatch = lineMismatch(line);
+            return (
+              <View key={`receipt-line-${index}`} style={[styles.lineCard, { backgroundColor: colors.background, borderColor: mismatch ? colors.destructive : colors.border }]}>
+                <View style={styles.lineHeader}>
+                  <Text style={[styles.lineTitle, { color: mismatch ? colors.destructive : colors.primary }]}>البند {index + 1}{mismatch ? ' — يحتاج مراجعة' : ''}</Text>
+                  {receiptLines.length > 1 && (
+                    <Pressable onPress={() => setReceiptLines((current) => current.filter((_, itemIndex) => itemIndex !== index))} style={styles.iconButton}>
+                      <Feather name="trash-2" size={17} color={colors.destructive} />
+                    </Pressable>
+                  )}
+                </View>
+                <Field label="اسم المادة" value={line.itemName} onChangeText={(value) => updateReceiptLine(index, 'itemName', value)} placeholder="مثال: إسمنت" colors={colors} />
+                <View style={styles.threeFields}>
+                  <Field label="الكمية" value={line.quantity} onChangeText={(value) => updateReceiptLine(index, 'quantity', value)} placeholder="0" keyboardType="decimal-pad" colors={colors} compact />
+                  <Field label="السعر الإفرادي" value={line.unitPrice} onChangeText={(value) => updateReceiptLine(index, 'unitPrice', value)} placeholder="0" keyboardType="decimal-pad" colors={colors} compact />
+                  <Field label="الإجمالي المطبوع" value={line.printedTotal} onChangeText={(value) => updateReceiptLine(index, 'printedTotal', value)} placeholder="اختياري" keyboardType="decimal-pad" colors={colors} compact />
+                </View>
+                <Text style={[styles.calculated, { color: mismatch ? colors.destructive : colors.mutedForeground }]}>
+                  الإجمالي المحسوب: {lineTotal(line) === null ? '—' : formatAmount(lineTotal(line)!)}
+                  {mismatch ? ` — المطبوع: ${formatAmount(printedTotal(line)!)} (فرق يحتاج تأكيد)` : ''}
+                </Text>
+              </View>
+            );
+          })}
+          <Pressable style={[styles.outlineButton, { borderColor: colors.primary }]} onPress={() => setReceiptLines((current) => [...current, { itemName: '', quantity: '', unitPrice: '', printedTotal: '' }])}>
+            <Feather name="plus" size={17} color={colors.primary} />
+            <Text style={[styles.actionText, { color: colors.primary }]}>إضافة مادة</Text>
+          </Pressable>
+          <Field label="ملاحظات" value={receiptNotes} onChangeText={setReceiptNotes} placeholder="ملاحظات اختيارية" colors={colors} multiline />
+          <Text style={[styles.totalText, { color: colors.primary }]}>إجمالي التوريد المحسوب: {formatAmount(receiptTotal)}</Text>
+          {receiptError && <Text style={[styles.error, { color: colors.destructive }]}>{receiptError}</Text>}
+          <Pressable style={[styles.primaryButton, { backgroundColor: isBusy ? colors.muted : colors.primary }]} onPress={() => saveReceipt(false)} disabled={isBusy}>
+            {isBusy ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={[styles.primaryButtonText, { color: colors.primaryForeground }]}>حفظ التوريد</Text>}
+          </Pressable>
+        </View>
+      ) : (
+        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>صرف مواد إلى مشروع</Text>
+          <Text style={[styles.helper, { color: colors.mutedForeground }]}>يُخصم الرصيد ويُسجل المبلغ تلقائيًا ضمن تكلفة المشروع.</Text>
+          <Text style={[styles.label, { color: colors.foreground }]}>المشروع النشط</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalChips}>
+            {activeProjects.map((project) => (
+              <Pressable key={project.id} style={[styles.projectChip, { backgroundColor: selectedProjectId === project.id ? colors.primary : colors.background, borderColor: selectedProjectId === project.id ? colors.primary : colors.border }]} onPress={() => setSelectedProjectId(project.id)}>
+                <Text style={[styles.chipText, { color: selectedProjectId === project.id ? colors.primaryForeground : colors.foreground }]}>{project.name}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+          {activeProjects.length === 0 && <Text style={[styles.empty, { color: colors.mutedForeground }]}>لا توجد مشاريع نشطة متاحة.</Text>}
+          <View style={[styles.searchBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
+            <Feather name="search" size={17} color={colors.mutedForeground} />
+            <TextInput value={materialSearch} onChangeText={setMaterialSearch} placeholder="ابحث باسم المادة لإضافتها" placeholderTextColor={colors.mutedForeground} style={[styles.searchInput, { color: colors.foreground }]} textAlign="right" />
+          </View>
+          {filteredMaterials.slice(0, 8).map((material) => (
+            <Pressable key={material.id} style={[styles.materialResult, { borderBottomColor: colors.border, opacity: material.available <= 0 ? 0.55 : 1 }]} onPress={() => addIssueMaterial(material)} disabled={material.available <= 0 || issueLines.some((line) => line.materialId === material.id)}>
+              <View style={[styles.materialIcon, { backgroundColor: material.lowStock ? colors.destructive + '18' : colors.primary + '18' }]}>
+                <Feather name="package" size={18} color={material.lowStock ? colors.destructive : colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.materialName, { color: colors.foreground }]}>{material.name}</Text>
+                <Text style={[styles.materialMeta, { color: colors.mutedForeground }]}>متاح {material.available} • {formatAmount(material.unitPrice)} للوحدة</Text>
+              </View>
+              <Feather name={issueLines.some((line) => line.materialId === material.id) ? 'check' : 'plus'} size={18} color={colors.primary} />
+            </Pressable>
+          ))}
+          {issueLines.map((line) => {
+            const material = materials.find((item) => item.id === line.materialId);
+            if (!material) return null;
+            return (
+              <View key={`issue-line-${line.materialId}`} style={[styles.issueLine, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.lineTitle, { color: colors.foreground }]}>{material.name}</Text>
+                  <Text style={[styles.materialMeta, { color: colors.mutedForeground }]}>السعر {formatAmount(material.unitPrice)} • المتاح {material.available}</Text>
+                </View>
+                <TextInput value={line.quantity} onChangeText={(value) => setIssueLines((current) => current.map((item) => item.materialId === line.materialId ? { ...item, quantity: value } : item))} placeholder="الكمية" placeholderTextColor={colors.mutedForeground} keyboardType="decimal-pad" style={[styles.quantityInput, { color: colors.foreground, backgroundColor: colors.card, borderColor: colors.border }]} textAlign="center" />
+                <Pressable onPress={() => setIssueLines((current) => current.filter((item) => item.materialId !== line.materialId))} style={styles.iconButton}>
+                  <Feather name="x" size={18} color={colors.destructive} />
+                </Pressable>
+              </View>
+            );
+          })}
+          <Field label="ملاحظات" value={issueNotes} onChangeText={setIssueNotes} placeholder="ملاحظات الصرف" colors={colors} multiline />
+          <Text style={[styles.totalText, { color: colors.primary }]}>إجمالي الصرف: {formatAmount(issueTotal)}</Text>
+          {issueError && <Text style={[styles.error, { color: colors.destructive }]}>{issueError}</Text>}
+          <Pressable style={[styles.primaryButton, { backgroundColor: issueMutation.isPending ? colors.muted : colors.primary }]} onPress={saveIssue} disabled={issueMutation.isPending}>
+            {issueMutation.isPending ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={[styles.primaryButtonText, { color: colors.primaryForeground }]}>تأكيد الصرف وتسجيل تكلفة المشروع</Text>}
+          </Pressable>
+        </View>
+      )}
+
+      <View style={styles.summaryHeader}>
+        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>أرصدة المواد</Text>
+        <Text style={[styles.helper, { color: colors.mutedForeground }]}>التنبيه عند المتبقي 10% أو أقل من إجمالي التوريد</Text>
+      </View>
+      {materials.map((material) => (
+        <View key={material.id} style={[styles.balanceCard, { backgroundColor: colors.card, borderColor: material.lowStock ? colors.destructive : colors.border }]}>
+          <View style={styles.balanceTop}>
+            <View style={[styles.materialIcon, { backgroundColor: material.lowStock ? colors.destructive + '18' : colors.secondary }]}>
+              <Feather name={material.lowStock ? 'alert-triangle' : 'package'} size={18} color={material.lowStock ? colors.destructive : colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.materialName, { color: colors.foreground }]}>{material.name}</Text>
+              <Text style={[styles.materialMeta, { color: colors.mutedForeground }]}>السعر الحالي {formatAmount(material.unitPrice)}</Text>
+            </View>
+            <Text style={[styles.available, { color: material.lowStock ? colors.destructive : colors.primary }]}>{material.available}</Text>
+          </View>
+          <View style={styles.balanceStats}>
+            <BalanceStat label="المورد" value={material.totalReceived} colors={colors} />
+            <BalanceStat label="المسحوب" value={material.totalIssued} colors={colors} />
+            <BalanceStat label="حد التنبيه" value={material.threshold} colors={colors} />
+          </View>
+        </View>
+      ))}
+      {materials.length === 0 && <Text style={[styles.empty, { color: colors.mutedForeground }]}>لا توجد مواد في المستودع بعد.</Text>}
+    </KeyboardAwareScrollViewCompat>
+  );
+}
+
+function Field({
+  label,
+  value,
+  onChangeText,
+  placeholder,
+  colors,
+  keyboardType,
+  multiline = false,
+  compact = false,
+}: {
+  label: string;
+  value: string;
+  onChangeText: (value: string) => void;
+  placeholder: string;
+  colors: ReturnType<typeof useColors>;
+  keyboardType?: 'default' | 'decimal-pad';
+  multiline?: boolean;
+  compact?: boolean;
+}) {
+  return (
+    <View style={[styles.field, compact && styles.compactField]}>
+      <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>{label}</Text>
+      <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={colors.mutedForeground} keyboardType={keyboardType} multiline={multiline} style={[styles.input, { color: colors.foreground, backgroundColor: colors.background, borderColor: colors.border }, multiline && styles.multilineInput]} textAlign="right" />
+    </View>
+  );
+}
+
+function ActionButton({ icon, label, onPress, colors }: { icon: 'camera' | 'image'; label: string; onPress: () => void; colors: ReturnType<typeof useColors> }) {
+  return (
+    <Pressable style={[styles.actionButton, { backgroundColor: colors.secondary, borderColor: colors.border }]} onPress={onPress}>
+      <Feather name={icon} size={19} color={colors.primary} />
+      <Text style={[styles.actionText, { color: colors.foreground }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function StatCard({ label, value, icon, danger, colors }: { label: string; value: string; icon: 'package' | 'alert-triangle'; danger?: boolean; colors: ReturnType<typeof useColors> }) {
+  return (
+    <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: danger ? colors.destructive : colors.border }]}>
+      <Feather name={icon} size={20} color={danger ? colors.destructive : colors.primary} />
+      <Text style={[styles.statValue, { color: danger ? colors.destructive : colors.foreground }]}>{value}</Text>
+      <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>{label}</Text>
+    </View>
+  );
+}
+
+function BalanceStat({ label, value, colors }: { label: string; value: number; colors: ReturnType<typeof useColors> }) {
+  return (
+    <View style={styles.balanceStat}>
+      <Text style={[styles.balanceStatValue, { color: colors.foreground }]}>{value}</Text>
+      <Text style={[styles.balanceStatLabel, { color: colors.mutedForeground }]}>{label}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  content: { padding: 16, paddingBottom: 36 },
+  hero: { borderWidth: 1, borderRadius: 20, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  heroIcon: { width: 52, height: 52, borderRadius: 16, justifyContent: 'center', alignItems: 'center' },
+  heroTitle: { fontFamily: 'Cairo_700Bold', fontSize: 19, textAlign: 'right' },
+  heroSub: { fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'right', marginTop: 2 },
+  iconButton: { width: 36, height: 36, justifyContent: 'center', alignItems: 'center' },
+  statGrid: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  statCard: { flex: 1, minHeight: 82, borderWidth: 1, borderRadius: 16, padding: 12, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  statValue: { fontFamily: 'Cairo_700Bold', fontSize: 21 },
+  statLabel: { fontFamily: 'Cairo_400Regular', fontSize: 12 },
+  segmented: { flexDirection: 'row', borderWidth: 1, borderRadius: 14, padding: 4, marginTop: 16, gap: 4 },
+  segment: { flex: 1, minHeight: 44, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
+  segmentText: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
+  card: { borderWidth: 1, borderRadius: 18, padding: 16, marginTop: 14 },
+  sectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18, textAlign: 'right' },
+  helper: { fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'right', marginTop: 4, lineHeight: 19 },
+  chipRow: { flexDirection: 'row', gap: 8, marginVertical: 14 },
+  chip: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8 },
+  chipText: { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
+  label: { fontFamily: 'Cairo_600SemiBold', fontSize: 13, textAlign: 'right', marginBottom: 7 },
+  field: { marginBottom: 12 },
+  compactField: { flex: 1 },
+  fieldLabel: { fontFamily: 'Cairo_400Regular', fontSize: 11, textAlign: 'right', marginBottom: 4 },
+  input: { minHeight: 44, borderWidth: 1, borderRadius: 9, paddingHorizontal: 10, fontFamily: 'Cairo_400Regular', fontSize: 14 },
+  multilineInput: { minHeight: 72, textAlignVertical: 'top' },
+  actionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
+  actionButton: { minHeight: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  actionText: { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
+  previewImage: { width: 52, height: 52, borderRadius: 9, marginLeft: 'auto' },
+  analyzeButton: { minHeight: 44, borderRadius: 10, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, marginBottom: 10 },
+  divider: { height: 1, marginVertical: 5 },
+  lineCard: { borderWidth: 1, borderRadius: 12, padding: 11, marginBottom: 10 },
+  lineHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  lineTitle: { fontFamily: 'Cairo_700Bold', fontSize: 14, textAlign: 'right' },
+  threeFields: { flexDirection: 'row', gap: 7 },
+  calculated: { fontFamily: 'Cairo_400Regular', fontSize: 11, textAlign: 'right', marginTop: 2 },
+  outlineButton: { minHeight: 44, borderWidth: 1, borderStyle: 'dashed', borderRadius: 10, justifyContent: 'center', alignItems: 'center', flexDirection: 'row', gap: 7, marginBottom: 12 },
+  totalText: { fontFamily: 'Cairo_700Bold', fontSize: 14, textAlign: 'right', marginVertical: 6 },
+  error: { fontFamily: 'Cairo_400Regular', fontSize: 13, textAlign: 'right', marginBottom: 10 },
+  primaryButton: { minHeight: 50, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
+  primaryButtonText: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
+  horizontalChips: { gap: 8, paddingBottom: 12 },
+  projectChip: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8 },
+  empty: { fontFamily: 'Cairo_400Regular', textAlign: 'center', paddingVertical: 16 },
+  searchBox: { minHeight: 46, borderWidth: 1, borderRadius: 10, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, marginBottom: 8 },
+  searchInput: { flex: 1, fontFamily: 'Cairo_400Regular', fontSize: 14 },
+  materialResult: { minHeight: 58, borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+  materialIcon: { width: 36, height: 36, borderRadius: 11, justifyContent: 'center', alignItems: 'center' },
+  materialName: { fontFamily: 'Cairo_700Bold', fontSize: 14, textAlign: 'right' },
+  materialMeta: { fontFamily: 'Cairo_400Regular', fontSize: 11, textAlign: 'right', marginTop: 1 },
+  issueLine: { borderWidth: 1, borderRadius: 12, padding: 10, flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 9 },
+  quantityInput: { width: 84, minHeight: 42, borderWidth: 1, borderRadius: 8, fontFamily: 'Cairo_400Regular', fontSize: 14 },
+  summaryHeader: { marginTop: 22, marginBottom: 8 },
+  balanceCard: { borderWidth: 1, borderRadius: 16, padding: 13, marginBottom: 9 },
+  balanceTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  available: { fontFamily: 'Cairo_700Bold', fontSize: 20 },
+  balanceStats: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, marginTop: 10, paddingTop: 9 },
+  balanceStat: { flex: 1, alignItems: 'center' },
+  balanceStatValue: { fontFamily: 'Cairo_700Bold', fontSize: 13 },
+  balanceStatLabel: { fontFamily: 'Cairo_400Regular', fontSize: 10 },
+});

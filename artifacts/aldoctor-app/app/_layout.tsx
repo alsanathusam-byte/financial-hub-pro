@@ -68,6 +68,9 @@ function RootLayoutNav() {
         case 'owner':
           router.replace('/(owner)');
           break;
+        case 'warehouse_keeper':
+          router.replace('/(warehouse)');
+          break;
         default:
           router.replace('/(auth)/login');
       }
@@ -90,6 +93,7 @@ function RootLayoutNav() {
       <Stack.Screen name="(pour_supervisor)" options={{ headerShown: false }} />
       <Stack.Screen name="(accountant)" options={{ headerShown: false }} />
       <Stack.Screen name="(owner)" options={{ headerShown: false }} />
+      <Stack.Screen name="(warehouse)" options={{ headerShown: false }} />
       <Stack.Screen name="(settings)" options={{ presentation: 'modal', headerShown: false }} />
     </Stack>
   );

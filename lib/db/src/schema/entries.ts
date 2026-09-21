@@ -51,10 +51,12 @@ export const costsTable = pgTable("costs", {
   movedToCosts: boolean("moved_to_costs").notNull().default(false),
   transferSourceType: text("transfer_source_type"),
   transferSourceId: integer("transfer_source_id"),
+  warehouseIssueId: integer("warehouse_issue_id"),
   createdBy: integer("created_by").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   unique("costs_transfer_source_unique").on(table.transferSourceType, table.transferSourceId),
+  unique("costs_warehouse_issue_unique").on(table.warehouseIssueId),
 ]);
 
 // Budgets allocated by manager to accountant (ميزانيات المحاسب)
