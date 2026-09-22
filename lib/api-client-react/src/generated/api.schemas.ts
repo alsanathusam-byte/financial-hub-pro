@@ -554,6 +554,27 @@ export interface CreateWarehouseReceiptRequest {
   items: WarehouseReceiptItemInput[];
 }
 
+export type UpdateWarehouseReceiptRequestReceiptType = typeof UpdateWarehouseReceiptRequestReceiptType[keyof typeof UpdateWarehouseReceiptRequestReceiptType];
+
+
+export const UpdateWarehouseReceiptRequestReceiptType = {
+  invoice: 'invoice',
+  supplier_order: 'supplier_order',
+} as const;
+
+export interface UpdateWarehouseReceiptRequest {
+  receiptType?: UpdateWarehouseReceiptRequestReceiptType;
+  date: string;
+  supplierName?: string | null;
+  invoicePhotoUrl?: string | null;
+  printedTotal?: number | null;
+  notes?: string | null;
+  analysisSnapshot?: string | null;
+  confirmed?: boolean;
+  /** @minItems 1 */
+  items: WarehouseReceiptItemInput[];
+}
+
 export interface WarehouseReceiptItem {
   id: number;
   materialId: number;
@@ -586,6 +607,14 @@ export interface WarehouseIssueItemInput {
 }
 
 export interface CreateWarehouseIssueRequest {
+  projectId: number;
+  date: string;
+  notes?: string | null;
+  /** @minItems 1 */
+  items: WarehouseIssueItemInput[];
+}
+
+export interface UpdateWarehouseIssueRequest {
   projectId: number;
   date: string;
   notes?: string | null;

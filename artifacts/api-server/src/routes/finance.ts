@@ -11,6 +11,8 @@ import {
   suppliersTable,
   pourEntriesTable,
   usersTable,
+  warehouseIssueItemsTable,
+  warehouseIssuesTable,
 } from "@workspace/db";
 import {
   CreateCostBody,
@@ -37,6 +39,7 @@ import {
 import { logger } from "../lib/logger";
 import { signObject } from "../lib/sign";
 import { lookupNames } from "./entries";
+import { WAREHOUSE_LOCK } from "../lib/warehouse";
 
 function appendNotes(description: string, notes?: string | null): string {
   const trimmedNotes = notes?.trim();
@@ -1051,8 +1054,26 @@ router.delete("/costs/:id", async (req: AuthedRequest, res: Response): Promise<v
     res.status(409).json({ message: "لا يمكن حذف تكلفة تم إنشاؤها من سجل طوبار أو صب منقول" });
     return;
   }
-  await db.delete(costsTable).where(eq(costsTable.id, id));
+  let linkedIssueId: number | null = null;
+  await db.transaction(async (tx) => {
+    if (existing.warehouseIssueId != null) {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(${WAREHOUSE_LOCK})`);
+      const [issue] = await tx
+        .select()
+        .from(warehouseIssuesTable)
+        .where(eq(warehouseIssuesTable.id, existing.warehouseIssueId));
+      if (issue) {
+        linkedIssueId = issue.id;
+        await tx.delete(warehouseIssueItemsTable).where(eq(warehouseIssueItemsTable.issueId, issue.id));
+        await tx.delete(warehouseIssuesTable).where(eq(warehouseIssuesTable.id, issue.id));
+      }
+    }
+    await tx.delete(costsTable).where(eq(costsTable.id, id));
+  });
   await addLog(req.user!.id, "delete", "cost", id, `حذف تكلفة: ${existing.description}`);
+  if (linkedIssueId != null) {
+    await addLog(req.user!.id, "delete", "warehouse_issue", linkedIssueId, `حذف حركة الصرف المرتبطة بالتكلفة ${id}`);
+  }
   res.json({ ok: true });
 });
 

@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,13 +18,19 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   CreateWarehouseIssueRequest,
   CreateWarehouseReceiptRequest,
+  UpdateWarehouseIssueRequest,
+  UpdateWarehouseReceiptRequest,
   WarehouseMaterial,
   WarehouseMovement,
   useAnalyzeInvoicePhoto,
   useCreateWarehouseIssue,
   useCreateWarehouseReceipt,
+  useDeleteWarehouseIssue,
+  useDeleteWarehouseReceipt,
   useGetWarehouseSummary,
   useListProjects,
+  useUpdateWarehouseIssue,
+  useUpdateWarehouseReceipt,
   useUploadInvoicePhoto,
   getGetWarehouseSummaryQueryKey,
 } from '@workspace/api-client-react';
@@ -41,6 +48,14 @@ type ReceiptLine = {
 type IssueLine = {
   materialId: number;
   quantity: string;
+};
+
+type EditMovement = {
+  movement: WarehouseMovement;
+  date: string;
+  receiptLines: ReceiptLine[];
+  issueLines: IssueLine[];
+  projectId: number | null;
 };
 
 const todayDateOnly = () => format(new Date(), 'yyyy-MM-dd');
@@ -83,6 +98,11 @@ export default function WarehouseScreen() {
   const uploadMutation = useUploadInvoicePhoto();
   const receiptMutation = useCreateWarehouseReceipt();
   const issueMutation = useCreateWarehouseIssue();
+  const updateReceiptMutation = useUpdateWarehouseReceipt();
+  const deleteReceiptMutation = useDeleteWarehouseReceipt();
+  const updateIssueMutation = useUpdateWarehouseIssue();
+  const deleteIssueMutation = useDeleteWarehouseIssue();
+  const [editingMovement, setEditingMovement] = useState<EditMovement | null>(null);
 
   const [section, setSection] = useState<'inputs' | 'outputs'>('inputs');
   const [receiptType, setReceiptType] = useState<'invoice' | 'supplier_order'>('invoice');
@@ -117,7 +137,8 @@ export default function WarehouseScreen() {
   }, 0), [issueLines, materials]);
   const receiptHasMismatch = receiptLines.some(lineMismatch);
   const receiptTotal = receiptLines.reduce((total, line) => total + (lineTotal(line) ?? 0), 0);
-  const isBusy = analyzeMutation.isPending || uploadMutation.isPending || receiptMutation.isPending || issueMutation.isPending;
+  const isBusy = analyzeMutation.isPending || uploadMutation.isPending || receiptMutation.isPending || issueMutation.isPending
+    || updateReceiptMutation.isPending || deleteReceiptMutation.isPending || updateIssueMutation.isPending || deleteIssueMutation.isPending;
 
   const invalidateWarehouse = () => {
     queryClient.invalidateQueries({ queryKey: getGetWarehouseSummaryQueryKey() });
@@ -310,6 +331,114 @@ export default function WarehouseScreen() {
     setReceiptLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, [key]: value } : line));
   };
 
+  const beginEditMovement = (movement: WarehouseMovement) => {
+    if (movement.type === 'receipt') {
+      setEditingMovement({
+        movement,
+        date: movement.date,
+        receiptLines: movement.items.map((item) => ({
+          itemName: item.itemName,
+          quantity: String(item.quantity),
+          unitPrice: String(item.unitPrice),
+          printedTotal: '',
+        })),
+        issueLines: [],
+        projectId: null,
+      });
+    } else {
+      setEditingMovement({
+        movement,
+        date: movement.date,
+        receiptLines: [],
+        issueLines: movement.items.map((item) => ({
+          materialId: materials.find((material) => material.name === item.itemName)?.id ?? -1,
+          quantity: String(item.quantity),
+        })),
+        projectId: movement.projectId,
+      });
+    }
+  };
+
+  const deleteMovement = (movement: WarehouseMovement) => {
+    Alert.alert(
+      'حذف الحركة',
+      movement.type === 'issue'
+        ? 'سيحذف هذا الإجراء حركة الصرف وتكلفة المشروع المرتبطة بها.'
+        : 'سيحذف التوريد، ولن يسمح النظام بالحذف إذا أصبح رصيد مادة سالبًا.',
+      [
+        { text: 'إلغاء', style: 'cancel' },
+        {
+          text: 'حذف',
+          style: 'destructive',
+          onPress: () => {
+            const mutation = movement.type === 'receipt' ? deleteReceiptMutation : deleteIssueMutation;
+            mutation.mutate({ id: movement.id }, {
+              onSuccess: () => {
+                invalidateWarehouse();
+                Alert.alert('تم الحذف', 'تم تحديث رصيد المستودع.');
+              },
+              onError: (error: any) => Alert.alert('تعذر الحذف', error?.message || 'فشل حذف الحركة.'),
+            });
+          },
+        },
+      ],
+    );
+  };
+
+  const saveEditedMovement = () => {
+    if (!editingMovement) return;
+    const { movement, date } = editingMovement;
+    if (!date) {
+      Alert.alert('بيانات ناقصة', 'أدخل تاريخ الحركة.');
+      return;
+    }
+    if (movement.type === 'receipt') {
+      const lines = editingMovement.receiptLines.filter((line) => line.itemName.trim());
+      if (!lines.length || lines.some((line) => lineTotal(line) === null)) {
+        Alert.alert('بيانات ناقصة', 'أدخل اسم المادة والكمية والسعر الإفرادي لكل بند.');
+        return;
+      }
+      const data: UpdateWarehouseReceiptRequest = {
+        date,
+        receiptType: movement.label === 'طلبية مورد' ? 'supplier_order' : 'invoice',
+        supplierName: movement.supplierName,
+        items: lines.map((line) => ({
+          itemName: line.itemName.trim(),
+          quantity: Number(line.quantity),
+          unitPrice: Number(line.unitPrice),
+          printedTotal: printedTotal(line),
+        })),
+        confirmed: true,
+      };
+      updateReceiptMutation.mutate({ id: movement.id, data }, {
+        onSuccess: () => {
+          setEditingMovement(null);
+          invalidateWarehouse();
+          Alert.alert('تم التعديل', 'تم تحديث التوريد ورصيد المواد.');
+        },
+        onError: (error: any) => Alert.alert('تعذر التعديل', error?.message || 'فشل تعديل التوريد.'),
+      });
+      return;
+    }
+    const projectId = editingMovement.projectId;
+    const items = editingMovement.issueLines
+      .filter((line) => line.materialId > 0 && numberOrNull(line.quantity) !== null && Number(line.quantity) > 0)
+      .map((line) => ({ materialId: line.materialId, quantity: Number(line.quantity) }));
+    if (!projectId || !items.length) {
+      Alert.alert('بيانات ناقصة', 'اختر المشروع وأدخل كمية مادة واحدة على الأقل.');
+      return;
+    }
+    const data: UpdateWarehouseIssueRequest = { projectId, date, items };
+    updateIssueMutation.mutate({ id: movement.id, data }, {
+      onSuccess: () => {
+        setEditingMovement(null);
+        invalidateWarehouse();
+        Alert.alert('تم التعديل', 'تم تحديث الصرف وتكلفة المشروع والرصيد.');
+      },
+      onError: (error: any) => Alert.alert('تعذر التعديل', error?.message || 'فشل تعديل الصرف.'),
+    });
+  };
+
   if (isLoading) {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>
@@ -344,7 +473,15 @@ export default function WarehouseScreen() {
         <Text style={[styles.sectionTitle, { color: colors.foreground }]}>الحركات</Text>
         <Text style={[styles.helper, { color: colors.mutedForeground }]}>آخر 100 حركة إدخال وإخراج للمواد</Text>
       </View>
-      {movements.map((movement) => <MovementCard key={`${movement.type}-${movement.id}`} movement={movement} colors={colors} />)}
+      {movements.map((movement) => (
+        <MovementCard
+          key={`${movement.type}-${movement.id}`}
+          movement={movement}
+          colors={colors}
+          onEdit={() => beginEditMovement(movement)}
+          onDelete={() => deleteMovement(movement)}
+        />
+      ))}
       {movements.length === 0 && <Text style={[styles.empty, { color: colors.mutedForeground }]}>لا توجد حركات مسجلة بعد.</Text>}
 
       <View style={[styles.segmented, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -509,6 +646,87 @@ export default function WarehouseScreen() {
         </View>
       ))}
       {materials.length === 0 && <Text style={[styles.empty, { color: colors.mutedForeground }]}>لا توجد مواد في المستودع بعد.</Text>}
+      <Modal visible={editingMovement !== null} transparent animationType="slide" onRequestClose={() => setEditingMovement(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.sectionTitle, { color: colors.foreground }]}>تعديل الحركة</Text>
+              <Pressable onPress={() => setEditingMovement(null)} style={styles.iconButton}>
+                <Feather name="x" size={20} color={colors.mutedForeground} />
+              </Pressable>
+            </View>
+            {editingMovement && (
+              <ScrollView keyboardShouldPersistTaps="handled">
+                <Field
+                  label="التاريخ"
+                  value={editingMovement.date}
+                  onChangeText={(value) => setEditingMovement((current) => current ? { ...current, date: value } : current)}
+                  placeholder="YYYY-MM-DD"
+                  colors={colors}
+                />
+                {editingMovement.movement.type === 'receipt' ? (
+                  <>
+                    {editingMovement.receiptLines.map((line, index) => (
+                      <View key={`edit-receipt-${index}`} style={[styles.lineCard, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                        <View style={styles.lineHeader}>
+                          <Text style={[styles.lineTitle, { color: colors.primary }]}>البند {index + 1}</Text>
+                          <Pressable
+                            onPress={() => setEditingMovement((current) => current ? {
+                              ...current,
+                              receiptLines: current.receiptLines.filter((_, itemIndex) => itemIndex !== index),
+                            } : current)}
+                            style={styles.iconButton}
+                          >
+                            <Feather name="trash-2" size={17} color={colors.destructive} />
+                          </Pressable>
+                        </View>
+                        <Field label="اسم المادة" value={line.itemName} onChangeText={(value) => setEditingMovement((current) => current ? { ...current, receiptLines: current.receiptLines.map((item, itemIndex) => itemIndex === index ? { ...item, itemName: value } : item) } : current)} placeholder="اسم المادة" colors={colors} />
+                        <View style={styles.threeFields}>
+                          <Field label="الكمية" value={line.quantity} onChangeText={(value) => setEditingMovement((current) => current ? { ...current, receiptLines: current.receiptLines.map((item, itemIndex) => itemIndex === index ? { ...item, quantity: value } : item) } : current)} placeholder="0" keyboardType="decimal-pad" colors={colors} compact />
+                          <Field label="السعر الإفرادي" value={line.unitPrice} onChangeText={(value) => setEditingMovement((current) => current ? { ...current, receiptLines: current.receiptLines.map((item, itemIndex) => itemIndex === index ? { ...item, unitPrice: value } : item) } : current)} placeholder="0" keyboardType="decimal-pad" colors={colors} compact />
+                        </View>
+                      </View>
+                    ))}
+                    <Pressable
+                      style={[styles.outlineButton, { borderColor: colors.primary }]}
+                      onPress={() => setEditingMovement((current) => current ? { ...current, receiptLines: [...current.receiptLines, { itemName: '', quantity: '', unitPrice: '', printedTotal: '' }] } : current)}
+                    >
+                      <Feather name="plus" size={17} color={colors.primary} />
+                      <Text style={[styles.actionText, { color: colors.primary }]}>إضافة مادة</Text>
+                    </Pressable>
+                  </>
+                ) : (
+                  <>
+                    <Text style={[styles.label, { color: colors.foreground }]}>المشروع</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalChips}>
+                      {activeProjects.map((project) => (
+                        <Pressable key={project.id} style={[styles.projectChip, { backgroundColor: editingMovement.projectId === project.id ? colors.primary : colors.background, borderColor: editingMovement.projectId === project.id ? colors.primary : colors.border }]} onPress={() => setEditingMovement((current) => current ? { ...current, projectId: project.id } : current)}>
+                          <Text style={[styles.chipText, { color: editingMovement.projectId === project.id ? colors.primaryForeground : colors.foreground }]}>{project.name}</Text>
+                        </Pressable>
+                      ))}
+                    </ScrollView>
+                    {editingMovement.issueLines.map((line, index) => {
+                      const material = materials.find((item) => item.id === line.materialId);
+                      return (
+                        <View key={`edit-issue-${index}`} style={[styles.issueLine, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                          <Text style={[styles.materialName, { color: colors.foreground, flex: 1 }]}>{material?.name ?? 'مادة غير متاحة'}</Text>
+                          <TextInput value={line.quantity} onChangeText={(value) => setEditingMovement((current) => current ? { ...current, issueLines: current.issueLines.map((item, itemIndex) => itemIndex === index ? { ...item, quantity: value } : item) } : current)} keyboardType="decimal-pad" placeholder="الكمية" placeholderTextColor={colors.mutedForeground} style={[styles.quantityInput, { color: colors.foreground, backgroundColor: colors.card, borderColor: colors.border }]} textAlign="center" />
+                          <Pressable onPress={() => setEditingMovement((current) => current ? { ...current, issueLines: current.issueLines.filter((_, itemIndex) => itemIndex !== index) } : current)} style={styles.iconButton}>
+                            <Feather name="x" size={18} color={colors.destructive} />
+                          </Pressable>
+                        </View>
+                      );
+                    })}
+                  </>
+                )}
+                <Pressable style={[styles.primaryButton, { backgroundColor: colors.primary }]} onPress={saveEditedMovement} disabled={isBusy}>
+                  {isBusy ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={[styles.primaryButtonText, { color: colors.primaryForeground }]}>حفظ التعديل</Text>}
+                </Pressable>
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
     </KeyboardAwareScrollViewCompat>
   );
 }
@@ -559,7 +777,7 @@ function AmountCard({ label, value, icon, danger, colors }: { label: string; val
   );
 }
 
-function MovementCard({ movement, colors }: { movement: WarehouseMovement; colors: ReturnType<typeof useColors> }) {
+function MovementCard({ movement, colors, onEdit, onDelete }: { movement: WarehouseMovement; colors: ReturnType<typeof useColors>; onEdit: () => void; onDelete: () => void }) {
   const isReceipt = movement.type === 'receipt';
   return (
     <View style={[styles.movementCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -576,6 +794,16 @@ function MovementCard({ movement, colors }: { movement: WarehouseMovement; color
         <Text style={[styles.movementAmount, { color: isReceipt ? colors.primary : colors.destructive }]}>
           {isReceipt ? '+' : '-'}{formatAmount(movement.amount)}
         </Text>
+      </View>
+      <View style={styles.movementActions}>
+        <Pressable onPress={onEdit} style={[styles.movementAction, { borderColor: colors.primary + '55', backgroundColor: colors.primary + '10' }]}>
+          <Feather name="edit-2" size={14} color={colors.primary} />
+          <Text style={[styles.movementActionText, { color: colors.primary }]}>تعديل</Text>
+        </Pressable>
+        <Pressable onPress={onDelete} style={[styles.movementAction, { borderColor: colors.destructive + '55', backgroundColor: colors.destructive + '10' }]}>
+          <Feather name="trash-2" size={14} color={colors.destructive} />
+          <Text style={[styles.movementActionText, { color: colors.destructive }]}>حذف</Text>
+        </Pressable>
       </View>
       <View style={[styles.movementItems, { borderTopColor: colors.border }]}>
         {movement.items.slice(0, 3).map((item, index) => (
@@ -657,6 +885,12 @@ const styles = StyleSheet.create({
   movementAmount: { fontFamily: 'Cairo_700Bold', fontSize: 13 },
   movementItems: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 10, paddingTop: 7 },
   movementItem: { fontFamily: 'Cairo_400Regular', fontSize: 11, textAlign: 'right', lineHeight: 19 },
+  movementActions: { flexDirection: 'row', justifyContent: 'flex-start', gap: 8, marginTop: 10 },
+  movementAction: { minHeight: 32, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  movementActionText: { fontFamily: 'Cairo_600SemiBold', fontSize: 11 },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
+  modalCard: { maxHeight: '90%', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16 },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   balanceCard: { borderWidth: 1, borderRadius: 16, padding: 13, marginBottom: 9 },
   balanceTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   available: { fontFamily: 'Cairo_700Bold', fontSize: 20 },

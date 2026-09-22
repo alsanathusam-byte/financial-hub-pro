@@ -13,12 +13,14 @@ import {
 import {
   CreateWarehouseIssueBody,
   CreateWarehouseReceiptBody,
+  UpdateWarehouseIssueBody,
+  UpdateWarehouseReceiptBody,
 } from "@workspace/api-zod";
 import { getUserProjectIds, requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
 import { addLog } from "../lib/audit";
+import { WAREHOUSE_LOCK } from "../lib/warehouse";
 
 const router: IRouter = Router();
-const WAREHOUSE_LOCK = 58231;
 const MISMATCH_TOLERANCE = 0.01;
 
 type MaterialSummary = {
@@ -218,6 +220,105 @@ function issueResponse(
   };
 }
 
+type NormalizedReceiptItem = {
+  itemName: string;
+  normalizedName: string;
+  quantity: number;
+  unitPrice: number;
+  printedTotal: number | null;
+  calculatedTotal: number;
+  difference: number | null;
+  hasMismatch: boolean;
+};
+
+function normalizeReceiptItems(
+  items: Array<{
+    itemName: string;
+    quantity: number;
+    unitPrice: number;
+    printedTotal?: number | null;
+  }>,
+): NormalizedReceiptItem[] {
+  return items.map((item) => {
+    const calculatedTotal = round(item.quantity * item.unitPrice);
+    const printedTotal = item.printedTotal ?? null;
+    const difference = printedTotal === null ? null : round(printedTotal - calculatedTotal);
+    return {
+      itemName: item.itemName.trim(),
+      normalizedName: normalizeName(item.itemName),
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      printedTotal,
+      calculatedTotal,
+      difference,
+      hasMismatch: difference !== null && Math.abs(difference) > MISMATCH_TOLERANCE,
+    };
+  });
+}
+
+function insufficientStock(
+  receiptItems: Array<{ materialId: number; quantity: string | number }>,
+  issueItems: Array<{ materialId: number; quantity: string | number }>,
+  materialNames: Map<number, string>,
+) {
+  const received = new Map<number, number>();
+  const issued = new Map<number, number>();
+  for (const item of receiptItems) {
+    received.set(item.materialId, (received.get(item.materialId) ?? 0) + Number(item.quantity));
+  }
+  for (const item of issueItems) {
+    issued.set(item.materialId, (issued.get(item.materialId) ?? 0) + Number(item.quantity));
+  }
+  for (const [materialId, quantity] of issued) {
+    const available = round((received.get(materialId) ?? 0) - quantity);
+    if (available < -MISMATCH_TOLERANCE) {
+      return {
+        itemName: materialNames.get(materialId) ?? "مادة غير معروفة",
+        available: round(received.get(materialId) ?? 0),
+        requested: round(quantity),
+      };
+    }
+  }
+  return null;
+}
+
+async function ensureReceiptMaterials(
+  tx: any,
+  items: NormalizedReceiptItem[],
+) {
+  const materialByName = new Map<string, typeof warehouseMaterialsTable.$inferSelect>();
+  for (const item of items) {
+    let material = materialByName.get(item.normalizedName);
+    if (!material) {
+      [material] = await tx
+        .select()
+        .from(warehouseMaterialsTable)
+        .where(eq(warehouseMaterialsTable.normalizedName, item.normalizedName));
+    }
+    if (!material) {
+      [material] = await tx
+        .insert(warehouseMaterialsTable)
+        .values({
+          name: item.itemName,
+          normalizedName: item.normalizedName,
+          unitPrice: String(item.unitPrice),
+        })
+        .returning();
+    } else {
+      await tx
+        .update(warehouseMaterialsTable)
+        .set({ name: item.itemName, unitPrice: String(item.unitPrice), updatedAt: new Date() })
+        .where(eq(warehouseMaterialsTable.id, material.id));
+    }
+    if (!material) throw new Error("تعذر إنشاء مادة المستودع");
+    materialByName.set(item.normalizedName, material);
+  }
+  return items.map((item) => ({
+    ...item,
+    materialId: materialByName.get(item.normalizedName)!.id,
+  }));
+}
+
 router.use(
   "/warehouse",
   requireAuth,
@@ -362,6 +463,176 @@ router.post("/warehouse/receipts", async (req: AuthedRequest, res: Response): Pr
     createdBy: saved.receipt.createdBy,
     createdAt: saved.receipt.createdAt.toISOString(),
   });
+});
+
+router.patch("/warehouse/receipts/:id", async (req: AuthedRequest, res: Response): Promise<void> => {
+  const id = parseInt(String(req.params["id"]), 10);
+  const parsed = UpdateWarehouseReceiptBody.safeParse(req.body);
+  if (!Number.isInteger(id) || !parsed.success) {
+    res.status(400).json({ message: "بيانات تعديل التوريد غير صالحة" });
+    return;
+  }
+  const data = parsed.data;
+  const normalizedItems = normalizeReceiptItems(data.items);
+  if (normalizedItems.some((item) => !item.itemName || !item.normalizedName)) {
+    res.status(400).json({ message: "اسم المادة مطلوب" });
+    return;
+  }
+  const mismatches = normalizedItems.filter((item) => item.hasMismatch);
+  if (mismatches.length > 0 && !data.confirmed) {
+    res.status(409).json({
+      message: "توجد فروقات بين الإجمالي المطبوع والمحسوب، اطلب تأكيد المستخدم قبل الحفظ",
+      requiresConfirmation: true,
+      items: mismatches,
+    });
+    return;
+  }
+
+  const result = await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(${WAREHOUSE_LOCK})`);
+    const [existing] = await tx.select().from(warehouseReceiptsTable).where(eq(warehouseReceiptsTable.id, id));
+    if (!existing) return { status: "not_found" as const };
+
+    const [allReceiptItems, allIssueItems, materials] = await Promise.all([
+      tx.select().from(warehouseReceiptItemsTable),
+      tx.select().from(warehouseIssueItemsTable),
+      tx.select().from(warehouseMaterialsTable),
+    ]);
+    const materialByName = new Map(materials.map((material) => [material.normalizedName, material]));
+    const candidateItems = normalizedItems.map((item) => ({
+      materialId: materialByName.get(item.normalizedName)?.id ?? -item.normalizedName.length,
+      quantity: item.quantity,
+    }));
+    const receiptItems = [
+      ...allReceiptItems.filter((item) => item.receiptId !== id),
+      ...candidateItems,
+    ];
+    const materialNames = new Map(materials.map((material) => [material.id, material.name]));
+    for (const item of normalizedItems) {
+      const material = materialByName.get(item.normalizedName);
+      if (material) materialNames.set(material.id, item.itemName);
+    }
+    const deficit = insufficientStock(receiptItems, allIssueItems, materialNames);
+    if (deficit) return { status: "insufficient" as const, ...deficit };
+
+    const savedItems = await ensureReceiptMaterials(tx, normalizedItems);
+    const [receipt] = await tx
+      .update(warehouseReceiptsTable)
+      .set({
+        receiptType: data.receiptType ?? existing.receiptType,
+        date: data.date,
+        supplierName: data.supplierName === undefined ? existing.supplierName : data.supplierName?.trim() || null,
+        invoicePhotoUrl: data.invoicePhotoUrl === undefined ? existing.invoicePhotoUrl : data.invoicePhotoUrl,
+        printedTotal: data.printedTotal === undefined
+          ? existing.printedTotal
+          : data.printedTotal == null ? null : String(data.printedTotal),
+        notes: data.notes === undefined ? existing.notes : data.notes?.trim() || null,
+        analysisSnapshot: data.analysisSnapshot === undefined ? existing.analysisSnapshot : data.analysisSnapshot,
+      })
+      .where(eq(warehouseReceiptsTable.id, id))
+      .returning();
+    if (!receipt) throw new Error("تعذر تعديل سجل التوريد");
+    await tx.delete(warehouseReceiptItemsTable).where(eq(warehouseReceiptItemsTable.receiptId, id));
+    const insertedItems: Array<typeof warehouseReceiptItemsTable.$inferSelect> = [];
+    for (const item of savedItems) {
+      const [inserted] = await tx.insert(warehouseReceiptItemsTable).values({
+        receiptId: id,
+        materialId: item.materialId,
+        itemName: item.itemName,
+        quantity: String(item.quantity),
+        unitPrice: String(item.unitPrice),
+        printedTotal: item.printedTotal == null ? null : String(item.printedTotal),
+        calculatedTotal: String(item.calculatedTotal),
+        difference: item.difference == null ? null : String(item.difference),
+        hasMismatch: item.hasMismatch,
+      }).returning();
+      if (!inserted) throw new Error("تعذر حفظ بنود التوريد");
+      insertedItems.push(inserted);
+    }
+    return { status: "updated" as const, receipt, items: insertedItems };
+  });
+
+  if (result.status === "not_found") {
+    res.status(404).json({ message: "التوريد غير موجود" });
+    return;
+  }
+  if (result.status === "insufficient") {
+    res.status(409).json({
+      message: `لا يمكن تعديل التوريد؛ سيصبح الرصيد سالبًا للمادة: ${result.itemName}`,
+      available: result.available,
+      requested: result.requested,
+      itemName: result.itemName,
+    });
+    return;
+  }
+  const totalAmount = round(result.items.reduce((sum, item) => sum + Number(item.calculatedTotal ?? 0), 0));
+  await addLog(req.user!.id, "update", "warehouse_receipt", id, `تعديل توريد مستودع (${totalAmount} د.أ)`);
+  res.json({
+    id: result.receipt.id,
+    receiptType: result.receipt.receiptType,
+    date: result.receipt.date,
+    supplierName: result.receipt.supplierName,
+    invoicePhotoUrl: result.receipt.invoicePhotoUrl,
+    printedTotal: result.receipt.printedTotal == null ? null : Number(result.receipt.printedTotal),
+    totalAmount,
+    items: result.items.map((item) => ({
+      id: item.id,
+      materialId: item.materialId,
+      itemName: item.itemName,
+      quantity: Number(item.quantity),
+      unitPrice: Number(item.unitPrice),
+      printedTotal: item.printedTotal == null ? null : Number(item.printedTotal),
+      calculatedTotal: Number(item.calculatedTotal),
+      difference: item.difference == null ? null : Number(item.difference),
+      hasMismatch: item.hasMismatch,
+    })),
+    createdBy: result.receipt.createdBy,
+    createdAt: result.receipt.createdAt.toISOString(),
+  });
+});
+
+router.delete("/warehouse/receipts/:id", async (req: AuthedRequest, res: Response): Promise<void> => {
+  const id = parseInt(String(req.params["id"]), 10);
+  if (!Number.isInteger(id)) {
+    res.status(400).json({ message: "معرف غير صالح" });
+    return;
+  }
+  const result = await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(${WAREHOUSE_LOCK})`);
+    const [receipt] = await tx.select().from(warehouseReceiptsTable).where(eq(warehouseReceiptsTable.id, id));
+    if (!receipt) return { status: "not_found" as const };
+    const [receiptItems, issueItems, materials] = await Promise.all([
+      tx.select().from(warehouseReceiptItemsTable),
+      tx.select().from(warehouseIssueItemsTable),
+      tx.select().from(warehouseMaterialsTable),
+    ]);
+    const remainingReceiptItems = receiptItems.filter((item) => item.receiptId !== id);
+    const materialNames = new Map(materials.map((material) => [material.id, material.name]));
+    const deficit = insufficientStock(
+      remainingReceiptItems,
+      issueItems,
+      materialNames,
+    );
+    if (deficit) return { status: "insufficient" as const, ...deficit };
+    await tx.delete(warehouseReceiptItemsTable).where(eq(warehouseReceiptItemsTable.receiptId, id));
+    await tx.delete(warehouseReceiptsTable).where(eq(warehouseReceiptsTable.id, id));
+    return { status: "deleted" as const, receipt };
+  });
+  if (result.status === "not_found") {
+    res.status(404).json({ message: "التوريد غير موجود" });
+    return;
+  }
+  if (result.status === "insufficient") {
+    res.status(409).json({
+      message: `لا يمكن حذف التوريد؛ سيصبح الرصيد سالبًا للمادة: ${result.itemName}`,
+      available: result.available,
+      requested: result.requested,
+      itemName: result.itemName,
+    });
+    return;
+  }
+  await addLog(req.user!.id, "delete", "warehouse_receipt", id, `حذف توريد مستودع ${result.receipt.supplierName ?? ""}`.trim());
+  res.json({ ok: true });
 });
 
 router.post("/warehouse/issues", async (req: AuthedRequest, res: Response): Promise<void> => {
@@ -511,6 +782,160 @@ router.post("/warehouse/issues", async (req: AuthedRequest, res: Response): Prom
 
   await addLog(req.user!.id, "create", "warehouse_issue", result.issue.id, `صرف مواد إلى مشروع ${project.name}`);
   res.status(201).json(issueResponse(result.issue, result.cost.id, project.name, result.items));
+});
+
+router.patch("/warehouse/issues/:id", async (req: AuthedRequest, res: Response): Promise<void> => {
+  const id = parseInt(String(req.params["id"]), 10);
+  const parsed = UpdateWarehouseIssueBody.safeParse(req.body);
+  if (!Number.isInteger(id) || !parsed.success) {
+    res.status(400).json({ message: "بيانات تعديل الصرف غير صالحة" });
+    return;
+  }
+  const data = parsed.data;
+  const [project] = await db
+    .select()
+    .from(projectsTable)
+    .where(and(eq(projectsTable.id, data.projectId), eq(projectsTable.status, "active")));
+  if (!project) {
+    res.status(400).json({ message: "المشروع غير موجود أو غير نشط" });
+    return;
+  }
+  if (req.user!.role === "warehouse_keeper") {
+    const allowedProjects = await getUserProjectIds(req.user!.id);
+    if (!allowedProjects.includes(data.projectId)) {
+      res.status(403).json({ message: "هذا المشروع غير مسند إلى أمين المستودع" });
+      return;
+    }
+  }
+  const requested = new Map<number, number>();
+  for (const item of data.items) {
+    requested.set(item.materialId, (requested.get(item.materialId) ?? 0) + item.quantity);
+  }
+
+  const result = await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(${WAREHOUSE_LOCK})`);
+    const [existing] = await tx.select().from(warehouseIssuesTable).where(eq(warehouseIssuesTable.id, id));
+    if (!existing) return { status: "not_found" as const };
+    const materials = await tx
+      .select()
+      .from(warehouseMaterialsTable)
+      .where(and(inArray(warehouseMaterialsTable.id, [...requested.keys()]), eq(warehouseMaterialsTable.active, true)));
+    if (materials.length !== requested.size) return { status: "missing_material" as const };
+    const [allReceiptItems, allIssueItems] = await Promise.all([
+      tx.select().from(warehouseReceiptItemsTable),
+      tx.select().from(warehouseIssueItemsTable),
+    ]);
+    const materialById = new Map(materials.map((material) => [material.id, material]));
+    const issueRows = [...requested.entries()].map(([materialId, quantity]) => {
+      const material = materialById.get(materialId)!;
+      const roundedQuantity = round(quantity);
+      const unitPrice = Number(material.unitPrice);
+      return {
+        materialId,
+        itemName: material.name,
+        quantity: roundedQuantity,
+        unitPrice,
+        totalPrice: round(roundedQuantity * unitPrice),
+      };
+    });
+    const otherIssueItems = allIssueItems.filter((item) => item.issueId !== id);
+    const deficit = insufficientStock(
+      allReceiptItems,
+      [...otherIssueItems, ...issueRows],
+      new Map(materials.map((material) => [material.id, material.name])),
+    );
+    if (deficit) return { status: "insufficient" as const, ...deficit };
+
+    const totalAmount = round(issueRows.reduce((sum, item) => sum + item.totalPrice, 0));
+    const description = [
+      "توريد من المستودع",
+      issueRows.map((item) => `${item.itemName} (${item.quantity} × ${item.unitPrice} د.أ)`).join("، "),
+      data.notes?.trim() ? `ملاحظات: ${data.notes.trim()}` : null,
+    ].filter(Boolean).join(" — ");
+    const [issue] = await tx
+      .update(warehouseIssuesTable)
+      .set({ projectId: data.projectId, date: data.date, totalAmount: String(totalAmount) })
+      .where(eq(warehouseIssuesTable.id, id))
+      .returning();
+    if (!issue) throw new Error("تعذر تعديل حركة الصرف");
+    await tx.delete(warehouseIssueItemsTable).where(eq(warehouseIssueItemsTable.issueId, id));
+    const insertedItems: Array<typeof warehouseIssueItemsTable.$inferSelect> = [];
+    for (const item of issueRows) {
+      const [inserted] = await tx.insert(warehouseIssueItemsTable).values({
+        issueId: id,
+        materialId: item.materialId,
+        itemName: item.itemName,
+        quantity: String(item.quantity),
+        unitPrice: String(item.unitPrice),
+        totalPrice: String(item.totalPrice),
+      }).returning();
+      if (!inserted) throw new Error("تعذر حفظ بنود الصرف");
+      insertedItems.push(inserted);
+    }
+    const [cost] = await tx
+      .update(costsTable)
+      .set({
+        date: data.date,
+        projectId: data.projectId,
+        amount: String(totalAmount),
+        description,
+        category: "materials",
+        invoiceItems: JSON.stringify(issueRows),
+        movedToCosts: true,
+      })
+      .where(eq(costsTable.warehouseIssueId, id))
+      .returning();
+    if (!cost) throw new Error("تعذر تحديث تكلفة المشروع المرتبطة بالصرف");
+    return { status: "updated" as const, issue, cost, items: insertedItems };
+  });
+
+  if (result.status === "not_found") {
+    res.status(404).json({ message: "حركة الصرف غير موجودة" });
+    return;
+  }
+  if (result.status === "missing_material") {
+    res.status(400).json({ message: "إحدى مواد الصرف غير موجودة أو غير نشطة" });
+    return;
+  }
+  if (result.status === "insufficient") {
+    res.status(409).json({
+      message: `الرصيد غير كافٍ للمادة: ${result.itemName}. المتاح ${result.available}، المطلوب ${result.requested}`,
+      available: result.available,
+      requested: result.requested,
+      itemName: result.itemName,
+    });
+    return;
+  }
+  await addLog(req.user!.id, "update", "warehouse_issue", id, `تعديل صرف مواد إلى مشروع ${project.name}`);
+  await addLog(req.user!.id, "update", "cost", result.cost.id, `تعديل تكلفة صرف مواد: ${project.name}`);
+  res.json(issueResponse(result.issue, result.cost.id, project.name, result.items));
+});
+
+router.delete("/warehouse/issues/:id", async (req: AuthedRequest, res: Response): Promise<void> => {
+  const id = parseInt(String(req.params["id"]), 10);
+  if (!Number.isInteger(id)) {
+    res.status(400).json({ message: "معرف غير صالح" });
+    return;
+  }
+  const result = await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(${WAREHOUSE_LOCK})`);
+    const [issue] = await tx.select().from(warehouseIssuesTable).where(eq(warehouseIssuesTable.id, id));
+    if (!issue) return { status: "not_found" as const };
+    const [cost] = await tx.select().from(costsTable).where(eq(costsTable.warehouseIssueId, id));
+    await tx.delete(costsTable).where(eq(costsTable.warehouseIssueId, id));
+    await tx.delete(warehouseIssueItemsTable).where(eq(warehouseIssueItemsTable.issueId, id));
+    await tx.delete(warehouseIssuesTable).where(eq(warehouseIssuesTable.id, id));
+    return { status: "deleted" as const, issue, cost };
+  });
+  if (result.status === "not_found") {
+    res.status(404).json({ message: "حركة الصرف غير موجودة" });
+    return;
+  }
+  await addLog(req.user!.id, "delete", "warehouse_issue", id, `حذف صرف مواد من المشروع ${result.issue.projectId}`);
+  if (result.cost) {
+    await addLog(req.user!.id, "delete", "cost", result.cost.id, `حذف تكلفة صرف مواد من المشروع ${result.issue.projectId}`);
+  }
+  res.json({ ok: true });
 });
 
 export default router;

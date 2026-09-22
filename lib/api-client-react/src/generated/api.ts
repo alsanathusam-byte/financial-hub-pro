@@ -90,6 +90,8 @@ import type {
   UpdatePourEntryRequest,
   UpdateProjectRequest,
   UpdateUserRequest,
+  UpdateWarehouseIssueRequest,
+  UpdateWarehouseReceiptRequest,
   UploadAudioRequest,
   UploadInvoiceRequest,
   UploadInvoiceResponse,
@@ -3552,6 +3554,149 @@ export const useCreateWarehouseReceipt = <TError = ErrorType<void>,
       return useMutation(getCreateWarehouseReceiptMutationOptions(options));
     }
 
+export const getUpdateWarehouseReceiptUrl = (id: number,) => {
+
+
+
+
+  return `/api/warehouse/receipts/${id}`
+}
+
+/**
+ * @summary Replace a warehouse receipt and its line items
+ */
+export const updateWarehouseReceipt = async (id: number,
+    updateWarehouseReceiptRequest: UpdateWarehouseReceiptRequest, options?: Parameters<typeof customFetch>[1]): Promise<WarehouseReceipt> => {
+
+  return customFetch<WarehouseReceipt>(getUpdateWarehouseReceiptUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updateWarehouseReceiptRequest)
+  }
+);}
+
+
+
+
+
+export const getUpdateWarehouseReceiptMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateWarehouseReceipt>>, TError,{id: number;data: BodyType<UpdateWarehouseReceiptRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateWarehouseReceipt>>, TError,{id: number;data: BodyType<UpdateWarehouseReceiptRequest>}, TContext> => {
+
+const mutationKey = ['updateWarehouseReceipt'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateWarehouseReceipt>>, {id: number;data: BodyType<UpdateWarehouseReceiptRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateWarehouseReceipt(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateWarehouseReceiptMutationResult = NonNullable<Awaited<ReturnType<typeof updateWarehouseReceipt>>>
+    export type UpdateWarehouseReceiptMutationBody = BodyType<UpdateWarehouseReceiptRequest>
+    export type UpdateWarehouseReceiptMutationError = ErrorType<void>
+
+    /**
+ * @summary Replace a warehouse receipt and its line items
+ */
+export const useUpdateWarehouseReceipt = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateWarehouseReceipt>>, TError,{id: number;data: BodyType<UpdateWarehouseReceiptRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateWarehouseReceipt>>,
+        TError,
+        {id: number;data: BodyType<UpdateWarehouseReceiptRequest>},
+        TContext
+      > => {
+      return useMutation(getUpdateWarehouseReceiptMutationOptions(options));
+    }
+
+export const getDeleteWarehouseReceiptUrl = (id: number,) => {
+
+
+
+
+  return `/api/warehouse/receipts/${id}`
+}
+
+/**
+ * @summary Delete a warehouse receipt if stock remains valid
+ */
+export const deleteWarehouseReceipt = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<OkResponse> => {
+
+  return customFetch<OkResponse>(getDeleteWarehouseReceiptUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteWarehouseReceiptMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteWarehouseReceipt>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteWarehouseReceipt>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['deleteWarehouseReceipt'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteWarehouseReceipt>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteWarehouseReceipt(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteWarehouseReceiptMutationResult = NonNullable<Awaited<ReturnType<typeof deleteWarehouseReceipt>>>
+
+    export type DeleteWarehouseReceiptMutationError = ErrorType<void>
+
+    /**
+ * @summary Delete a warehouse receipt if stock remains valid
+ */
+export const useDeleteWarehouseReceipt = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteWarehouseReceipt>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteWarehouseReceipt>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getDeleteWarehouseReceiptMutationOptions(options));
+    }
+
 export const getCreateWarehouseIssueUrl = () => {
 
 
@@ -3621,6 +3766,149 @@ export const useCreateWarehouseIssue = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getCreateWarehouseIssueMutationOptions(options));
+    }
+
+export const getUpdateWarehouseIssueUrl = (id: number,) => {
+
+
+
+
+  return `/api/warehouse/issues/${id}`
+}
+
+/**
+ * @summary Replace a warehouse issue and its project cost atomically
+ */
+export const updateWarehouseIssue = async (id: number,
+    updateWarehouseIssueRequest: UpdateWarehouseIssueRequest, options?: Parameters<typeof customFetch>[1]): Promise<WarehouseIssue> => {
+
+  return customFetch<WarehouseIssue>(getUpdateWarehouseIssueUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updateWarehouseIssueRequest)
+  }
+);}
+
+
+
+
+
+export const getUpdateWarehouseIssueMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateWarehouseIssue>>, TError,{id: number;data: BodyType<UpdateWarehouseIssueRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateWarehouseIssue>>, TError,{id: number;data: BodyType<UpdateWarehouseIssueRequest>}, TContext> => {
+
+const mutationKey = ['updateWarehouseIssue'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateWarehouseIssue>>, {id: number;data: BodyType<UpdateWarehouseIssueRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateWarehouseIssue(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateWarehouseIssueMutationResult = NonNullable<Awaited<ReturnType<typeof updateWarehouseIssue>>>
+    export type UpdateWarehouseIssueMutationBody = BodyType<UpdateWarehouseIssueRequest>
+    export type UpdateWarehouseIssueMutationError = ErrorType<void>
+
+    /**
+ * @summary Replace a warehouse issue and its project cost atomically
+ */
+export const useUpdateWarehouseIssue = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateWarehouseIssue>>, TError,{id: number;data: BodyType<UpdateWarehouseIssueRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateWarehouseIssue>>,
+        TError,
+        {id: number;data: BodyType<UpdateWarehouseIssueRequest>},
+        TContext
+      > => {
+      return useMutation(getUpdateWarehouseIssueMutationOptions(options));
+    }
+
+export const getDeleteWarehouseIssueUrl = (id: number,) => {
+
+
+
+
+  return `/api/warehouse/issues/${id}`
+}
+
+/**
+ * @summary Delete an issue and its linked project cost atomically
+ */
+export const deleteWarehouseIssue = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<OkResponse> => {
+
+  return customFetch<OkResponse>(getDeleteWarehouseIssueUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteWarehouseIssueMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteWarehouseIssue>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteWarehouseIssue>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['deleteWarehouseIssue'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteWarehouseIssue>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteWarehouseIssue(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteWarehouseIssueMutationResult = NonNullable<Awaited<ReturnType<typeof deleteWarehouseIssue>>>
+
+    export type DeleteWarehouseIssueMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Delete an issue and its linked project cost atomically
+ */
+export const useDeleteWarehouseIssue = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteWarehouseIssue>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteWarehouseIssue>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getDeleteWarehouseIssueMutationOptions(options));
     }
 
 export const getListBudgetsUrl = (params?: ListBudgetsParams,) => {

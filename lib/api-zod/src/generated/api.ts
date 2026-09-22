@@ -1563,6 +1563,81 @@ export const CreateWarehouseReceiptResponse = zod.object({
 
 
 /**
+ * @summary Replace a warehouse receipt and its line items
+ */
+export const UpdateWarehouseReceiptParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+
+export const updateWarehouseReceiptBodyItemsItemQuantityExclusiveMin = 0;
+
+export const updateWarehouseReceiptBodyItemsItemUnitPriceMin = 0;
+
+export const updateWarehouseReceiptBodyItemsItemPrintedTotalMin = 0;
+
+export const updateWarehouseReceiptBodyItemsItemCalculatedTotalMin = 0;
+
+
+
+
+export const UpdateWarehouseReceiptBody = zod.object({
+  "receiptType": zod.enum(['invoice', 'supplier_order']).optional(),
+  "date": zod.string(),
+  "supplierName": zod.string().nullish(),
+  "invoicePhotoUrl": zod.string().nullish(),
+  "printedTotal": zod.number().nullish(),
+  "notes": zod.string().nullish(),
+  "analysisSnapshot": zod.string().nullish(),
+  "confirmed": zod.boolean().optional(),
+  "items": zod.array(zod.object({
+  "itemName": zod.string().min(1),
+  "quantity": zod.number().gt(updateWarehouseReceiptBodyItemsItemQuantityExclusiveMin),
+  "unitPrice": zod.number().min(updateWarehouseReceiptBodyItemsItemUnitPriceMin),
+  "printedTotal": zod.number().min(updateWarehouseReceiptBodyItemsItemPrintedTotalMin).nullish(),
+  "calculatedTotal": zod.number().min(updateWarehouseReceiptBodyItemsItemCalculatedTotalMin).nullish(),
+  "difference": zod.number().nullish(),
+  "hasMismatch": zod.boolean().optional()
+})).min(1)
+})
+
+export const UpdateWarehouseReceiptResponse = zod.object({
+  "id": zod.int(),
+  "receiptType": zod.string(),
+  "date": zod.string(),
+  "supplierName": zod.string().nullish(),
+  "invoicePhotoUrl": zod.string().nullish(),
+  "printedTotal": zod.number().nullish(),
+  "totalAmount": zod.number(),
+  "items": zod.array(zod.object({
+  "id": zod.int(),
+  "materialId": zod.int(),
+  "itemName": zod.string(),
+  "quantity": zod.number(),
+  "unitPrice": zod.number(),
+  "printedTotal": zod.number().nullish(),
+  "calculatedTotal": zod.number(),
+  "difference": zod.number().nullish(),
+  "hasMismatch": zod.boolean()
+})),
+  "createdBy": zod.int(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Delete a warehouse receipt if stock remains valid
+ */
+export const DeleteWarehouseReceiptParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const DeleteWarehouseReceiptResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+/**
  * @summary Issue materials to a project and create its project cost atomically
  */
 export const createWarehouseIssueBodyItemsItemQuantityExclusiveMin = 0;
@@ -1597,6 +1672,60 @@ export const CreateWarehouseIssueResponse = zod.object({
 })),
   "createdBy": zod.int(),
   "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Replace a warehouse issue and its project cost atomically
+ */
+export const UpdateWarehouseIssueParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const updateWarehouseIssueBodyItemsItemQuantityExclusiveMin = 0;
+
+
+
+
+export const UpdateWarehouseIssueBody = zod.object({
+  "projectId": zod.int(),
+  "date": zod.string(),
+  "notes": zod.string().nullish(),
+  "items": zod.array(zod.object({
+  "materialId": zod.int(),
+  "quantity": zod.number().gt(updateWarehouseIssueBodyItemsItemQuantityExclusiveMin)
+})).min(1)
+})
+
+export const UpdateWarehouseIssueResponse = zod.object({
+  "id": zod.int(),
+  "projectId": zod.int(),
+  "projectName": zod.string(),
+  "date": zod.string(),
+  "totalAmount": zod.number(),
+  "costId": zod.int(),
+  "items": zod.array(zod.object({
+  "id": zod.int(),
+  "materialId": zod.int(),
+  "itemName": zod.string(),
+  "quantity": zod.number(),
+  "unitPrice": zod.number(),
+  "totalPrice": zod.number()
+})),
+  "createdBy": zod.int(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Delete an issue and its linked project cost atomically
+ */
+export const DeleteWarehouseIssueParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const DeleteWarehouseIssueResponse = zod.object({
+  "ok": zod.boolean()
 })
 
 
