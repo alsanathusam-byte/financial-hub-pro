@@ -35,7 +35,8 @@ const monthNames = [
 ];
 
 function getLastMonths(count: number) {
-  const current = new Date();
+  const [yearValue, monthValue] = monthNow().split('-').map(Number);
+  const current = new Date(yearValue!, monthValue! - 1, 1);
   const months: Array<{ value: string; month: string; year: string }> = [];
   for (let index = 0; index < count; index += 1) {
     const date = new Date(current.getFullYear(), current.getMonth() - index, 1);
@@ -362,6 +363,8 @@ const styles = StyleSheet.create({
   monthBox: { borderWidth: 1, borderRadius: 10, padding: 12, marginBottom: 14 },
   label: { fontFamily: 'Cairo_600SemiBold', fontSize: 13, marginBottom: 6 },
   input: { borderWidth: 1, borderRadius: 8, minHeight: 44, paddingHorizontal: 12, fontFamily: 'Cairo_400Regular', textAlign: 'right', marginBottom: 12 },
+  monthPickerTrigger: { borderWidth: 1, borderRadius: 8, minHeight: 44, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  monthPickerText: { fontFamily: 'Cairo_400Regular', fontSize: 14, textAlign: 'right' },
   card: { borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 12 },
   cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   cardTitle: { fontFamily: 'Cairo_700Bold', fontSize: 17 },
@@ -374,6 +377,7 @@ const styles = StyleSheet.create({
   metricValue: { fontFamily: 'Cairo_700Bold', fontSize: 14, marginTop: 2 },
   overpaid: { fontFamily: 'Cairo_700Bold', fontSize: 11, marginRight: 'auto' },
   paymentRow: { borderTopWidth: 1, paddingTop: 8, marginTop: 7, flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
+  paymentActions: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingTop: 3 },
   paymentAmount: { fontFamily: 'Cairo_700Bold', fontSize: 13 },
   paymentMeta: { fontFamily: 'Cairo_400Regular', fontSize: 11, textAlign: 'right', flex: 1 },
   empty: { borderWidth: 1, borderRadius: 12, padding: 28, alignItems: 'center', gap: 8 },
@@ -384,4 +388,10 @@ const styles = StyleSheet.create({
   employeeHint: { fontFamily: 'Cairo_400Regular', fontSize: 12, marginBottom: 16 },
   modalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 6 },
   error: { fontFamily: 'Cairo_400Regular', fontSize: 12, marginBottom: 8 },
+  monthPickerBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
+  monthPickerSheet: { borderTopLeftRadius: 18, borderTopRightRadius: 18, borderWidth: 1, maxHeight: '68%' },
+  monthPickerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderBottomWidth: 1 },
+  monthOption: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, gap: 14 },
+  monthOptionMonth: { fontFamily: 'Cairo_600SemiBold', fontSize: 15, flex: 1, textAlign: 'right' },
+  monthOptionYear: { fontFamily: 'Cairo_400Regular', fontSize: 14, width: 52, textAlign: 'right' },
 });
