@@ -13,14 +13,17 @@ import { Feather } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Employee,
+  EmployeePayment,
   getGetEmployeeSalaryReportQueryKey,
   getListEmployeePaymentsQueryKey,
   useCreateEmployeePayment,
   useGetEmployeeSalaryReport,
   useListEmployees,
+  useUpdateEmployeePayment,
 } from '@workspace/api-client-react';
 import { useColors } from '@/hooks/useColors';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
+import { useAuth } from '@/contexts/AuthContext';
 
 const monthNow = () => new Date().toISOString().slice(0, 7);
 const today = () => new Date().toISOString().slice(0, 10);
@@ -38,6 +41,13 @@ export default function SalariesScreen() {
   const [date, setDate] = useState(today());
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [editingPayment, setEditingPayment] = useState<EmployeePayment | null>(null);
+  const [editAmount, setEditAmount] = useState('');
+  const [editDate, setEditDate] = useState('');
+  const [editMonth, setEditMonth] = useState('');
+  const [editNotes, setEditNotes] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+  const { user } = useAuth();
   const employeesQuery = useListEmployees();
   const reportQuery = useGetEmployeeSalaryReport(
     { month },
@@ -49,6 +59,7 @@ export default function SalariesScreen() {
     },
   );
   const createPayment = useCreateEmployeePayment();
+  const updatePayment = useUpdateEmployeePayment();
   const rows = reportQuery.data ?? [];
 
   const refresh = () => {
@@ -87,6 +98,47 @@ export default function SalariesScreen() {
           refresh();
         },
         onError: (e: Error) => setError(e.message || 'فشل تسجيل الدفعة'),
+      },
+    );
+  };
+
+  const openEditPayment = (payment: EmployeePayment) => {
+    setEditingPayment(payment);
+    setEditAmount(String(payment.amount));
+    setEditDate(payment.date);
+    setEditMonth(payment.month);
+    setEditNotes(payment.notes ?? '');
+    setEditError(null);
+  };
+
+  const saveEditPayment = () => {
+    if (!editingPayment) return;
+    const parsedAmount = Number(editAmount);
+    if (
+      !Number.isFinite(parsedAmount)
+      || parsedAmount <= 0
+      || !/^\d{4}-\d{2}-\d{2}$/.test(editDate)
+      || !/^\d{4}-(0[1-9]|1[0-2])$/.test(editMonth)
+    ) {
+      setEditError('أدخل المبلغ والتاريخ والشهر بصيغة صحيحة');
+      return;
+    }
+    updatePayment.mutate(
+      {
+        id: editingPayment.id,
+        data: {
+          amount: parsedAmount,
+          date: editDate,
+          month: editMonth,
+          notes: editNotes.trim() || null,
+        },
+      },
+      {
+        onSuccess: () => {
+          setEditingPayment(null);
+          refresh();
+        },
+        onError: (e: Error) => setEditError(e.message || 'فشل تعديل الدفعة'),
       },
     );
   };
@@ -145,10 +197,21 @@ export default function SalariesScreen() {
             </View>
             {row.payments.map((payment) => (
               <View key={payment.id} style={[styles.paymentRow, { borderTopColor: colors.border }]}>
-                <Text style={[styles.paymentAmount, { color: colors.foreground }]}>{money(payment.amount)}</Text>
-                <Text style={[styles.paymentMeta, { color: colors.mutedForeground }]}>
-                  {payment.date}{payment.outsideMonth ? ' • تاريخ خارج الشهر المحاسبي' : ''}
-                </Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.paymentAmount, { color: colors.foreground }]}>{money(payment.amount)}</Text>
+                  <Text style={[styles.paymentMeta, { color: colors.mutedForeground }]}>
+                    {payment.date}{payment.outsideMonth ? ' • تاريخ خارج الشهر المحاسبي' : ''}
+                  </Text>
+                </View>
+                {payment.createdBy === user?.id && (
+                  <Pressable
+                    accessibilityLabel="تعديل دفعة الراتب"
+                    onPress={() => openEditPayment(payment)}
+                    hitSlop={8}
+                  >
+                    <Feather name="edit-2" size={16} color={colors.primary} />
+                  </Pressable>
+                )}
               </View>
             ))}
           </View>
@@ -170,6 +233,28 @@ export default function SalariesScreen() {
             <View style={styles.modalActions}>
               <Pressable style={[styles.secondaryButton, { borderColor: colors.border }]} onPress={() => setSelectedEmployee(null)}><Text style={{ color: colors.foreground }}>إلغاء</Text></Pressable>
               <Pressable style={[styles.primaryButton, { backgroundColor: colors.primary }]} onPress={savePayment}><Text style={[styles.buttonText, { color: colors.primaryForeground }]}>حفظ الدفعة</Text></Pressable>
+            </View>
+          </KeyboardAwareScrollViewCompat>
+        </View>
+      </Modal>
+
+      <Modal visible={editingPayment !== null} transparent animationType="slide" onRequestClose={() => setEditingPayment(null)}>
+        <View style={styles.modalBackdrop}>
+          <KeyboardAwareScrollViewCompat contentContainerStyle={[styles.modalCard, { backgroundColor: colors.card }]}>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>تعديل دفعة الراتب</Text>
+            <Text style={[styles.employeeHint, { color: colors.mutedForeground }]}>{editingPayment?.employeeName}</Text>
+            <Text style={[styles.label, { color: colors.foreground }]}>المبلغ</Text>
+            <TextInput value={editAmount} onChangeText={setEditAmount} keyboardType="decimal-pad" style={[styles.input, { color: colors.foreground, borderColor: colors.input }]} />
+            <Text style={[styles.label, { color: colors.foreground }]}>تاريخ الدفع</Text>
+            <TextInput value={editDate} onChangeText={setEditDate} placeholder="YYYY-MM-DD" placeholderTextColor={colors.mutedForeground} style={[styles.input, { color: colors.foreground, borderColor: colors.input }]} />
+            <Text style={[styles.label, { color: colors.foreground }]}>الشهر المحاسبي</Text>
+            <TextInput value={editMonth} onChangeText={setEditMonth} placeholder="YYYY-MM" placeholderTextColor={colors.mutedForeground} style={[styles.input, { color: colors.foreground, borderColor: colors.input }]} />
+            <Text style={[styles.label, { color: colors.foreground }]}>ملاحظات</Text>
+            <TextInput value={editNotes} onChangeText={setEditNotes} style={[styles.input, { color: colors.foreground, borderColor: colors.input }]} />
+            {!!editError && <Text style={[styles.error, { color: colors.destructive }]}>{editError}</Text>}
+            <View style={styles.modalActions}>
+              <Pressable style={[styles.secondaryButton, { borderColor: colors.border }]} onPress={() => setEditingPayment(null)}><Text style={{ color: colors.foreground }}>إلغاء</Text></Pressable>
+              <Pressable style={[styles.primaryButton, { backgroundColor: colors.primary }]} onPress={saveEditPayment}><Text style={[styles.buttonText, { color: colors.primaryForeground }]}>حفظ التعديل</Text></Pressable>
             </View>
           </KeyboardAwareScrollViewCompat>
         </View>

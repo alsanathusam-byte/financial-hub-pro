@@ -8,6 +8,7 @@
 import type { AccountantPayment } from './accountantPayment';
 import type { Budget } from './budget';
 import type { CostEntry } from './costEntry';
+import type { EmployeePayment } from './employeePayment';
 import type { Payment } from './payment';
 import type { SupplierPayment } from './supplierPayment';
 
@@ -20,4 +21,5 @@ export interface AccountantReport {
   payments: Payment[];
   costs: CostEntry[];
   supplierPayments: SupplierPayment[];
+  employeePayments: EmployeePayment[];
 }

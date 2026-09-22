@@ -137,6 +137,18 @@ describe("employee salary accounting", () => {
     assert.equal(reportRow.overpaid, false);
     assert.equal(reportRow.payments[0].outsideMonth, true);
 
+    const accountantReport = await request("/api/reports/accountant", accountantToken);
+    assert.equal(accountantReport.status, 200);
+    assert.equal(record(accountantReport.body).totalSpent, 450);
+    assert.equal(record(accountantReport.body).remaining, -450);
+    assert.equal(record(accountantReport.body).employeePayments[0].amount, 450);
+
+    const accountantUpdated = await request(`/api/employee-payments/${paymentId}`, accountantToken, {
+      method: "PATCH",
+      body: JSON.stringify({ amount: 500, notes: "corrected by accountant" }),
+    });
+    assert.equal(accountantUpdated.status, 200);
+
     const updated = await request(`/api/employee-payments/${paymentId}`, managerToken, {
       method: "PATCH",
       body: JSON.stringify({ amount: 1200 }),

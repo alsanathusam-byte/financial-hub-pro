@@ -2421,7 +2421,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SupplierPayment"
-      required: [totalReceived, totalSpent, remaining, budgets, accountantPayments, payments, costs, supplierPayments]
+        employeePayments:
+          type: array
+          items:
+            $ref: "#/components/schemas/EmployeePayment"
+      required: [totalReceived, totalSpent, remaining, budgets, accountantPayments, payments, costs, supplierPayments, employeePayments]
     CraftsmanReport:
       type: object
       properties:

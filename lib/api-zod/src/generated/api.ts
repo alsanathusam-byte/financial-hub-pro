@@ -2403,6 +2403,9 @@ export const GetAccountantReportQueryParams = zod.object({
   "userId": zod.coerce.number().int().optional().describe('Accountant user id (manager only; defaults to current accountant)')
 })
 
+export const getAccountantReportResponseEmployeePaymentsItemMonthRegExp = new RegExp('^\\d{4}-\\d{2}$');
+
+
 export const GetAccountantReportResponse = zod.object({
   "totalReceived": zod.number(),
   "totalSpent": zod.number(),
@@ -2505,6 +2508,21 @@ export const GetAccountantReportResponse = zod.object({
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
+})),
+  "employeePayments": zod.array(zod.object({
+  "id": zod.int(),
+  "employeeId": zod.int(),
+  "employeeName": zod.string(),
+  "employeeActive": zod.boolean(),
+  "date": zod.string(),
+  "month": zod.string().regex(getAccountantReportResponseEmployeePaymentsItemMonthRegExp),
+  "amount": zod.number(),
+  "notes": zod.string().nullish(),
+  "createdBy": zod.int(),
+  "createdByName": zod.string(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string(),
+  "outsideMonth": zod.boolean()
 }))
 })
 

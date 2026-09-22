@@ -53,7 +53,7 @@ function toApiEmployee(employee: EmployeeRow) {
   };
 }
 
-function toApiEmployeePayment(
+export function toApiEmployeePayment(
   payment: PaymentRow,
   employee: EmployeeRow,
   names: Map<number, string>,

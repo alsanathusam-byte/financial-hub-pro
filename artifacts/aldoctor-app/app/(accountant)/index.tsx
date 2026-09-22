@@ -19,7 +19,7 @@ import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 
-type RecentTransactionKind = 'accountant_payment' | 'payment' | 'cost' | 'supplier_payment';
+type RecentTransactionKind = 'accountant_payment' | 'payment' | 'cost' | 'supplier_payment' | 'employee_payment';
 
 type RecentTransaction = {
   id: string;
@@ -146,6 +146,19 @@ export default function AccountantHome() {
       details: payment.notes,
       notes: payment.notes,
       editable: true,
+    })),
+    ...(report?.employeePayments ?? []).map((payment) => ({
+      id: `employee_payment_${payment.id}`,
+      recordId: payment.id,
+      kind: 'employee_payment' as const,
+      type: 'out' as const,
+      title: `راتب الموظف: ${payment.employeeName}`,
+      amount: payment.amount,
+      icon: 'briefcase',
+      createdAt: payment.createdAt,
+      details: payment.month,
+      notes: payment.notes,
+      editable: false,
     })),
   ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 8), [report]);
 
@@ -374,7 +387,7 @@ export default function AccountantHome() {
           );
         })}
 
-        {(!report || (report.accountantPayments.length === 0 && report.payments.length === 0 && report.costs.length === 0 && report.supplierPayments.length === 0)) && (
+        {(!report || (report.accountantPayments.length === 0 && report.payments.length === 0 && report.costs.length === 0 && report.supplierPayments.length === 0 && report.employeePayments.length === 0)) && (
           <View style={styles.emptyState}>
             <Text style={{ fontFamily: 'Cairo_400Regular', color: colors.mutedForeground }}>لا يوجد حركات مسجلة</Text>
           </View>
