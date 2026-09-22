@@ -719,6 +719,79 @@ export interface UpdateBudgetRequest {
   notes?: string;
 }
 
+export interface Employee {
+  id: number;
+  name: string;
+  monthlySalary: number;
+  active: boolean;
+  createdBy: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateEmployeeRequest {
+  /** @minLength 1 */
+  name: string;
+  /** @minimum 0 */
+  monthlySalary: number;
+}
+
+export interface UpdateEmployeeRequest {
+  /** @minLength 1 */
+  name?: string;
+  /** @minimum 0 */
+  monthlySalary?: number;
+  active?: boolean;
+}
+
+export interface EmployeePayment {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  employeeActive: boolean;
+  date: string;
+  /** @pattern ^\d{4}-\d{2}$ */
+  month: string;
+  amount: number;
+  notes?: string | null;
+  createdBy: number;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+  outsideMonth: boolean;
+}
+
+export interface CreateEmployeePaymentRequest {
+  employeeId: number;
+  date: string;
+  /** @pattern ^\d{4}-\d{2}$ */
+  month: string;
+  /** @exclusiveMinimum 0 */
+  amount: number;
+  notes?: string | null;
+}
+
+export interface UpdateEmployeePaymentRequest {
+  employeeId?: number;
+  date?: string;
+  /** @pattern ^\d{4}-\d{2}$ */
+  month?: string;
+  /** @exclusiveMinimum 0 */
+  amount?: number;
+  notes?: string | null;
+}
+
+export interface EmployeeSalaryReportRow {
+  employee: Employee;
+  month: string;
+  monthlySalary: number;
+  totalPaid: number;
+  remaining: number;
+  overpaid: boolean;
+  paymentCount: number;
+  payments: EmployeePayment[];
+}
+
 export type AccountantPaymentSource = typeof AccountantPaymentSource[keyof typeof AccountantPaymentSource];
 
 
@@ -1030,6 +1103,21 @@ to?: ToParamParameter;
  * Accountant user id (manager only)
  */
 accountantId?: number;
+};
+
+export type ListEmployeePaymentsParams = {
+employeeId?: number;
+/**
+ * @pattern ^\d{4}-\d{2}$
+ */
+month?: string;
+};
+
+export type GetEmployeeSalaryReportParams = {
+/**
+ * @pattern ^\d{4}-\d{2}$
+ */
+month: string;
 };
 
 export type ListPaymentsParams = {

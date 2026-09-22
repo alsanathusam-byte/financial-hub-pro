@@ -71,6 +71,23 @@ export default function ManagerHome() {
         </Pressable>
       </View>
 
+      {/* ── زر الموظفين والرواتب ── */}
+      <View style={{ paddingHorizontal: 16, marginBottom: 12 }}>
+        <Pressable
+          style={({ pressed }) => [styles.bigBtn, { backgroundColor: colors.card, borderColor: colors.primary, opacity: pressed ? 0.85 : 1 }]}
+          onPress={() => router.push('/(manager)/employees')}
+        >
+          <View style={[styles.bigBtnIcon, { backgroundColor: colors.primary + '1A' }]}>
+            <Feather name="briefcase" size={24} color={colors.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.bigBtnTitle, { color: colors.foreground }]}>الموظفون والرواتب</Text>
+            <Text style={[styles.bigBtnSub, { color: colors.mutedForeground }]}>تعريف الموظفين • الرواتب الشهرية • مراجعة الدفعات</Text>
+          </View>
+          <Feather name="chevron-left" size={20} color={colors.mutedForeground} />
+        </Pressable>
+      </View>
+
       {/* ── زر المحاسبة ── */}
       <View style={{ paddingHorizontal: 16, marginBottom: 12 }}>
         <Pressable

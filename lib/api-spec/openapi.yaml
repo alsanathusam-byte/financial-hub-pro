@@ -20,6 +20,8 @@ tags:
   - name: budgets
   - name: accountant-payments
   - name: payments
+  - name: employees
+  - name: employee-payments
   - name: logs
   - name: reports
   - name: uploads
@@ -1016,6 +1018,149 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AccountantPayment"
+  /employees:
+    get:
+      operationId: listEmployees
+      tags: [employees]
+      summary: List employees (manager sees all, accountant sees active employees)
+      responses:
+        "200":
+          description: Employees
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Employee"
+    post:
+      operationId: createEmployee
+      tags: [employees]
+      summary: Create an independent employee (manager only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEmployeeRequest"
+      responses:
+        "201":
+          description: Employee created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Employee"
+  /employees/{id}:
+    patch:
+      operationId: updateEmployee
+      tags: [employees]
+      summary: Update or deactivate an employee (manager only)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateEmployeeRequest"
+      responses:
+        "200":
+          description: Employee updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Employee"
+  /employee-payments:
+    get:
+      operationId: listEmployeePayments
+      tags: [employee-payments]
+      summary: List employee salary payments
+      parameters:
+        - name: employeeId
+          in: query
+          required: false
+          schema: { type: integer }
+        - name: month
+          in: query
+          required: false
+          schema: { type: string, pattern: '^\d{4}-\d{2}$' }
+      responses:
+        "200":
+          description: Employee payments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EmployeePayment"
+    post:
+      operationId: createEmployeePayment
+      tags: [employee-payments]
+      summary: Record a salary payment (manager or accountant)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEmployeePaymentRequest"
+      responses:
+        "201":
+          description: Payment recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmployeePayment"
+  /employee-payments/{id}:
+    patch:
+      operationId: updateEmployeePayment
+      tags: [employee-payments]
+      summary: Update a salary payment
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateEmployeePaymentRequest"
+      responses:
+        "200":
+          description: Payment updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmployeePayment"
+    delete:
+      operationId: deleteEmployeePayment
+      tags: [employee-payments]
+      summary: Delete a salary payment
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Payment deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+  /employee-salary-report:
+    get:
+      operationId: getEmployeeSalaryReport
+      tags: [employee-payments]
+      summary: Monthly employee salary totals
+      parameters:
+        - name: month
+          in: query
+          required: true
+          schema: { type: string, pattern: '^\d{4}-\d{2}$' }
+      responses:
+        "200":
+          description: Monthly salary report
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EmployeeSalaryReportRow"
   /accountant-payments/{id}:
     patch:
       operationId: updateAccountantPayment
@@ -2056,6 +2201,79 @@ components:
         date: { type: string }
         amount: { type: number }
         notes: { type: string }
+    Employee:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        monthlySalary: { type: number }
+        active: { type: boolean }
+        createdBy: { type: integer }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+      required: [id, name, monthlySalary, active, createdBy, createdAt, updatedAt]
+    CreateEmployeeRequest:
+      type: object
+      properties:
+        name: { type: string, minLength: 1 }
+        monthlySalary: { type: number, minimum: 0 }
+      required: [name, monthlySalary]
+    UpdateEmployeeRequest:
+      type: object
+      properties:
+        name: { type: string, minLength: 1 }
+        monthlySalary: { type: number, minimum: 0 }
+        active: { type: boolean }
+    EmployeePayment:
+      type: object
+      properties:
+        id: { type: integer }
+        employeeId: { type: integer }
+        employeeName: { type: string }
+        employeeActive: { type: boolean }
+        date: { type: string }
+        month: { type: string, pattern: '^\d{4}-\d{2}$' }
+        amount: { type: number }
+        notes: { type: string, nullable: true }
+        createdBy: { type: integer }
+        createdByName: { type: string }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+        outsideMonth: { type: boolean }
+      required: [id, employeeId, employeeName, employeeActive, date, month, amount, createdBy, createdByName, createdAt, updatedAt, outsideMonth]
+    CreateEmployeePaymentRequest:
+      type: object
+      properties:
+        employeeId: { type: integer }
+        date: { type: string }
+        month: { type: string, pattern: '^\d{4}-\d{2}$' }
+        amount: { type: number, exclusiveMinimum: 0 }
+        notes: { type: string, nullable: true }
+      required: [employeeId, date, month, amount]
+    UpdateEmployeePaymentRequest:
+      type: object
+      properties:
+        employeeId: { type: integer }
+        date: { type: string }
+        month: { type: string, pattern: '^\d{4}-\d{2}$' }
+        amount: { type: number, exclusiveMinimum: 0 }
+        notes: { type: string, nullable: true }
+    EmployeeSalaryReportRow:
+      type: object
+      properties:
+        employee:
+          $ref: "#/components/schemas/Employee"
+        month: { type: string }
+        monthlySalary: { type: number }
+        totalPaid: { type: number }
+        remaining: { type: number }
+        overpaid: { type: boolean }
+        paymentCount: { type: integer }
+        payments:
+          type: array
+          items:
+            $ref: "#/components/schemas/EmployeePayment"
+      required: [employee, month, monthlySalary, totalPaid, remaining, overpaid, paymentCount, payments]
     AccountantPayment:
       type: object
       properties:

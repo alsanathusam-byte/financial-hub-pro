@@ -1863,6 +1863,242 @@ export const CreateAccountantPaymentResponse = zod.object({
 
 
 /**
+ * @summary List employees (manager sees all, accountant sees active employees)
+ */
+export const ListEmployeesResponseItem = zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "monthlySalary": zod.number(),
+  "active": zod.boolean(),
+  "createdBy": zod.int(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+export const ListEmployeesResponse = zod.array(ListEmployeesResponseItem)
+
+
+/**
+ * @summary Create an independent employee (manager only)
+ */
+
+export const createEmployeeBodyMonthlySalaryMin = 0;
+
+
+
+export const CreateEmployeeBody = zod.object({
+  "name": zod.string().min(1),
+  "monthlySalary": zod.number().min(createEmployeeBodyMonthlySalaryMin)
+})
+
+export const CreateEmployeeResponse = zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "monthlySalary": zod.number(),
+  "active": zod.boolean(),
+  "createdBy": zod.int(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary Update or deactivate an employee (manager only)
+ */
+export const UpdateEmployeeParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+
+export const updateEmployeeBodyMonthlySalaryMin = 0;
+
+
+
+export const UpdateEmployeeBody = zod.object({
+  "name": zod.string().min(1).optional(),
+  "monthlySalary": zod.number().min(updateEmployeeBodyMonthlySalaryMin).optional(),
+  "active": zod.boolean().optional()
+})
+
+export const UpdateEmployeeResponse = zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "monthlySalary": zod.number(),
+  "active": zod.boolean(),
+  "createdBy": zod.int(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary List employee salary payments
+ */
+export const listEmployeePaymentsQueryMonthRegExp = new RegExp('^\\d{4}-\\d{2}$');
+
+
+export const ListEmployeePaymentsQueryParams = zod.object({
+  "employeeId": zod.coerce.number().int().optional(),
+  "month": zod.coerce.string().regex(listEmployeePaymentsQueryMonthRegExp).optional()
+})
+
+export const listEmployeePaymentsResponseMonthRegExp = new RegExp('^\\d{4}-\\d{2}$');
+
+
+export const ListEmployeePaymentsResponseItem = zod.object({
+  "id": zod.int(),
+  "employeeId": zod.int(),
+  "employeeName": zod.string(),
+  "employeeActive": zod.boolean(),
+  "date": zod.string(),
+  "month": zod.string().regex(listEmployeePaymentsResponseMonthRegExp),
+  "amount": zod.number(),
+  "notes": zod.string().nullish(),
+  "createdBy": zod.int(),
+  "createdByName": zod.string(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string(),
+  "outsideMonth": zod.boolean()
+})
+export const ListEmployeePaymentsResponse = zod.array(ListEmployeePaymentsResponseItem)
+
+
+/**
+ * @summary Record a salary payment (manager or accountant)
+ */
+export const createEmployeePaymentBodyMonthRegExp = new RegExp('^\\d{4}-\\d{2}$');
+export const createEmployeePaymentBodyAmountExclusiveMin = 0;
+
+
+
+export const CreateEmployeePaymentBody = zod.object({
+  "employeeId": zod.int(),
+  "date": zod.string(),
+  "month": zod.string().regex(createEmployeePaymentBodyMonthRegExp),
+  "amount": zod.number().gt(createEmployeePaymentBodyAmountExclusiveMin),
+  "notes": zod.string().nullish()
+})
+
+export const createEmployeePaymentResponseMonthRegExp = new RegExp('^\\d{4}-\\d{2}$');
+
+
+export const CreateEmployeePaymentResponse = zod.object({
+  "id": zod.int(),
+  "employeeId": zod.int(),
+  "employeeName": zod.string(),
+  "employeeActive": zod.boolean(),
+  "date": zod.string(),
+  "month": zod.string().regex(createEmployeePaymentResponseMonthRegExp),
+  "amount": zod.number(),
+  "notes": zod.string().nullish(),
+  "createdBy": zod.int(),
+  "createdByName": zod.string(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string(),
+  "outsideMonth": zod.boolean()
+})
+
+
+/**
+ * @summary Update a salary payment
+ */
+export const UpdateEmployeePaymentParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const updateEmployeePaymentBodyMonthRegExp = new RegExp('^\\d{4}-\\d{2}$');
+export const updateEmployeePaymentBodyAmountExclusiveMin = 0;
+
+
+
+export const UpdateEmployeePaymentBody = zod.object({
+  "employeeId": zod.int().optional(),
+  "date": zod.string().optional(),
+  "month": zod.string().regex(updateEmployeePaymentBodyMonthRegExp).optional(),
+  "amount": zod.number().gt(updateEmployeePaymentBodyAmountExclusiveMin).optional(),
+  "notes": zod.string().nullish()
+})
+
+export const updateEmployeePaymentResponseMonthRegExp = new RegExp('^\\d{4}-\\d{2}$');
+
+
+export const UpdateEmployeePaymentResponse = zod.object({
+  "id": zod.int(),
+  "employeeId": zod.int(),
+  "employeeName": zod.string(),
+  "employeeActive": zod.boolean(),
+  "date": zod.string(),
+  "month": zod.string().regex(updateEmployeePaymentResponseMonthRegExp),
+  "amount": zod.number(),
+  "notes": zod.string().nullish(),
+  "createdBy": zod.int(),
+  "createdByName": zod.string(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string(),
+  "outsideMonth": zod.boolean()
+})
+
+
+/**
+ * @summary Delete a salary payment
+ */
+export const DeleteEmployeePaymentParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const DeleteEmployeePaymentResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+/**
+ * @summary Monthly employee salary totals
+ */
+export const getEmployeeSalaryReportQueryMonthRegExp = new RegExp('^\\d{4}-\\d{2}$');
+
+
+export const GetEmployeeSalaryReportQueryParams = zod.object({
+  "month": zod.coerce.string().regex(getEmployeeSalaryReportQueryMonthRegExp)
+})
+
+export const getEmployeeSalaryReportResponsePaymentsItemMonthRegExp = new RegExp('^\\d{4}-\\d{2}$');
+
+
+export const GetEmployeeSalaryReportResponseItem = zod.object({
+  "employee": zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "monthlySalary": zod.number(),
+  "active": zod.boolean(),
+  "createdBy": zod.int(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+}),
+  "month": zod.string(),
+  "monthlySalary": zod.number(),
+  "totalPaid": zod.number(),
+  "remaining": zod.number(),
+  "overpaid": zod.boolean(),
+  "paymentCount": zod.int(),
+  "payments": zod.array(zod.object({
+  "id": zod.int(),
+  "employeeId": zod.int(),
+  "employeeName": zod.string(),
+  "employeeActive": zod.boolean(),
+  "date": zod.string(),
+  "month": zod.string().regex(getEmployeeSalaryReportResponsePaymentsItemMonthRegExp),
+  "amount": zod.number(),
+  "notes": zod.string().nullish(),
+  "createdBy": zod.int(),
+  "createdByName": zod.string(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string(),
+  "outsideMonth": zod.boolean()
+}))
+})
+export const GetEmployeeSalaryReportResponse = zod.array(GetEmployeeSalaryReportResponseItem)
+
+
+/**
  * @summary Update an accountant ledger payment (accountants may update only receipts they recorded)
  */
 export const UpdateAccountantPaymentParams = zod.object({

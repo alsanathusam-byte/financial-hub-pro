@@ -305,6 +305,15 @@ export default function AccountantHome() {
             </View>
             <Text style={[styles.actionTitle, { color: colors.foreground }]}>شراء مواد / مصاريف</Text>
           </Pressable>
+          <Pressable
+            style={[styles.actionCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+            onPress={() => router.push('/(accountant)/salaries')}
+          >
+            <View style={[styles.iconContainer, { backgroundColor: colors.primary + '1A' }]}>
+              <Feather name="briefcase" size={24} color={colors.primary} />
+            </View>
+            <Text style={[styles.actionTitle, { color: colors.foreground }]}>رواتب الموظفين</Text>
+          </Pressable>
         </View>
         <Pressable
           style={[styles.receiveAction, { backgroundColor: '#10B981', borderColor: '#10B981' }]}

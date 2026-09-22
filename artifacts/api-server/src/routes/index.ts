@@ -12,6 +12,7 @@ import reportsRouter from "./reports";
 import uploadsRouter from "./uploads";
 import inquiriesRouter from "./inquiries";
 import warehouseRouter from "./warehouse";
+import employeesRouter from "./employees";
 
 const router: IRouter = Router();
 
@@ -28,5 +29,6 @@ router.use(reportsRouter);
 router.use(uploadsRouter);
 router.use(inquiriesRouter);
 router.use(warehouseRouter);
+router.use(employeesRouter);
 
 export default router;

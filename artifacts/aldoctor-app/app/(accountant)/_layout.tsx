@@ -18,6 +18,7 @@ export default function AccountantLayout() {
     >
       <Stack.Screen name="index" options={{ title: 'لوحة تحكم المحاسب' }} />
       <Stack.Screen name="payments" options={{ title: 'المدفوعات' }} />
+      <Stack.Screen name="salaries" options={{ title: 'رواتب الموظفين' }} />
       <Stack.Screen name="costs" options={{ title: 'المصاريف المباشرة' }} />
       <Stack.Screen name="reconciliation" options={{ title: 'كشف الحساب' }} />
     </Stack>
