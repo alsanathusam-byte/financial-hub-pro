@@ -182,7 +182,11 @@ describe("employee salary accounting", () => {
     assert.equal(managerEmployees.status, 200);
     assert.equal(rows(managerEmployees.body).find((employee) => employee.id === employeeId).active, false);
 
-    const deleted = await request(`/api/employee-payments/${paymentId}`, managerToken, { method: "DELETE" });
+    const deleted = await request(`/api/employee-payments/${paymentId}`, accountantToken, { method: "DELETE" });
     assert.equal(deleted.status, 200);
+
+    const accountantReportAfterDelete = await request("/api/reports/accountant", accountantToken);
+    assert.equal(accountantReportAfterDelete.status, 200);
+    assert.equal(record(accountantReportAfterDelete.body).totalSpent, 0);
   });
 });

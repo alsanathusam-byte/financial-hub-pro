@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Modal,
   Pressable,
@@ -17,6 +18,7 @@ import {
   getGetEmployeeSalaryReportQueryKey,
   getListEmployeePaymentsQueryKey,
   useCreateEmployeePayment,
+  useDeleteEmployeePayment,
   useGetEmployeeSalaryReport,
   useListEmployees,
   useUpdateEmployeePayment,
@@ -27,6 +29,22 @@ import { useAuth } from '@/contexts/AuthContext';
 
 const monthNow = () => new Date().toISOString().slice(0, 7);
 const today = () => new Date().toISOString().slice(0, 10);
+const monthNames = [
+  'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+  'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
+];
+
+function getLastMonths(count: number) {
+  const current = new Date();
+  const months: Array<{ value: string; month: string; year: string }> = [];
+  for (let index = 0; index < count; index += 1) {
+    const date = new Date(current.getFullYear(), current.getMonth() - index, 1);
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const year = String(date.getFullYear());
+    months.push({ value: `${year}-${month}`, month: monthNames[date.getMonth()]!, year });
+  }
+  return months;
+}
 
 function money(value: number) {
   return `${value.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} د.أ`;
@@ -48,6 +66,8 @@ export default function SalariesScreen() {
   const [editNotes, setEditNotes] = useState('');
   const [editError, setEditError] = useState<string | null>(null);
   const { user } = useAuth();
+  const months = useMemo(() => getLastMonths(20), []);
+  const [monthPickerOpen, setMonthPickerOpen] = useState(false);
   const employeesQuery = useListEmployees();
   const reportQuery = useGetEmployeeSalaryReport(
     { month },
@@ -60,6 +80,7 @@ export default function SalariesScreen() {
   );
   const createPayment = useCreateEmployeePayment();
   const updatePayment = useUpdateEmployeePayment();
+  const deletePayment = useDeleteEmployeePayment();
   const rows = reportQuery.data ?? [];
 
   const refresh = () => {
@@ -143,6 +164,27 @@ export default function SalariesScreen() {
     );
   };
 
+  const removePayment = (payment: EmployeePayment) => {
+    Alert.alert(
+      'حذف دفعة الراتب',
+      `هل تريد حذف دفعة ${money(payment.amount)} للموظف ${payment.employeeName}؟`,
+      [
+        { text: 'إلغاء', style: 'cancel' },
+        {
+          text: 'حذف',
+          style: 'destructive',
+          onPress: () => deletePayment.mutate(
+            { id: payment.id },
+            {
+              onSuccess: refresh,
+              onError: (e: Error) => Alert.alert('تعذر الحذف', e.message || 'فشل حذف الدفعة'),
+            },
+          ),
+        },
+      ],
+    );
+  };
+
   if (employeesQuery.isLoading || reportQuery.isLoading) {
     return <View style={[styles.center, { backgroundColor: colors.background }]}><ActivityIndicator color={colors.primary} size="large" /></View>;
   }
@@ -161,14 +203,16 @@ export default function SalariesScreen() {
             <Text style={[styles.subheading, { color: colors.mutedForeground }]}>الموظفون النشطون والدفعات المسجلة للشهر</Text>
             <View style={[styles.monthBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <Text style={[styles.label, { color: colors.foreground }]}>شهر الدفعات</Text>
-              <TextInput
-                value={month}
-                onChangeText={setMonth}
-                placeholder="YYYY-MM"
-                placeholderTextColor={colors.mutedForeground}
-                style={[styles.input, { color: colors.foreground, borderColor: colors.input }]}
-                keyboardType="numbers-and-punctuation"
-              />
+              <Pressable
+                style={[styles.monthPickerTrigger, { borderColor: colors.input }]}
+                onPress={() => setMonthPickerOpen(true)}
+              >
+                <Text style={[styles.monthPickerText, { color: colors.foreground }]}>
+                  {months.find((item) => item.value === month)?.month ?? month}{' '}
+                  {months.find((item) => item.value === month)?.year ?? ''}
+                </Text>
+                <Feather name="chevron-down" size={18} color={colors.mutedForeground} />
+              </Pressable>
             </View>
             {rows.length === 0 && (
               <View style={[styles.empty, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -204,19 +248,65 @@ export default function SalariesScreen() {
                   </Text>
                 </View>
                 {payment.createdBy === user?.id && (
-                  <Pressable
-                    accessibilityLabel="تعديل دفعة الراتب"
-                    onPress={() => openEditPayment(payment)}
-                    hitSlop={8}
-                  >
-                    <Feather name="edit-2" size={16} color={colors.primary} />
-                  </Pressable>
+                  <View style={styles.paymentActions}>
+                    <Pressable
+                      accessibilityLabel="تعديل دفعة الراتب"
+                      onPress={() => openEditPayment(payment)}
+                      hitSlop={8}
+                    >
+                      <Feather name="edit-2" size={16} color={colors.primary} />
+                    </Pressable>
+                    <Pressable
+                      accessibilityLabel="حذف دفعة الراتب"
+                      onPress={() => removePayment(payment)}
+                      hitSlop={8}
+                    >
+                      <Feather name="trash-2" size={16} color={colors.destructive} />
+                    </Pressable>
+                  </View>
                 )}
               </View>
             ))}
           </View>
         )}
       />
+
+      <Modal visible={monthPickerOpen} transparent animationType="fade" onRequestClose={() => setMonthPickerOpen(false)}>
+        <View style={styles.monthPickerBackdrop}>
+          <View style={[styles.monthPickerSheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={[styles.monthPickerHeader, { borderBottomColor: colors.border }]}>
+              <Text style={[styles.modalTitle, { color: colors.foreground }]}>اختر شهر الدفعات</Text>
+              <Pressable onPress={() => setMonthPickerOpen(false)} hitSlop={8}>
+                <Feather name="x" size={22} color={colors.foreground} />
+              </Pressable>
+            </View>
+            <FlatList
+              data={months}
+              keyExtractor={(item) => item.value}
+              showsVerticalScrollIndicator={false}
+              renderItem={({ item }) => {
+                const selected = item.value === month;
+                return (
+                  <Pressable
+                    style={[
+                      styles.monthOption,
+                      { borderBottomColor: colors.border, backgroundColor: selected ? `${colors.primary}15` : 'transparent' },
+                    ]}
+                    onPress={() => {
+                      setMonth(item.value);
+                      setMonthPickerOpen(false);
+                    }}
+                  >
+                    <Text style={[styles.monthOptionMonth, { color: selected ? colors.primary : colors.foreground }]}>{item.month}</Text>
+                    <Text style={[styles.monthOptionYear, { color: selected ? colors.primary : colors.mutedForeground }]}>{item.year}</Text>
+                    {selected && <Feather name="check" size={17} color={colors.primary} />}
+                  </Pressable>
+                );
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
 
       <Modal visible={selectedEmployee !== null} transparent animationType="slide" onRequestClose={() => setSelectedEmployee(null)}>
         <View style={styles.modalBackdrop}>
