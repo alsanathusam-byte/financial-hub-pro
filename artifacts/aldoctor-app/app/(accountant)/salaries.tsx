@@ -33,7 +33,7 @@ function getLastMonths(count: number) {
   const [yearValue, monthValue] = monthNow().split('-').map(Number);
   const current = new Date(yearValue!, monthValue! - 1, 1);
   const months: Array<{ value: string; month: string; year: string }> = [];
-  for (let index = 0; index < count; index += 1) {
+  for (let index = -1; index < count; index += 1) {
     const date = new Date(current.getFullYear(), current.getMonth() - index, 1);
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const year = String(date.getFullYear());
