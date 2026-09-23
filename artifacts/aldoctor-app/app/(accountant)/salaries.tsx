@@ -29,11 +29,6 @@ import { useAuth } from '@/contexts/AuthContext';
 
 const monthNow = () => new Date().toISOString().slice(0, 7);
 const today = () => new Date().toISOString().slice(0, 10);
-const monthNames = [
-  'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
-  'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
-];
-
 function getLastMonths(count: number) {
   const [yearValue, monthValue] = monthNow().split('-').map(Number);
   const current = new Date(yearValue!, monthValue! - 1, 1);
@@ -42,7 +37,7 @@ function getLastMonths(count: number) {
     const date = new Date(current.getFullYear(), current.getMonth() - index, 1);
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const year = String(date.getFullYear());
-    months.push({ value: `${year}-${month}`, month: monthNames[date.getMonth()]!, year });
+    months.push({ value: `${year}-${month}`, month, year });
   }
   return months;
 }
