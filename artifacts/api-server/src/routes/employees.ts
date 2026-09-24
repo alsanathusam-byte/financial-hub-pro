@@ -312,7 +312,13 @@ router.delete(
       return;
     }
     await db.delete(employeePaymentsTable).where(eq(employeePaymentsTable.id, id));
-    await addLog(req.user!.id, "delete", "employee_payment", id, `حذف دفعة راتب ${existing.employee.name}`);
+    await addLog(
+      req.user!.id,
+      "delete",
+      "employee_payment",
+      id,
+      `حذف دفعة راتب ${existing.employee.name} بقيمة ${Number(existing.payment.amount)} د.أ`,
+    );
     res.json({ ok: true });
   },
 );

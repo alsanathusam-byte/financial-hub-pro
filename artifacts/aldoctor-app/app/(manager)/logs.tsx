@@ -101,6 +101,7 @@ export default function LogsScreen() {
       case 'payment': return 'دفعة';
       case 'supplier_payment': return 'دفعة مورد';
       case 'accountant_payment': return 'دفعة محاسب';
+      case 'employee_payment': return 'دفعة راتب موظف';
       case 'cost_inquiry': return 'استفسار مصروف';
       default: return entityType;
     }

@@ -126,6 +126,16 @@ describe("employee salary accounting", () => {
     assert.equal(payment.status, 201);
     paymentId = record(payment.body).id;
     assert.equal(record(payment.body).outsideMonth, true);
+    const paymentCreateLog = await db
+      .select({ description: logsTable.description })
+      .from(logsTable)
+      .where(and(
+        eq(logsTable.entityType, "employee_payment"),
+        eq(logsTable.entityId, paymentId),
+        eq(logsTable.action, "create"),
+      ))
+      .limit(1);
+    assert.match(paymentCreateLog[0]!.description, /450\s*د\.أ/);
 
     const report = await request("/api/employee-salary-report?month=2026-09", managerToken);
     assert.equal(report.status, 200);
@@ -184,6 +194,16 @@ describe("employee salary accounting", () => {
 
     const deleted = await request(`/api/employee-payments/${paymentId}`, accountantToken, { method: "DELETE" });
     assert.equal(deleted.status, 200);
+    const paymentDeleteLog = await db
+      .select({ description: logsTable.description })
+      .from(logsTable)
+      .where(and(
+        eq(logsTable.entityType, "employee_payment"),
+        eq(logsTable.entityId, paymentId),
+        eq(logsTable.action, "delete"),
+      ))
+      .limit(1);
+    assert.match(paymentDeleteLog[0]!.description, /1200\s*د\.أ/);
 
     const accountantReportAfterDelete = await request("/api/reports/accountant", accountantToken);
     assert.equal(accountantReportAfterDelete.status, 200);
