@@ -871,6 +871,12 @@ export interface LogEntry {
   createdAt: string;
 }
 
+export interface ActivityFeedResponse {
+  events: LogEntry[];
+  cursor: number;
+  hasMore: boolean;
+}
+
 export type SupervisorReportWorkerTotalsItem = {
   craftsmanId: number;
   craftsmanName: string;
@@ -1149,6 +1155,18 @@ export const ListLogsUserRole = {
   pour_supervisor: 'pour_supervisor',
   accountant: 'accountant',
 } as const;
+
+export type ListActivityFeedParams = {
+/**
+ * @minimum 0
+ */
+afterId?: number;
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+};
 
 export type GetSupervisorReportParams = {
 from?: FromParamParameter;

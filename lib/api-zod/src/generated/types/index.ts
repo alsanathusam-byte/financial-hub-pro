@@ -9,6 +9,7 @@
 export * from './accountantPayment';
 export * from './accountantPaymentSource';
 export * from './accountantReport';
+export * from './activityFeedResponse';
 export * from './analyzeInvoice';
 export * from './analyzeInvoiceGroup';
 export * from './analyzeInvoiceImage';
@@ -63,6 +64,7 @@ export * from './getSupervisorReportParams';
 export * from './getSupplierParams';
 export * from './healthStatus';
 export * from './listAccountantPaymentsParams';
+export * from './listActivityFeedParams';
 export * from './listBudgetsParams';
 export * from './listCostsParams';
 export * from './listCraftsmenParams';

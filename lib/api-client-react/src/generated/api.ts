@@ -22,6 +22,7 @@ import type {
 import type {
   AccountantPayment,
   AccountantReport,
+  ActivityFeedResponse,
   AnalyzeInvoiceRequest,
   AnalyzeInvoiceResponse,
   ApiError,
@@ -61,6 +62,7 @@ import type {
   GetSupplierParams,
   HealthStatus,
   ListAccountantPaymentsParams,
+  ListActivityFeedParams,
   ListBudgetsParams,
   ListCostsParams,
   ListCraftsmenParams,
@@ -5488,6 +5490,90 @@ export function useListLogs<TData = Awaited<ReturnType<typeof listLogs>>, TError
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getListLogsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListActivityFeedUrl = (params?: ListActivityFeedParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/activity-feed?${stringifiedParams}` : `/api/activity-feed`
+}
+
+/**
+ * @summary Read new create and update activity for the manager
+ */
+export const listActivityFeed = async (params?: ListActivityFeedParams, options?: Parameters<typeof customFetch>[1]): Promise<ActivityFeedResponse> => {
+
+  return customFetch<ActivityFeedResponse>(getListActivityFeedUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListActivityFeedQueryKey = (params?: ListActivityFeedParams,) => {
+    return [
+    `/api/activity-feed`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListActivityFeedQueryOptions = <TData = Awaited<ReturnType<typeof listActivityFeed>>, TError = ErrorType<unknown>>(params?: ListActivityFeedParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listActivityFeed>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListActivityFeedQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listActivityFeed>>> = ({ signal }) => listActivityFeed(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listActivityFeed>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListActivityFeedQueryResult = NonNullable<Awaited<ReturnType<typeof listActivityFeed>>>
+export type ListActivityFeedQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Read new create and update activity for the manager
+ */
+
+export function useListActivityFeed<TData = Awaited<ReturnType<typeof listActivityFeed>>, TError = ErrorType<unknown>>(
+ params?: ListActivityFeedParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listActivityFeed>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListActivityFeedQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

@@ -2274,6 +2274,41 @@ export const ListLogsResponse = zod.array(ListLogsResponseItem)
 
 
 /**
+ * @summary Read new create and update activity for the manager
+ */
+export const listActivityFeedQueryAfterIdMin = 0;
+
+export const listActivityFeedQueryLimitDefault = 50;
+export const listActivityFeedQueryLimitMax = 100;
+
+
+
+export const ListActivityFeedQueryParams = zod.object({
+  "afterId": zod.coerce.number().int().min(listActivityFeedQueryAfterIdMin).optional(),
+  "limit": zod.coerce.number().int().min(1).max(listActivityFeedQueryLimitMax).default(listActivityFeedQueryLimitDefault)
+})
+
+export const ListActivityFeedResponse = zod.object({
+  "events": zod.array(zod.object({
+  "id": zod.int(),
+  "userId": zod.int(),
+  "userName": zod.string(),
+  "action": zod.enum(['create', 'update', 'delete']),
+  "entityType": zod.string(),
+  "entityId": zod.int(),
+  "description": zod.string(),
+  "projectId": zod.int().nullable(),
+  "projectName": zod.string().nullable(),
+  "inquiryOwnerName": zod.string().nullable(),
+  "inquiryCostDescription": zod.string().nullable(),
+  "createdAt": zod.string()
+})),
+  "cursor": zod.int(),
+  "hasMore": zod.boolean()
+})
+
+
+/**
  * @summary Supervisor report (formwork or pour) with entries, totals, payments received and remaining balance
  */
 export const GetSupervisorReportQueryParams = zod.object({

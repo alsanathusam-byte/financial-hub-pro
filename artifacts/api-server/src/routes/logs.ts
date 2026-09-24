@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Response } from "express";
-import { and, desc, eq, gte, inArray, like, lte, or, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, like, lte, or, type SQL } from "drizzle-orm";
 import {
   costsTable,
   costInquiriesTable,
@@ -45,6 +45,59 @@ export function toApiLog(
     createdAt: l.createdAt.toISOString(),
   };
 }
+
+router.get(
+  "/activity-feed",
+  requireAuth,
+  requireRole("manager"),
+  async (req: AuthedRequest, res: Response): Promise<void> => {
+    const rawAfterId = req.query["afterId"];
+    const rawLimit = req.query["limit"];
+    const afterId = typeof rawAfterId === "string" && /^\d+$/.test(rawAfterId)
+      ? Number(rawAfterId)
+      : undefined;
+    const limit = rawLimit === undefined
+      ? 50
+      : typeof rawLimit === "string" && /^\d+$/.test(rawLimit)
+        ? Number(rawLimit)
+        : Number.NaN;
+
+    if (
+      (rawAfterId !== undefined && (afterId === undefined || !Number.isSafeInteger(afterId))) ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 100
+    ) {
+      res.status(400).json({ error: "مؤشر النشاط أو عدد النتائج غير صالح" });
+      return;
+    }
+
+    if (afterId === undefined) {
+      const [latestLog] = await db
+        .select({ id: logsTable.id })
+        .from(logsTable)
+        .orderBy(desc(logsTable.id))
+        .limit(1);
+      res.json({ events: [], cursor: latestLog?.id ?? 0, hasMore: false });
+      return;
+    }
+
+    const rows = await db
+      .select()
+      .from(logsTable)
+      .where(gt(logsTable.id, afterId))
+      .orderBy(asc(logsTable.id))
+      .limit(limit);
+    const activityRows = rows.filter((row) => row.action === "create" || row.action === "update");
+    const names = activityRows.length > 0 ? await lookupNames() : undefined;
+
+    res.json({
+      events: names ? activityRows.map((row) => toApiLog(row, names)) : [],
+      cursor: rows.at(-1)?.id ?? afterId,
+      hasMore: rows.length === limit,
+    });
+  },
+);
 
 router.get(
   "/logs",

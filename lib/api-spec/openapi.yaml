@@ -1303,6 +1303,27 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/LogEntry"
+  /activity-feed:
+    get:
+      operationId: listActivityFeed
+      tags: [logs]
+      summary: Read new create and update activity for the manager
+      parameters:
+        - name: afterId
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        "200":
+          description: Incremental activity feed and cursor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivityFeedResponse"
   /reports/supervisor:
     get:
       operationId: getSupervisorReport
@@ -2360,6 +2381,16 @@ components:
         inquiryCostDescription: { type: string, nullable: true }
         createdAt: { type: string }
       required: [id, userId, userName, action, entityType, entityId, description, projectId, projectName, inquiryOwnerName, inquiryCostDescription, createdAt]
+    ActivityFeedResponse:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/LogEntry"
+        cursor: { type: integer }
+        hasMore: { type: boolean }
+      required: [events, cursor, hasMore]
     SupervisorReport:
       type: object
       properties:
