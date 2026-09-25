@@ -9,6 +9,7 @@ import {
   Text,
   TextInput,
   View,
+  Linking,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -19,9 +20,12 @@ import {
   getListEmployeePaymentsQueryKey,
   useCreateEmployeePayment,
   useDeleteEmployeePayment,
+  useExportReport,
   useGetEmployeeSalaryReport,
   useListEmployees,
   useUpdateEmployeePayment,
+  ExportRequestFormat,
+  ExportRequestReportType,
 } from '@workspace/api-client-react';
 import { useColors } from '@/hooks/useColors';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
@@ -77,7 +81,27 @@ export default function SalariesScreen() {
   const createPayment = useCreateEmployeePayment();
   const updatePayment = useUpdateEmployeePayment();
   const deletePayment = useDeleteEmployeePayment();
+  const exportReport = useExportReport();
   const rows = reportQuery.data ?? [];
+  const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
+
+  const handleExport = (format: ExportRequestFormat) => {
+    if (!validMonth) {
+      Alert.alert('شهر غير صالح', 'اختر شهراً صالحاً للتقرير');
+      return;
+    }
+    exportReport.mutate(
+      { data: { reportType: 'employee_salary' as ExportRequestReportType, format, month } },
+      {
+        onSuccess: (result) => {
+          void Linking.openURL(result.url).catch(() => {
+            Alert.alert('تعذر فتح التقرير', 'تم إنشاء الملف، لكن تعذر فتح رابط التنزيل على هذا الجهاز');
+          });
+        },
+        onError: (exportError: Error) => Alert.alert('تعذر التصدير', exportError.message || 'فشل إنشاء التقرير'),
+      },
+    );
+  };
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: getGetEmployeeSalaryReportQueryKey({ month }) });
@@ -209,6 +233,30 @@ export default function SalariesScreen() {
                 </Text>
                 <Feather name="chevron-down" size={18} color={colors.mutedForeground} />
               </Pressable>
+            </View>
+            <View style={styles.exportRow}>
+              {[
+                { format: 'pdf' as ExportRequestFormat, label: 'PDF', icon: 'file-text' as const },
+                { format: 'xlsx' as ExportRequestFormat, label: 'Excel', icon: 'grid' as const },
+              ].map((item) => (
+                <Pressable
+                  key={item.format}
+                  accessibilityRole="button"
+                  accessibilityLabel={`تصدير تقرير الرواتب بصيغة ${item.label}`}
+                  testID={`salary-export-${item.format}`}
+                  style={[
+                    styles.exportButton,
+                    { borderColor: colors.border, backgroundColor: colors.card, opacity: validMonth && !exportReport.isPending ? 1 : 0.55 },
+                  ]}
+                  disabled={!validMonth || exportReport.isPending}
+                  onPress={() => handleExport(item.format)}
+                >
+                  {exportReport.isPending
+                    ? <ActivityIndicator size="small" color={colors.primary} />
+                    : <Feather name={item.icon} size={16} color={colors.primary} />}
+                  <Text style={[styles.exportText, { color: colors.primary }]}>تصدير {item.label}</Text>
+                </Pressable>
+              ))}
             </View>
             {rows.length === 0 && (
               <View style={[styles.empty, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -358,6 +406,9 @@ const styles = StyleSheet.create({
   monthBox: { borderWidth: 1, borderRadius: 10, padding: 12, marginBottom: 14 },
   label: { fontFamily: 'Cairo_600SemiBold', fontSize: 13, marginBottom: 6 },
   input: { borderWidth: 1, borderRadius: 8, minHeight: 44, paddingHorizontal: 12, fontFamily: 'Cairo_400Regular', textAlign: 'right', marginBottom: 12 },
+  exportRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
+  exportButton: { flex: 1, minHeight: 42, borderWidth: 1, borderRadius: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  exportText: { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
   monthPickerTrigger: { borderWidth: 1, borderRadius: 8, minHeight: 44, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   monthPickerText: { fontFamily: 'Cairo_400Regular', fontSize: 14, textAlign: 'right' },
   card: { borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 12 },

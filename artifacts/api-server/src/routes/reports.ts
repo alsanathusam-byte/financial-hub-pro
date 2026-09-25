@@ -24,6 +24,7 @@ import {
   buildSupervisorReport,
   type ReportFilters,
 } from "../lib/reports";
+import { buildEmployeeSalaryReport as buildMonthlyEmployeeSalaryReport } from "../lib/employee-salary-report";
 import { buildPdf, buildXlsx, type ReportTable, type ReportTableSection } from "../lib/exporters";
 import { signExport, verifyExportSig } from "../lib/sign";
 import { lookupNames, toApiFormwork, toApiPour } from "./entries";
@@ -323,6 +324,7 @@ router.post(
     const allowed: Record<string, string[]> = {
       supervisor: ["manager", "formwork_supervisor", "pour_supervisor"],
       accountant: ["manager", "accountant"],
+      employee_salary: ["manager", "accountant"],
       craftsman: ["manager", "accountant"],
       project: ["manager", "owner"],
       project_costs: ["manager", "owner"],
@@ -442,6 +444,48 @@ router.post(
           ["المصروف", fmt(r.totalSpent)],
           ["المتبقي", fmt(r.remaining)],
         ],
+      });
+    } else if (d.reportType === "employee_salary") {
+      if (!d.month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(d.month)) {
+        res.status(400).json({ message: "الشهر مطلوب بصيغة YYYY-MM" });
+        return;
+      }
+      const salaryRows = await buildMonthlyEmployeeSalaryReport(d.month, role === "manager");
+      const totalSalary = salaryRows.reduce((total, row) => total + row.monthlySalary, 0);
+      const totalPaid = salaryRows.reduce((total, row) => total + row.totalPaid, 0);
+      const totalRemaining = salaryRows.reduce((total, row) => total + row.remaining, 0);
+      const totalPayments = salaryRows.reduce((total, row) => total + row.paymentCount, 0);
+      tables.push({
+        title: `ملخص رواتب الموظفين لشهر ${d.month}`,
+        headers: ["الموظف", "الحالة", "الراتب الشهري", "المدفوع", "المتبقي", "عدد الدفعات"],
+        numericColumns: [2, 3, 4, 5],
+        numericFormat: "0.000",
+        rows: salaryRows.map((row) => [
+          row.employee.name,
+          row.employee.active ? "نشط" : "غير نشط",
+          fmt(row.monthlySalary),
+          fmt(row.totalPaid),
+          fmt(row.remaining),
+          row.paymentCount,
+        ]),
+        summary: [
+          ["إجمالي الرواتب الشهرية", fmt(totalSalary)],
+          ["إجمالي المدفوع", fmt(totalPaid)],
+          ["إجمالي المتبقي", fmt(totalRemaining)],
+        ],
+      });
+      tables.push({
+        title: `تفاصيل دفعات الرواتب لشهر ${d.month}`,
+        headers: ["تاريخ الدفع", "الموظف", "المبلغ", "ملاحظات", "سجلها"],
+        numericColumns: [2],
+        numericFormat: "0.000",
+        rows: salaryRows.flatMap((row) => row.payments.map((payment) => [
+          payment.date,
+          row.employee.name,
+          fmt(payment.amount),
+          payment.notes ?? "",
+          payment.createdByName,
+        ])),
       });
     } else if (d.reportType === "craftsman" && d.craftsmanId) {
       const r = (await buildCraftsmanReport(d.craftsmanId, filters, names)) as {

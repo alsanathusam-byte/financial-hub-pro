@@ -12,6 +12,7 @@ export type ExportRequestReportType = typeof ExportRequestReportType[keyof typeo
 export const ExportRequestReportType = {
   supervisor: 'supervisor',
   accountant: 'accountant',
+  employee_salary: 'employee_salary',
   project: 'project',
   project_costs: 'project_costs',
   owner_costs: 'owner_costs',

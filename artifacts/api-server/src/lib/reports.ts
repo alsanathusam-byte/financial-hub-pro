@@ -16,7 +16,7 @@ import {
 import { lookupNames, toApiFormwork, toApiPour } from "../routes/entries";
 import { signedCostAmount, toApiAccountantPayment, toApiBudget, toApiCost, toApiPayment } from "../routes/finance";
 import { toApiPayment as toApiSupplierPayment } from "../routes/suppliers";
-import { toApiEmployeePayment } from "../routes/employees";
+import { toApiEmployeePayment } from "./employee-salary-report";
 
 export interface ReportFilters {
   from?: string;

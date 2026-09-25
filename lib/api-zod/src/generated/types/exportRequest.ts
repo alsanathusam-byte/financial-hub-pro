@@ -16,4 +16,6 @@ export interface ExportRequest {
   projectId?: number;
   craftsmanId?: number;
   userId?: number;
+  /** @pattern ^\d{4}-(0[1-9]|1[0-2])$ */
+  month?: string;
 }

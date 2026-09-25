@@ -14,10 +14,19 @@ import {
 } from "@workspace/api-zod";
 import { requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
 import { addLog } from "../lib/audit";
+import {
+  buildEmployeeSalaryReport,
+  toApiEmployeePayment,
+} from "../lib/employee-salary-report";
 
 const router: IRouter = Router();
 const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+async function getUserNames(): Promise<Map<number, string>> {
+  const users = await db.select({ id: usersTable.id, name: usersTable.name }).from(usersTable);
+  return new Map(users.map((user) => [user.id, user.name]));
+}
 
 function validMonth(value: unknown): value is string {
   return typeof value === "string" && MONTH_PATTERN.test(value);
@@ -33,11 +42,6 @@ function validPositiveAmount(value: number): boolean {
   return Number.isFinite(value) && value > 0;
 }
 
-async function userNames(): Promise<Map<number, string>> {
-  const users = await db.select({ id: usersTable.id, name: usersTable.name }).from(usersTable);
-  return new Map(users.map((user) => [user.id, user.name]));
-}
-
 type EmployeeRow = typeof employeesTable.$inferSelect;
 type PaymentRow = typeof employeePaymentsTable.$inferSelect;
 
@@ -50,28 +54,6 @@ function toApiEmployee(employee: EmployeeRow) {
     createdBy: employee.createdBy,
     createdAt: employee.createdAt.toISOString(),
     updatedAt: employee.updatedAt.toISOString(),
-  };
-}
-
-export function toApiEmployeePayment(
-  payment: PaymentRow,
-  employee: EmployeeRow,
-  names: Map<number, string>,
-) {
-  return {
-    id: payment.id,
-    employeeId: payment.employeeId,
-    employeeName: employee.name,
-    employeeActive: employee.active,
-    date: payment.date,
-    month: payment.month,
-    amount: Number(payment.amount),
-    notes: payment.notes,
-    createdBy: payment.createdBy,
-    createdByName: names.get(payment.createdBy) ?? "",
-    createdAt: payment.createdAt.toISOString(),
-    updatedAt: payment.updatedAt.toISOString(),
-    outsideMonth: payment.date.slice(0, 7) !== payment.month,
   };
 }
 
@@ -191,7 +173,7 @@ router.get("/employee-payments", async (req: AuthedRequest, res: Response): Prom
     .innerJoin(employeesTable, eq(employeePaymentsTable.employeeId, employeesTable.id))
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(desc(employeePaymentsTable.date), desc(employeePaymentsTable.id));
-  const names = await userNames();
+  const names = await getUserNames();
   res.json(rows.map(({ payment, employee }) => toApiEmployeePayment(payment, employee, names)));
 });
 
@@ -230,7 +212,7 @@ router.post(
       })
       .returning();
     await addLog(req.user!.id, "create", "employee_payment", payment!.id, `دفعة راتب ${employee.name} بقيمة ${parsed.data.amount} د.أ`);
-    const names = await userNames();
+    const names = await getUserNames();
     res.status(201).json(toApiEmployeePayment(payment!, employee, names));
   },
 );
@@ -289,7 +271,7 @@ router.patch(
       return;
     }
     await addLog(req.user!.id, "update", "employee_payment", id, `تعديل دفعة راتب ${employee.name}`);
-    const names = await userNames();
+    const names = await getUserNames();
     res.json(toApiEmployeePayment(payment, employee, names));
   },
 );
@@ -329,40 +311,7 @@ router.get("/employee-salary-report", async (req: AuthedRequest, res: Response):
     res.status(400).json({ message: "الشهر مطلوب بصيغة YYYY-MM" });
     return;
   }
-  const employeeConditions: SQL[] = [];
-  if (req.user!.role === "accountant") employeeConditions.push(eq(employeesTable.active, true));
-  const employees = await db
-    .select()
-    .from(employeesTable)
-    .where(employeeConditions.length ? and(...employeeConditions) : undefined)
-    .orderBy(asc(employeesTable.active), asc(employeesTable.name));
-  const payments = await db
-    .select({ payment: employeePaymentsTable, employee: employeesTable })
-    .from(employeePaymentsTable)
-    .innerJoin(employeesTable, eq(employeePaymentsTable.employeeId, employeesTable.id))
-    .where(eq(employeePaymentsTable.month, month));
-  const names = await userNames();
-  const paymentsByEmployee = new Map<number, ReturnType<typeof toApiEmployeePayment>[]>();
-  for (const { payment, employee } of payments) {
-    const list = paymentsByEmployee.get(employee.id) ?? [];
-    list.push(toApiEmployeePayment(payment, employee, names));
-    paymentsByEmployee.set(employee.id, list);
-  }
-  res.json(employees.map((employee) => {
-    const employeePayments = paymentsByEmployee.get(employee.id) ?? [];
-    const totalPaid = employeePayments.reduce((total, payment) => total + payment.amount, 0);
-    const monthlySalary = Number(employee.monthlySalary);
-    return {
-      employee: toApiEmployee(employee),
-      month,
-      monthlySalary,
-      totalPaid,
-      remaining: monthlySalary - totalPaid,
-      overpaid: totalPaid > monthlySalary,
-      paymentCount: employeePayments.length,
-      payments: employeePayments.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id),
-    };
-  }));
+  res.json(await buildEmployeeSalaryReport(month, req.user!.role === "manager"));
 });
 
 export default router;

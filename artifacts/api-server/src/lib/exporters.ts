@@ -10,6 +10,7 @@ export interface ReportTable {
   headers: string[];
   rows: (string | number)[][];
   numericColumns?: number[];
+  numericFormat?: string;
   sections?: ReportTableSection[];
   summary?: [string, string | number][];
 }
@@ -103,6 +104,11 @@ export async function buildXlsx(tables: ReportTable[]): Promise<Buffer> {
     for (const row of dataRows) {
       row.alignment = { horizontal: "right", vertical: "middle", wrapText: true };
       row.height = 21;
+      if (table.numericFormat) {
+        for (const columnIndex of numericColumns) {
+          row.getCell(columnIndex + 1).numFmt = table.numericFormat;
+        }
+      }
       row.eachCell((cell) => {
         cell.border = {
           top: { style: "hair", color: { argb: "FFE2E8F0" } },
@@ -125,6 +131,7 @@ export async function buildXlsx(tables: ReportTable[]): Promise<Buffer> {
           const r = ws.addRow([label, toExcelValue(value, true)]);
         r.font = { bold: true };
         r.alignment = { horizontal: "right", vertical: "middle" };
+        if (table.numericFormat) r.getCell(2).numFmt = table.numericFormat;
         r.getCell(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBEAFE" } };
         r.getCell(2).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEFF6FF" } };
       }

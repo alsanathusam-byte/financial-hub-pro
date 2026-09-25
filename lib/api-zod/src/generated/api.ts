@@ -2681,14 +2681,18 @@ export const GetDashboardResponse = zod.object({
 /**
  * @summary Export a report as Excel or PDF; returns a download URL
  */
+export const exportReportBodyMonthRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])$');
+
+
 export const ExportReportBody = zod.object({
-  "reportType": zod.enum(['supervisor', 'accountant', 'project', 'project_costs', 'owner_costs', 'craftsman', 'logs']),
+  "reportType": zod.enum(['supervisor', 'accountant', 'employee_salary', 'project', 'project_costs', 'owner_costs', 'craftsman', 'logs']),
   "format": zod.enum(['xlsx', 'pdf']),
   "from": zod.string().optional(),
   "to": zod.string().optional(),
   "projectId": zod.int().optional(),
   "craftsmanId": zod.int().optional(),
-  "userId": zod.int().optional()
+  "userId": zod.int().optional(),
+  "month": zod.string().regex(exportReportBodyMonthRegExp).optional()
 })
 
 export const ExportReportResponse = zod.object({

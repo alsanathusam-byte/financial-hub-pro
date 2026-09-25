@@ -934,6 +934,7 @@ export type ExportRequestReportType = typeof ExportRequestReportType[keyof typeo
 export const ExportRequestReportType = {
   supervisor: 'supervisor',
   accountant: 'accountant',
+  employee_salary: 'employee_salary',
   project: 'project',
   project_costs: 'project_costs',
   owner_costs: 'owner_costs',
@@ -957,6 +958,8 @@ export interface ExportRequest {
   projectId?: number;
   craftsmanId?: number;
   userId?: number;
+  /** @pattern ^\d{4}-(0[1-9]|1[0-2])$ */
+  month?: string;
 }
 
 export interface UploadInvoiceRequest {
