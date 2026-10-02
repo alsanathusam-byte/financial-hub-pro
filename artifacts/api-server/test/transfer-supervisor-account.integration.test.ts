@@ -10,6 +10,7 @@ import {
   logsTable,
   pool,
   pourEntriesTable,
+  pourEntryWorkersTable,
   projectsTable,
   sessionsTable,
   usersTable,
@@ -22,6 +23,7 @@ let formworkSupervisorId: number;
 let pourSupervisorId: number;
 let projectId: number;
 let craftsmanId: number;
+let pourCraftsmanId: number;
 let formworkEntryId: number;
 let pourEntryId: number;
 
@@ -67,6 +69,13 @@ describe("transferred work and supervisor accounts", () => {
     }).returning({ id: craftsmenTable.id });
     craftsmanId = craftsman!.id;
 
+    const [pourCraftsman] = await db.insert(craftsmenTable).values({
+      name: "Transfer pour worker",
+      category: "صب",
+      active: true,
+    }).returning({ id: craftsmenTable.id });
+    pourCraftsmanId = pourCraftsman!.id;
+
     const [formworkEntry] = await db.insert(formworkEntriesTable).values({
       date: "2026-09-09",
       projectId,
@@ -92,6 +101,11 @@ describe("transferred work and supervisor accounts", () => {
       createdBy: pourSupervisorId,
     }).returning({ id: pourEntriesTable.id });
     pourEntryId = pourEntry!.id;
+    await db.insert(pourEntryWorkersTable).values({
+      pourEntryId,
+      craftsmanId: pourCraftsmanId,
+      dailyWage: "40",
+    });
 
     await db.insert(costsTable).values([
       {
@@ -168,6 +182,12 @@ describe("transferred work and supervisor accounts", () => {
     assert.equal(pourReport.totalEntries, 40);
     assert.equal(pourReport.totalCosts, 0);
     assert.equal(pourReport.totalWork, 40);
+    const pourEntries = pourReport.pourEntries as Array<{
+      workers: Array<{ id: number; craftsmanId: number; craftsmanName: string; dailyWage: number }>;
+    }>;
+    assert.equal(pourEntries[0]?.workers[0]?.craftsmanId, pourCraftsmanId);
+    assert.equal(pourEntries[0]?.workers[0]?.craftsmanName, "Transfer pour worker");
+    assert.equal(pourEntries[0]?.workers[0]?.dailyWage, 40);
 
     assert.equal(craftsmanReport?.totalEarned, 30);
     assert.equal((craftsmanReport?.costs as unknown[]).length, 1);

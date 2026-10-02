@@ -5,6 +5,7 @@
  * Al-Doctor Housing engineering project management API
  * OpenAPI spec version: 0.1.0
  */
+import type { PourEntryWorkerInput } from './pourEntryWorkerInput';
 import type { UpdatePourEntryRequestStatus } from './updatePourEntryRequestStatus';
 
 export interface UpdatePourEntryRequest {
@@ -13,6 +14,8 @@ export interface UpdatePourEntryRequest {
   numDays?: number;
   numWorkers?: number;
   cost?: number;
+  /** @minItems 1 */
+  workers?: PourEntryWorkerInput[];
   description?: string;
   status?: UpdatePourEntryRequestStatus;
 }

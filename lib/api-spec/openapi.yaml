@@ -1783,6 +1783,10 @@ components:
         numDays: { type: number }
         numWorkers: { type: number }
         cost: { type: number }
+        workers:
+          type: array
+          items:
+            $ref: "#/components/schemas/PourEntryWorker"
         description: { type: string }
         status:
           type: string
@@ -1791,7 +1795,21 @@ components:
         createdBy: { type: integer }
         createdByName: { type: string }
         createdAt: { type: string }
-      required: [id, date, projectId, projectName, numDays, numWorkers, cost, description, status, movedToCosts, createdBy, createdByName, createdAt]
+      required: [id, date, projectId, projectName, numDays, numWorkers, cost, workers, description, status, movedToCosts, createdBy, createdByName, createdAt]
+    PourEntryWorker:
+      type: object
+      properties:
+        id: { type: integer }
+        craftsmanId: { type: integer }
+        craftsmanName: { type: string }
+        dailyWage: { type: number }
+      required: [id, craftsmanId, craftsmanName, dailyWage]
+    PourEntryWorkerInput:
+      type: object
+      properties:
+        craftsmanId: { type: integer, minimum: 1 }
+        dailyWage: { type: number, minimum: 0.001 }
+      required: [craftsmanId, dailyWage]
     CreatePourEntryRequest:
       type: object
       properties:
@@ -1800,11 +1818,16 @@ components:
         numDays: { type: number }
         numWorkers: { type: number }
         cost: { type: number }
+        workers:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/PourEntryWorkerInput"
         description: { type: string }
         status:
           type: string
           enum: [draft, submitted]
-      required: [date, projectId, numDays, numWorkers, cost, description]
+      required: [date, projectId, numDays, description]
     UpdatePourEntryRequest:
       type: object
       properties:
@@ -1813,6 +1836,11 @@ components:
         numDays: { type: number }
         numWorkers: { type: number }
         cost: { type: number }
+        workers:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/PourEntryWorkerInput"
         description: { type: string }
         status:
           type: string

@@ -74,6 +74,15 @@ export default function PourHome() {
             </View>
             <Text style={[styles.actionTitle, { color: colors.foreground }]}>التقارير</Text>
           </Pressable>
+          <Pressable
+            style={[styles.actionCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+            onPress={() => router.push('/(pour_supervisor)/workers')}
+          >
+            <View style={[styles.iconContainer, { backgroundColor: colors.accent + '1A' }]}>
+              <Feather name="users" size={24} color={colors.accent} />
+            </View>
+            <Text style={[styles.actionTitle, { color: colors.foreground }]}>إدارة العمال</Text>
+          </Pressable>
         </View>
       </View>
 
@@ -144,8 +153,8 @@ const styles = StyleSheet.create({
   divider: { width: 1, height: 40, backgroundColor: '#E2E8F0' },
   actionsContainer: { padding: 16 },
   sectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18, marginBottom: 16 },
-  grid: { flexDirection: 'row', gap: 16 },
-  actionCard: { flex: 1, borderWidth: 1, borderRadius: 16, padding: 16, alignItems: 'center' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
+  actionCard: { flexGrow: 1, flexBasis: '40%', borderWidth: 1, borderRadius: 16, padding: 16, alignItems: 'center' },
   iconContainer: { width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center', marginBottom: 12 },
   actionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
   section: { padding: 16 },

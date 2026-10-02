@@ -2,6 +2,7 @@
 - [pdfkit in esbuild bundle](pdfkit-esbuild.md) — pdfkit needs `@swc/helpers` dep and a `font:` option at construction (bundled .afm files missing); Arabic TTF from @expo-google-fonts/cairo.
 - [WhatsApp report delivery safety](whatsapp-report-delivery-safety.md) — never retry an ambiguous WhatsApp PDF send automatically; one scheduled occurrence has one durable delivery record.
 - [Atomic cost transfers](atomic-cost-transfers.md) — financial moves must claim sources conditionally before ledger writes; guard competing edits/deletes with the same state.
+- [Pour worker cost accounting](pour-worker-accounting.md) — snapshot each selected worker's wage; derive new pour cost from wages while preserving legacy totals.
 - [Project order coordination](project-order-coordination.md) — creation and full-list reordering share one lock, so a new project never slips outside a validated order.
 - [Multi-invoice storage](multi-invoice-storage.md) — multiple invoice URLs use the existing text field while preserving the legacy single-URL API.
 - [Expo SDK 57 compatibility](expo-sdk-57-compatibility.md) — SDK 57 uses splash-screen plugin config, TypeScript 6 needs explicit baseUrl deprecation handling, and web needs a SecureStore fallback.

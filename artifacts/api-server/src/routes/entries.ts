@@ -1,9 +1,10 @@
 import { Router, type IRouter, type Response } from "express";
-import { and, eq, gte, lte, desc, type SQL } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, desc, type SQL } from "drizzle-orm";
 import {
   db,
   formworkEntriesTable,
   pourEntriesTable,
+  pourEntryWorkersTable,
   craftsmenTable,
   projectsTable,
   usersTable,
@@ -19,6 +20,69 @@ import { requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
 import { addLog } from "../lib/audit";
 
 const router: IRouter = Router();
+const POUR_WORKER_CATEGORY = "صب";
+
+export interface PourEntryWorkerApi {
+  id: number;
+  craftsmanId: number;
+  craftsmanName: string;
+  dailyWage: number;
+}
+
+export async function loadPourEntryWorkers(entryIds: number[]): Promise<Map<number, PourEntryWorkerApi[]>> {
+  if (entryIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      id: pourEntryWorkersTable.id,
+      pourEntryId: pourEntryWorkersTable.pourEntryId,
+      craftsmanId: pourEntryWorkersTable.craftsmanId,
+      craftsmanName: craftsmenTable.name,
+      dailyWage: pourEntryWorkersTable.dailyWage,
+    })
+    .from(pourEntryWorkersTable)
+    .innerJoin(craftsmenTable, eq(pourEntryWorkersTable.craftsmanId, craftsmenTable.id))
+    .where(inArray(pourEntryWorkersTable.pourEntryId, entryIds))
+    .orderBy(pourEntryWorkersTable.id);
+
+  const result = new Map<number, PourEntryWorkerApi[]>();
+  for (const row of rows) {
+    const workers = result.get(row.pourEntryId) ?? [];
+    workers.push({
+      id: row.id,
+      craftsmanId: row.craftsmanId,
+      craftsmanName: row.craftsmanName,
+      dailyWage: Number(row.dailyWage),
+    });
+    result.set(row.pourEntryId, workers);
+  }
+  return result;
+}
+
+async function hasValidPourWorkers(
+  workers: Array<{ craftsmanId: number; dailyWage: number }>,
+): Promise<boolean> {
+  const ids = workers.map((worker) => worker.craftsmanId);
+  if (new Set(ids).size !== ids.length || workers.some((worker) => worker.dailyWage <= 0)) return false;
+  const matchingWorkers = await db
+    .select({ id: craftsmenTable.id })
+    .from(craftsmenTable)
+    .where(
+      and(
+        inArray(craftsmenTable.id, ids),
+        eq(craftsmenTable.category, POUR_WORKER_CATEGORY),
+        eq(craftsmenTable.active, true),
+      ),
+    );
+  return matchingWorkers.length === ids.length;
+}
+
+function pourWorkersCost(
+  numDays: number,
+  workers: Array<{ dailyWage: number | string }>,
+): number {
+  const dailyTotal = workers.reduce((sum, worker) => sum + Number(worker.dailyWage), 0);
+  return Number((dailyTotal * numDays).toFixed(3));
+}
 
 function formatEntryAmount(amount: number): string {
   return `${amount.toFixed(2)} د.أ`;
@@ -76,6 +140,7 @@ export function toApiFormwork(
 export function toApiPour(
   e: typeof pourEntriesTable.$inferSelect,
   names: Awaited<ReturnType<typeof lookupNames>>,
+  workers: PourEntryWorkerApi[] = [],
 ): Record<string, unknown> {
   return {
     id: e.id,
@@ -85,6 +150,7 @@ export function toApiPour(
     numDays: Number(e.numDays),
     numWorkers: Number(e.numWorkers),
     cost: Number(e.cost),
+    workers,
     description: e.description,
     status: e.status,
     movedToCosts: e.movedToCosts,
@@ -312,7 +378,8 @@ router.get("/pour-entries", async (req: AuthedRequest, res: Response): Promise<v
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(desc(pourEntriesTable.date), desc(pourEntriesTable.id));
   const names = await lookupNames();
-  res.json(rows.map((r) => toApiPour(r, names)));
+  const workersByEntry = await loadPourEntryWorkers(rows.map((r) => r.id));
+  res.json(rows.map((r) => toApiPour(r, names, workersByEntry.get(r.id) ?? [])));
 });
 
 router.post("/pour-entries", async (req: AuthedRequest, res: Response): Promise<void> => {
@@ -322,28 +389,56 @@ router.post("/pour-entries", async (req: AuthedRequest, res: Response): Promise<
     return;
   }
   const d = parsed.data;
-  const [row] = await db
-    .insert(pourEntriesTable)
-    .values({
-      date: d.date,
-      projectId: d.projectId,
-      numDays: String(d.numDays),
-      numWorkers: String(d.numWorkers),
-      cost: String(d.cost),
-      description: d.description,
-      status: d.status ?? "submitted",
-      createdBy: req.user!.id,
-    })
-    .returning();
+  if (!Number.isFinite(d.numDays) || d.numDays <= 0) {
+    res.status(400).json({ message: "عدد الأيام يجب أن يكون أكبر من صفر" });
+    return;
+  }
+  if (d.workers && !(await hasValidPourWorkers(d.workers))) {
+    res.status(400).json({ message: "تأكد من اختيار عمال صب نشطين وأجرة صحيحة دون تكرار" });
+    return;
+  }
+  if (!d.workers && (d.numWorkers == null || d.cost == null || d.numWorkers < 0 || d.cost < 0)) {
+    res.status(400).json({ message: "أدخل عدد العمال والتكلفة للسجل القديم" });
+    return;
+  }
+
+  const numWorkers = d.workers?.length ?? d.numWorkers!;
+  const cost = d.workers ? pourWorkersCost(d.numDays, d.workers) : d.cost!;
+  const row = await db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(pourEntriesTable)
+      .values({
+        date: d.date,
+        projectId: d.projectId,
+        numDays: String(d.numDays),
+        numWorkers: String(numWorkers),
+        cost: String(cost),
+        description: d.description,
+        status: d.status ?? "submitted",
+        createdBy: req.user!.id,
+      })
+      .returning();
+    if (d.workers) {
+      await tx.insert(pourEntryWorkersTable).values(
+        d.workers.map((worker) => ({
+          pourEntryId: created!.id,
+          craftsmanId: worker.craftsmanId,
+          dailyWage: String(worker.dailyWage),
+        })),
+      );
+    }
+    return created!;
+  });
   await addLog(
     req.user!.id,
     "create",
     "pour_entry",
     row!.id,
-    entryLogDescription(`إدخال أعمال صب بتاريخ ${d.date}`, Number(d.cost), d.description),
+    entryLogDescription(`إدخال أعمال صب بتاريخ ${d.date}`, cost, d.description),
   );
   const names = await lookupNames();
-  res.status(201).json(toApiPour(row!, names));
+  const workersByEntry = await loadPourEntryWorkers([row.id]);
+  res.status(201).json(toApiPour(row, names, workersByEntry.get(row.id) ?? []));
 });
 
 router.patch("/pour-entries/:id", async (req: AuthedRequest, res: Response): Promise<void> => {
@@ -354,29 +449,72 @@ router.patch("/pour-entries/:id", async (req: AuthedRequest, res: Response): Pro
     return;
   }
   const d = parsed.data;
-  const update: Record<string, unknown> = {};
-  if (d.date !== undefined) update["date"] = d.date;
-  if (d.projectId !== undefined) update["projectId"] = d.projectId;
-  if (d.numDays !== undefined) update["numDays"] = String(d.numDays);
-  if (d.numWorkers !== undefined) update["numWorkers"] = String(d.numWorkers);
-  if (d.cost !== undefined) update["cost"] = String(d.cost);
-  if (d.description !== undefined) update["description"] = d.description;
-  if (d.status !== undefined) update["status"] = d.status;
-  const [row] = await db
-    .update(pourEntriesTable)
-    .set(update)
-    .where(and(eq(pourEntriesTable.id, id), eq(pourEntriesTable.movedToCosts, false)))
-    .returning();
-  if (!row) {
-    const [existing] = await db
-      .select({ movedToCosts: pourEntriesTable.movedToCosts })
+  if (d.numDays !== undefined && (!Number.isFinite(d.numDays) || d.numDays <= 0)) {
+    res.status(400).json({ message: "عدد الأيام يجب أن يكون أكبر من صفر" });
+    return;
+  }
+  if (d.workers && !(await hasValidPourWorkers(d.workers))) {
+    res.status(400).json({ message: "تأكد من اختيار عمال صب نشطين وأجرة صحيحة دون تكرار" });
+    return;
+  }
+  const result = await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
       .from(pourEntriesTable)
-      .where(eq(pourEntriesTable.id, id));
-    res.status(existing ? 409 : 404).json({
-      message: existing ? "لا يمكن تعديل إدخال صب تم نقله إلى المصاريف والفواتير" : "غير موجود",
+      .where(eq(pourEntriesTable.id, id))
+      .for("update");
+    if (!existing) return { kind: "missing" as const };
+    if (existing.movedToCosts) return { kind: "transferred" as const };
+
+    const existingWorkers = await tx
+      .select()
+      .from(pourEntryWorkersTable)
+      .where(eq(pourEntryWorkersTable.pourEntryId, id));
+    const usesWorkerWages = d.workers !== undefined || existingWorkers.length > 0;
+    const nextWorkers = d.workers ?? existingWorkers;
+    const nextNumDays = d.numDays ?? Number(existing.numDays);
+    const nextNumWorkers = usesWorkerWages
+      ? nextWorkers.length
+      : d.numWorkers ?? Number(existing.numWorkers);
+    const nextCost = usesWorkerWages
+      ? pourWorkersCost(nextNumDays, nextWorkers)
+      : d.cost ?? Number(existing.cost);
+    const update: Record<string, unknown> = {
+      numDays: String(nextNumDays),
+      numWorkers: String(nextNumWorkers),
+      cost: String(nextCost),
+    };
+    if (d.date !== undefined) update["date"] = d.date;
+    if (d.projectId !== undefined) update["projectId"] = d.projectId;
+    if (d.description !== undefined) update["description"] = d.description;
+    if (d.status !== undefined) update["status"] = d.status;
+    const [updated] = await tx
+      .update(pourEntriesTable)
+      .set(update)
+      .where(eq(pourEntriesTable.id, id))
+      .returning();
+
+    if (d.workers !== undefined) {
+      await tx.delete(pourEntryWorkersTable).where(eq(pourEntryWorkersTable.pourEntryId, id));
+      await tx.insert(pourEntryWorkersTable).values(
+        d.workers.map((worker) => ({
+          pourEntryId: id,
+          craftsmanId: worker.craftsmanId,
+          dailyWage: String(worker.dailyWage),
+        })),
+      );
+    }
+    return { kind: "ok" as const, row: updated! };
+  });
+  if (result.kind !== "ok") {
+    res.status(result.kind === "transferred" ? 409 : 404).json({
+      message: result.kind === "transferred"
+        ? "لا يمكن تعديل إدخال صب تم نقله إلى المصاريف والفواتير"
+        : "غير موجود",
     });
     return;
   }
+  const row = result.row;
   await addLog(
     req.user!.id,
     "update",
@@ -385,7 +523,8 @@ router.patch("/pour-entries/:id", async (req: AuthedRequest, res: Response): Pro
     entryLogDescription(`تعديل أعمال صب بتاريخ ${row.date}`, Number(row.cost), row.description),
   );
   const names = await lookupNames();
-  res.json(toApiPour(row, names));
+  const workersByEntry = await loadPourEntryWorkers([row.id]);
+  res.json(toApiPour(row, names, workersByEntry.get(row.id) ?? []));
 });
 
 router.delete("/pour-entries/:id", async (req: AuthedRequest, res: Response): Promise<void> => {

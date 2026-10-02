@@ -18,6 +18,7 @@ export default function PourSupervisorLayout() {
     >
       <Stack.Screen name="index" options={{ title: 'يوميات الصب' }} />
       <Stack.Screen name="new" options={{ title: 'إضافة يومية صب' }} />
+      <Stack.Screen name="workers" options={{ title: 'عمال الصب' }} />
       <Stack.Screen name="reports" options={{ title: 'التقارير والكشوفات' }} />
     </Stack>
   );

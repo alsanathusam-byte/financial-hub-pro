@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PourEntryStatus } from './pourEntryStatus';
+import type { PourEntryWorker } from './pourEntryWorker';
 
 export interface PourEntry {
   id: number;
@@ -15,6 +16,7 @@ export interface PourEntry {
   numDays: number;
   numWorkers: number;
   cost: number;
+  workers: PourEntryWorker[];
   description: string;
   status: PourEntryStatus;
   movedToCosts: boolean;

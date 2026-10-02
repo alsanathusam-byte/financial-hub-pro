@@ -28,6 +28,12 @@ interface PourEntryItem {
   cost: number;
   description: string;
   status: string;
+  workers?: Array<{
+    id: number;
+    craftsmanId: number;
+    craftsmanName: string;
+    dailyWage: number;
+  }>;
 }
 
 export default function PourReportsScreen() {
@@ -87,12 +93,17 @@ export default function PourReportsScreen() {
   const handleSaveEdit = () => {
     setEditError(null);
     if (!editingEntry) return;
+    const hasWorkerWages = (editingEntry.workers?.length ?? 0) > 0;
     if (!editDescription.trim()) {
       setEditError('الرجاء إدخال وصف الصبة');
       return;
     }
-    if (!editCost || isNaN(parseFloat(editCost))) {
+    if (!hasWorkerWages && (!editCost || isNaN(parseFloat(editCost)))) {
       setEditError('الرجاء إدخال تكلفة صحيحة');
+      return;
+    }
+    if (!hasWorkerWages && (!editNumWorkers || !Number.isFinite(Number(editNumWorkers)) || Number(editNumWorkers) < 0)) {
+      setEditError('الرجاء إدخال عدد العمال بصورة صحيحة');
       return;
     }
     updateMutation.mutate(
@@ -100,8 +111,12 @@ export default function PourReportsScreen() {
         id: editingEntry.id,
         data: {
           description: editDescription.trim(),
-          numWorkers: editNumWorkers ? parseInt(editNumWorkers, 10) : undefined,
-          cost: parseFloat(editCost),
+          ...(hasWorkerWages
+            ? {}
+            : {
+                numWorkers: Number(editNumWorkers),
+                cost: parseFloat(editCost),
+              }),
         },
       },
       {
@@ -265,6 +280,19 @@ export default function PourReportsScreen() {
               <View style={{ flexDirection: 'row', gap: 12, marginTop: 4 }}>
                 <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground }}>عمال: {item.numWorkers}</Text>
               </View>
+              {!!item.workers?.length && (
+                <View style={[styles.workerBreakdown, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                  <Text style={[styles.workerBreakdownTitle, { color: colors.mutedForeground }]}>تفاصيل الأجور اليومية</Text>
+                  {item.workers.map((worker) => (
+                    <View key={worker.id} style={styles.workerWageRow}>
+                      <Text style={[styles.workerWageName, { color: colors.foreground }]}>{worker.craftsmanName}</Text>
+                      <Text style={[styles.workerWageAmount, { color: colors.mutedForeground }]}>
+                        {formatJOD(worker.dailyWage)} / يوم
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              )}
               <View style={{ marginTop: 6, alignSelf: 'flex-start' }}>
                 <Text style={{ fontFamily: 'Cairo_600SemiBold', fontSize: 11, color: item.status === 'submitted' ? '#10B981' : colors.mutedForeground, backgroundColor: item.status === 'submitted' ? '#10B9811A' : colors.muted, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 }}>
                   {item.status === 'submitted' ? 'معتمد' : 'مسودة'}
@@ -330,27 +358,46 @@ export default function PourReportsScreen() {
             />
           </View>
 
-          <View style={{ marginBottom: 16 }}>
-            <Text style={[styles.label, { color: colors.foreground }]}>عدد العمال</Text>
-            <TextInput
-              style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-              value={editNumWorkers}
-              onChangeText={setEditNumWorkers}
-              keyboardType="number-pad"
-              textAlign="right"
-            />
-          </View>
+          {!!editingEntry?.workers?.length ? (
+            <View style={[styles.workerBreakdown, { backgroundColor: colors.card, borderColor: colors.border, marginBottom: 16 }]}>
+              <Text style={[styles.workerBreakdownTitle, { color: colors.mutedForeground }]}>أجور العمال المسجلة</Text>
+              {editingEntry.workers.map((worker) => (
+                <View key={worker.id} style={styles.workerWageRow}>
+                  <Text style={[styles.workerWageName, { color: colors.foreground }]}>{worker.craftsmanName}</Text>
+                  <Text style={[styles.workerWageAmount, { color: colors.mutedForeground }]}>
+                    {formatJOD(worker.dailyWage)} / يوم
+                  </Text>
+                </View>
+              ))}
+              <Text style={[styles.wageSummary, { color: colors.primary }]}>
+                إجمالي الصبة: {formatJOD(editingEntry.workers.reduce((sum, worker) => sum + worker.dailyWage, 0) * editingEntry.numDays)}
+              </Text>
+            </View>
+          ) : (
+            <>
+              <View style={{ marginBottom: 16 }}>
+                <Text style={[styles.label, { color: colors.foreground }]}>عدد العمال</Text>
+                <TextInput
+                  style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                  value={editNumWorkers}
+                  onChangeText={setEditNumWorkers}
+                  keyboardType="number-pad"
+                  textAlign="right"
+                />
+              </View>
 
-          <View style={{ marginBottom: 16 }}>
-            <Text style={[styles.label, { color: colors.foreground }]}>التكلفة (د.أ) *</Text>
-            <TextInput
-              style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-              value={editCost}
-              onChangeText={setEditCost}
-              keyboardType="decimal-pad"
-              textAlign="right"
-            />
-          </View>
+              <View style={{ marginBottom: 16 }}>
+                <Text style={[styles.label, { color: colors.foreground }]}>التكلفة (د.أ) *</Text>
+                <TextInput
+                  style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                  value={editCost}
+                  onChangeText={setEditCost}
+                  keyboardType="decimal-pad"
+                  textAlign="right"
+                />
+              </View>
+            </>
+          )}
 
           {editError && (
             <Text style={[styles.errorText, { color: colors.destructive }]}>{editError}</Text>
@@ -401,6 +448,12 @@ const styles = StyleSheet.create({
   transactionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15, flex: 1, textAlign: 'left' },
   transactionAmount: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
   transactionSubtitle: { fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'left' },
+  workerBreakdown: { borderWidth: 1, borderRadius: 10, padding: 10, marginTop: 8 },
+  workerBreakdownTitle: { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginBottom: 6 },
+  workerWageRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 3, gap: 8 },
+  workerWageName: { flex: 1, fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'left' },
+  workerWageAmount: { fontFamily: 'Cairo_400Regular', fontSize: 12 },
+  wageSummary: { fontFamily: 'Cairo_700Bold', fontSize: 13, marginTop: 8 },
   emptyState: { alignItems: 'center', paddingVertical: 64 },
   emptyTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18 },
   actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1 },

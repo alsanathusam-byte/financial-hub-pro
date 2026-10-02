@@ -394,6 +394,12 @@ export const GetProjectSummaryResponse = zod.object({
   "numDays": zod.number(),
   "numWorkers": zod.number(),
   "cost": zod.number(),
+  "workers": zod.array(zod.object({
+  "id": zod.int(),
+  "craftsmanId": zod.int(),
+  "craftsmanName": zod.string(),
+  "dailyWage": zod.number()
+})),
   "description": zod.string(),
   "status": zod.enum(['draft', 'submitted']),
   "movedToCosts": zod.boolean(),
@@ -1111,6 +1117,12 @@ export const ListPourEntriesResponseItem = zod.object({
   "numDays": zod.number(),
   "numWorkers": zod.number(),
   "cost": zod.number(),
+  "workers": zod.array(zod.object({
+  "id": zod.int(),
+  "craftsmanId": zod.int(),
+  "craftsmanName": zod.string(),
+  "dailyWage": zod.number()
+})),
   "description": zod.string(),
   "status": zod.enum(['draft', 'submitted']),
   "movedToCosts": zod.boolean(),
@@ -1124,12 +1136,22 @@ export const ListPourEntriesResponse = zod.array(ListPourEntriesResponseItem)
 /**
  * @summary Create pour entry
  */
+
+export const createPourEntryBodyWorkersItemDailyWageMin = 0.001;
+
+
+
+
 export const CreatePourEntryBody = zod.object({
   "date": zod.string(),
   "projectId": zod.int(),
   "numDays": zod.number(),
-  "numWorkers": zod.number(),
-  "cost": zod.number(),
+  "numWorkers": zod.number().optional(),
+  "cost": zod.number().optional(),
+  "workers": zod.array(zod.object({
+  "craftsmanId": zod.int().min(1),
+  "dailyWage": zod.number().min(createPourEntryBodyWorkersItemDailyWageMin)
+})).min(1).optional(),
   "description": zod.string(),
   "status": zod.enum(['draft', 'submitted']).optional()
 })
@@ -1142,6 +1164,12 @@ export const CreatePourEntryResponse = zod.object({
   "numDays": zod.number(),
   "numWorkers": zod.number(),
   "cost": zod.number(),
+  "workers": zod.array(zod.object({
+  "id": zod.int(),
+  "craftsmanId": zod.int(),
+  "craftsmanName": zod.string(),
+  "dailyWage": zod.number()
+})),
   "description": zod.string(),
   "status": zod.enum(['draft', 'submitted']),
   "movedToCosts": zod.boolean(),
@@ -1158,12 +1186,22 @@ export const UpdatePourEntryParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+
+export const updatePourEntryBodyWorkersItemDailyWageMin = 0.001;
+
+
+
+
 export const UpdatePourEntryBody = zod.object({
   "date": zod.string().optional(),
   "projectId": zod.int().optional(),
   "numDays": zod.number().optional(),
   "numWorkers": zod.number().optional(),
   "cost": zod.number().optional(),
+  "workers": zod.array(zod.object({
+  "craftsmanId": zod.int().min(1),
+  "dailyWage": zod.number().min(updatePourEntryBodyWorkersItemDailyWageMin)
+})).min(1).optional(),
   "description": zod.string().optional(),
   "status": zod.enum(['draft', 'submitted']).optional()
 })
@@ -1176,6 +1214,12 @@ export const UpdatePourEntryResponse = zod.object({
   "numDays": zod.number(),
   "numWorkers": zod.number(),
   "cost": zod.number(),
+  "workers": zod.array(zod.object({
+  "id": zod.int(),
+  "craftsmanId": zod.int(),
+  "craftsmanName": zod.string(),
+  "dailyWage": zod.number()
+})),
   "description": zod.string(),
   "status": zod.enum(['draft', 'submitted']),
   "movedToCosts": zod.boolean(),
@@ -2364,6 +2408,12 @@ export const GetSupervisorReportResponse = zod.object({
   "numDays": zod.number(),
   "numWorkers": zod.number(),
   "cost": zod.number(),
+  "workers": zod.array(zod.object({
+  "id": zod.int(),
+  "craftsmanId": zod.int(),
+  "craftsmanName": zod.string(),
+  "dailyWage": zod.number()
+})),
   "description": zod.string(),
   "status": zod.enum(['draft', 'submitted']),
   "movedToCosts": zod.boolean(),

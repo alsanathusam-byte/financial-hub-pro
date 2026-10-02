@@ -27,7 +27,7 @@ import {
 import { buildEmployeeSalaryReport as buildMonthlyEmployeeSalaryReport } from "../lib/employee-salary-report";
 import { buildPdf, buildXlsx, type ReportTable, type ReportTableSection } from "../lib/exporters";
 import { signExport, verifyExportSig } from "../lib/sign";
-import { lookupNames, toApiFormwork, toApiPour } from "./entries";
+import { loadPourEntryWorkers, lookupNames, toApiFormwork, toApiPour } from "./entries";
 import {
   signedCostAmount,
   toApiCost,
@@ -181,6 +181,7 @@ router.get(
     const costs = await db.select().from(costsTable).where(and(...costConds)).orderBy(desc(costsTable.date));
     const fw = await db.select().from(formworkEntriesTable).where(and(...fwConds)).orderBy(desc(formworkEntriesTable.date));
     const pours = await db.select().from(pourEntriesTable).where(and(...pourConds)).orderBy(desc(pourEntriesTable.date));
+    const pourWorkersByEntry = isOwner ? new Map() : await loadPourEntryWorkers(pours.map((entry) => entry.id));
     const payments = await db.select().from(paymentsTable).where(and(...payConds)).orderBy(desc(paymentsTable.date));
     const supplierPayments = isOwner
       ? []
@@ -214,7 +215,9 @@ router.get(
       totalWithMargin: isOwner ? ownerTotalWithMargin : 0,
       costs: costs.map((c) => toApiCost(c, names)),
       formworkEntries: isOwner ? [] : fw.map((e) => toApiFormwork(e, names)),
-      pourEntries: isOwner ? [] : pours.map((e) => toApiPour(e, names)),
+      pourEntries: isOwner
+        ? []
+        : pours.map((e) => toApiPour(e, names, pourWorkersByEntry.get(e.id) ?? [])),
       payments: isOwner ? [] : payments.map((p) => toApiPayment(p, names)),
       supplierPayments: isOwner
         ? []

@@ -83,6 +83,8 @@ export * from './okResponse';
 export * from './payment';
 export * from './pourEntry';
 export * from './pourEntryStatus';
+export * from './pourEntryWorker';
+export * from './pourEntryWorkerInput';
 export * from './project';
 export * from './projectIdParamParameter';
 export * from './projectStatus';

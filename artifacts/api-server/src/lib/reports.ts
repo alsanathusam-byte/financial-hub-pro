@@ -13,7 +13,7 @@ import {
   suppliersTable,
   supplierPaymentsTable,
 } from "@workspace/db";
-import { lookupNames, toApiFormwork, toApiPour } from "../routes/entries";
+import { loadPourEntryWorkers, lookupNames, toApiFormwork, toApiPour } from "../routes/entries";
 import { signedCostAmount, toApiAccountantPayment, toApiBudget, toApiCost, toApiPayment } from "../routes/finance";
 import { toApiPayment as toApiSupplierPayment } from "../routes/suppliers";
 import { toApiEmployeePayment } from "./employee-salary-report";
@@ -64,6 +64,7 @@ export async function buildSupervisorReport(
     .from(pourEntriesTable)
     .where(pourConds.length ? and(...pourConds) : undefined)
     .orderBy(desc(pourEntriesTable.date));
+  const pourWorkersByEntry = await loadPourEntryWorkers(pourRows.map((entry) => entry.id));
 
   const payConds: SQL[] = [];
   if (filters.from) payConds.push(gte(paymentsTable.date, filters.from));
@@ -128,7 +129,7 @@ export async function buildSupervisorReport(
     remaining: totalWork - totalPaid,
     payments: payRows.map((p) => toApiPayment(p, n)),
     formworkEntries: fwRows.map((e) => toApiFormwork(e, n)),
-    pourEntries: pourRows.map((e) => toApiPour(e, n)),
+    pourEntries: pourRows.map((e) => toApiPour(e, n, pourWorkersByEntry.get(e.id) ?? [])),
     costs: supervisorCosts.map((c) => toApiCost(c, n)),
     workerTotals,
   };

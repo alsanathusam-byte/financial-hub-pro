@@ -226,6 +226,13 @@ export interface FormworkEntry {
   createdAt: string;
 }
 
+export interface PourEntryWorker {
+  id: number;
+  craftsmanId: number;
+  craftsmanName: string;
+  dailyWage: number;
+}
+
 export type PourEntryStatus = typeof PourEntryStatus[keyof typeof PourEntryStatus];
 
 
@@ -242,6 +249,7 @@ export interface PourEntry {
   numDays: number;
   numWorkers: number;
   cost: number;
+  workers: PourEntryWorker[];
   description: string;
   status: PourEntryStatus;
   movedToCosts: boolean;
@@ -399,6 +407,13 @@ export interface UpdateFormworkEntryRequest {
   status?: UpdateFormworkEntryRequestStatus;
 }
 
+export interface PourEntryWorkerInput {
+  /** @minimum 1 */
+  craftsmanId: number;
+  /** @minimum 0.001 */
+  dailyWage: number;
+}
+
 export type CreatePourEntryRequestStatus = typeof CreatePourEntryRequestStatus[keyof typeof CreatePourEntryRequestStatus];
 
 
@@ -411,8 +426,10 @@ export interface CreatePourEntryRequest {
   date: string;
   projectId: number;
   numDays: number;
-  numWorkers: number;
-  cost: number;
+  numWorkers?: number;
+  cost?: number;
+  /** @minItems 1 */
+  workers?: PourEntryWorkerInput[];
   description: string;
   status?: CreatePourEntryRequestStatus;
 }
@@ -431,6 +448,8 @@ export interface UpdatePourEntryRequest {
   numDays?: number;
   numWorkers?: number;
   cost?: number;
+  /** @minItems 1 */
+  workers?: PourEntryWorkerInput[];
   description?: string;
   status?: UpdatePourEntryRequestStatus;
 }

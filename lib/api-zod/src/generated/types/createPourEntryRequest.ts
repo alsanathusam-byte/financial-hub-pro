@@ -6,13 +6,16 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CreatePourEntryRequestStatus } from './createPourEntryRequestStatus';
+import type { PourEntryWorkerInput } from './pourEntryWorkerInput';
 
 export interface CreatePourEntryRequest {
   date: string;
   projectId: number;
   numDays: number;
-  numWorkers: number;
-  cost: number;
+  numWorkers?: number;
+  cost?: number;
+  /** @minItems 1 */
+  workers?: PourEntryWorkerInput[];
   description: string;
   status?: CreatePourEntryRequestStatus;
 }
