@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, Linking, Modal, TextInput, Alert } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { DayPickerDropdown } from '@/components/DayPickerDropdown';
@@ -36,6 +36,14 @@ interface PourEntryItem {
   }>;
 }
 
+interface PourWorkerWageSummary {
+  craftsmanId: number;
+  craftsmanName: string;
+  totalDays: number;
+  totalWage: number;
+  pourCount: number;
+}
+
 export default function PourReportsScreen() {
   const colors = useColors();
   const queryClient = useQueryClient();
@@ -57,6 +65,32 @@ export default function PourReportsScreen() {
   const exportMutation = useExportReport();
   const updateMutation = useUpdatePourEntry();
   const deleteMutation = useDeletePourEntry();
+  const pourEntries = (report?.pourEntries ?? []) as PourEntryItem[];
+  const workerWageSummary = useMemo(() => {
+    const totals = new Map<number, PourWorkerWageSummary>();
+    for (const entry of pourEntries) {
+      if (entry.status !== 'submitted') continue;
+      const days = Number(entry.numDays);
+      if (!Number.isFinite(days) || days <= 0) continue;
+      for (const worker of entry.workers ?? []) {
+        const dailyWage = Number(worker.dailyWage);
+        if (!Number.isFinite(dailyWage) || dailyWage < 0) continue;
+        const total = totals.get(worker.craftsmanId) ?? {
+          craftsmanId: worker.craftsmanId,
+          craftsmanName: worker.craftsmanName,
+          totalDays: 0,
+          totalWage: 0,
+          pourCount: 0,
+        };
+        total.totalDays += days;
+        total.totalWage += dailyWage * days;
+        total.pourCount += 1;
+        totals.set(worker.craftsmanId, total);
+      }
+    }
+    return [...totals.values()].sort((a, b) => a.craftsmanName.localeCompare(b.craftsmanName, 'ar'));
+  }, [pourEntries]);
+  const workerWagePeriodTotal = workerWageSummary.reduce((sum, worker) => sum + worker.totalWage, 0);
 
   // Edit modal state
   const [editModalVisible, setEditModalVisible] = useState(false);
@@ -252,12 +286,60 @@ export default function PourReportsScreen() {
         </View>
       </View>
 
+      <View
+        testID="worker-period-summary"
+        style={[styles.workerSummaryCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+      >
+        <View style={styles.workerSummaryHeader}>
+          <View style={styles.workerSummaryTitleRow}>
+            <Feather name="users" size={18} color={colors.primary} />
+            <Text style={[styles.workerSummaryTitle, { color: colors.foreground }]}>أجور العمال في الفترة</Text>
+          </View>
+          <Text style={[styles.workerSummaryTotal, { color: colors.primary }]}>
+            {formatJOD(workerWagePeriodTotal)}
+          </Text>
+        </View>
+        <Text style={[styles.workerSummaryCaption, { color: colors.mutedForeground }]}>
+          إجمالي الأجور المسجلة في الصبات المعتمدة ضمن المرشحات الحالية
+        </Text>
+        {workerWageSummary.length > 0 ? (
+          <FlatList
+            horizontal
+            data={workerWageSummary}
+            keyExtractor={(worker) => String(worker.craftsmanId)}
+            showsHorizontalScrollIndicator={false}
+            scrollEnabled={workerWageSummary.length > 1}
+            contentContainerStyle={styles.workerSummaryList}
+            renderItem={({ item }) => (
+              <View style={[styles.workerSummaryItem, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                <Text numberOfLines={1} style={[styles.workerSummaryWorkerName, { color: colors.foreground }]}>
+                  {item.craftsmanName}
+                </Text>
+                <Text style={[styles.workerSummaryAmount, { color: colors.primary }]}>{formatJOD(item.totalWage)}</Text>
+                <View style={styles.workerSummaryMetaRow}>
+                  <Text style={[styles.workerSummaryMeta, { color: colors.mutedForeground }]}>
+                    {item.totalDays.toLocaleString('en-US', { maximumFractionDigits: 2 })} يوم
+                  </Text>
+                  <Text style={[styles.workerSummaryMeta, { color: colors.mutedForeground }]}>
+                    {item.pourCount} صبة
+                  </Text>
+                </View>
+              </View>
+            )}
+          />
+        ) : (
+          <Text style={[styles.workerSummaryEmpty, { color: colors.mutedForeground }]}>
+            لا توجد أجور مفصلة لعمال ضمن الصبات المعتمدة في هذه الفترة
+          </Text>
+        )}
+      </View>
+
       <View style={styles.sectionHeader}>
         <Text style={[styles.sectionTitle, { color: colors.foreground }]}>الصبات المسجلة</Text>
       </View>
 
       <FlatList
-        data={report?.pourEntries as PourEntryItem[] | undefined}
+        data={pourEntries}
         keyExtractor={(item) => `pe_${item.id}`}
         contentContainerStyle={styles.listContent}
         onRefresh={refetch}
@@ -448,6 +530,19 @@ const styles = StyleSheet.create({
   transactionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15, flex: 1, textAlign: 'left' },
   transactionAmount: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
   transactionSubtitle: { fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'left' },
+  workerSummaryCard: { marginHorizontal: 16, marginTop: 12, padding: 14, borderWidth: 1, borderRadius: 14 },
+  workerSummaryHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
+  workerSummaryTitleRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  workerSummaryTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15, textAlign: 'left' },
+  workerSummaryTotal: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
+  workerSummaryCaption: { fontFamily: 'Cairo_400Regular', fontSize: 11, marginTop: 4, marginBottom: 10 },
+  workerSummaryList: { gap: 8 },
+  workerSummaryItem: { width: 162, padding: 10, borderWidth: 1, borderRadius: 10 },
+  workerSummaryWorkerName: { fontFamily: 'Cairo_600SemiBold', fontSize: 13, textAlign: 'left' },
+  workerSummaryAmount: { fontFamily: 'Cairo_700Bold', fontSize: 16, marginTop: 5 },
+  workerSummaryMetaRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
+  workerSummaryMeta: { fontFamily: 'Cairo_400Regular', fontSize: 11 },
+  workerSummaryEmpty: { fontFamily: 'Cairo_400Regular', fontSize: 12, paddingVertical: 6 },
   workerBreakdown: { borderWidth: 1, borderRadius: 10, padding: 10, marginTop: 8 },
   workerBreakdownTitle: { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginBottom: 6 },
   workerWageRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 3, gap: 8 },
