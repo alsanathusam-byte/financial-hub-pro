@@ -76,12 +76,13 @@ async function hasValidPourWorkers(
   return matchingWorkers.length === ids.length;
 }
 
-function pourWorkersCost(
+export function calculatePourEntryCost(
   numDays: number,
   workers: Array<{ dailyWage: number | string }>,
+  extraCost: number | string = 0,
 ): number {
   const dailyTotal = workers.reduce((sum, worker) => sum + Number(worker.dailyWage), 0);
-  return Number((dailyTotal * numDays).toFixed(3));
+  return Number((dailyTotal * numDays + Number(extraCost)).toFixed(3));
 }
 
 function formatEntryAmount(amount: number): string {
@@ -95,6 +96,19 @@ function formworkAmount(days: number | string, dailyWage: number | string, extra
 function entryLogDescription(label: string, amount: number, description?: string | null): string {
   const trimmedDescription = description?.trim();
   return `${label} (${formatEntryAmount(amount)})${trimmedDescription ? ` — الوصف: ${trimmedDescription}` : ""}`;
+}
+
+function pourEntryLogDescription(
+  label: string,
+  totalCost: number,
+  description: string | null | undefined,
+  extraCost: number | string,
+  extraDescription: string | null | undefined,
+): string {
+  const base = entryLogDescription(label, totalCost, description);
+  const trimmedExtraDescription = extraDescription?.trim();
+  if (Number(extraCost) <= 0 && !trimmedExtraDescription) return base;
+  return `${base} — مصروف إضافي (${formatEntryAmount(Number(extraCost))})${trimmedExtraDescription ? `: ${trimmedExtraDescription}` : ""}`;
 }
 
 export async function lookupNames(): Promise<{
@@ -150,6 +164,8 @@ export function toApiPour(
     numDays: Number(e.numDays),
     numWorkers: Number(e.numWorkers),
     cost: Number(e.cost),
+    extraCost: Number(e.extraCost),
+    extraDescription: e.extraDescription,
     workers,
     description: e.description,
     status: e.status,
@@ -403,7 +419,11 @@ router.post("/pour-entries", async (req: AuthedRequest, res: Response): Promise<
   }
 
   const numWorkers = d.workers?.length ?? d.numWorkers!;
-  const cost = d.workers ? pourWorkersCost(d.numDays, d.workers) : d.cost!;
+  const extraCost = d.extraCost ?? 0;
+  const extraDescription = d.extraDescription?.trim() || null;
+  const cost = d.workers
+    ? calculatePourEntryCost(d.numDays, d.workers, extraCost)
+    : Number((d.cost! + extraCost).toFixed(3));
   const row = await db.transaction(async (tx) => {
     const [created] = await tx
       .insert(pourEntriesTable)
@@ -413,6 +433,8 @@ router.post("/pour-entries", async (req: AuthedRequest, res: Response): Promise<
         numDays: String(d.numDays),
         numWorkers: String(numWorkers),
         cost: String(cost),
+        extraCost: String(extraCost),
+        extraDescription,
         description: d.description,
         status: d.status ?? "submitted",
         createdBy: req.user!.id,
@@ -434,7 +456,7 @@ router.post("/pour-entries", async (req: AuthedRequest, res: Response): Promise<
     "create",
     "pour_entry",
     row!.id,
-    entryLogDescription(`إدخال أعمال صب بتاريخ ${d.date}`, cost, d.description),
+    pourEntryLogDescription(`إدخال أعمال صب بتاريخ ${d.date}`, cost, d.description, extraCost, extraDescription),
   );
   const names = await lookupNames();
   const workersByEntry = await loadPourEntryWorkers([row.id]);
@@ -476,17 +498,22 @@ router.patch("/pour-entries/:id", async (req: AuthedRequest, res: Response): Pro
     const nextNumWorkers = usesWorkerWages
       ? nextWorkers.length
       : d.numWorkers ?? Number(existing.numWorkers);
+    const nextExtraCost = d.extraCost ?? Number(existing.extraCost);
     const nextCost = usesWorkerWages
-      ? pourWorkersCost(nextNumDays, nextWorkers)
+      ? calculatePourEntryCost(nextNumDays, nextWorkers, nextExtraCost)
+      : d.extraCost !== undefined && d.cost === undefined
+        ? Number((Number(existing.cost) - Number(existing.extraCost) + nextExtraCost).toFixed(3))
       : d.cost ?? Number(existing.cost);
     const update: Record<string, unknown> = {
       numDays: String(nextNumDays),
       numWorkers: String(nextNumWorkers),
       cost: String(nextCost),
+      extraCost: String(nextExtraCost),
     };
     if (d.date !== undefined) update["date"] = d.date;
     if (d.projectId !== undefined) update["projectId"] = d.projectId;
     if (d.description !== undefined) update["description"] = d.description;
+    if (d.extraDescription !== undefined) update["extraDescription"] = d.extraDescription?.trim() || null;
     if (d.status !== undefined) update["status"] = d.status;
     const [updated] = await tx
       .update(pourEntriesTable)
@@ -520,7 +547,13 @@ router.patch("/pour-entries/:id", async (req: AuthedRequest, res: Response): Pro
     "update",
     "pour_entry",
     id,
-    entryLogDescription(`تعديل أعمال صب بتاريخ ${row.date}`, Number(row.cost), row.description),
+    pourEntryLogDescription(
+      `تعديل أعمال صب بتاريخ ${row.date}`,
+      Number(row.cost),
+      row.description,
+      row.extraCost,
+      row.extraDescription,
+    ),
   );
   const names = await lookupNames();
   const workersByEntry = await loadPourEntryWorkers([row.id]);

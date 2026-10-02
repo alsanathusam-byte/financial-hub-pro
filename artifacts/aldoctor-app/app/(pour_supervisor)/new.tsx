@@ -40,12 +40,17 @@ export default function NewPourEntry() {
   });
   const [selectedWorkers, setSelectedWorkers] = useState<Record<number, SelectedWorker>>({});
   const [description, setDescription] = useState('');
+  const [extraCost, setExtraCost] = useState('');
+  const [extraDescription, setExtraDescription] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const selectedWorkerList = Object.values(selectedWorkers);
-  const totalCost = Number(
+  const workerCost = Number(
     selectedWorkerList.reduce((sum, worker) => sum + (Number(worker.dailyWage) || 0), 0).toFixed(3),
   );
+  const parsedExtraCost = extraCost.trim() ? Number(extraCost) : 0;
+  const extraCostValue = Number.isFinite(parsedExtraCost) && parsedExtraCost >= 0 ? parsedExtraCost : 0;
+  const totalCost = Number((workerCost + extraCostValue).toFixed(3));
 
   const toggleWorker = (craftsmanId: number) => {
     setSelectedWorkers((current) => {
@@ -78,6 +83,12 @@ export default function NewPourEntry() {
       return;
     }
 
+    const extraExpenseAmount = extraCost.trim() ? Number(extraCost) : 0;
+    if (!Number.isFinite(extraExpenseAmount) || extraExpenseAmount < 0) {
+      setError('أدخل مبلغ المصروف الإضافي بصورة صحيحة');
+      return;
+    }
+
     for (const worker of selectedWorkerList) {
       const wage = Number(worker.dailyWage);
       if (!Number.isFinite(wage) || wage <= 0) {
@@ -99,6 +110,8 @@ export default function NewPourEntry() {
           numDays: 1,
           numWorkers: selectedWorkerList.length,
           cost: totalCost,
+          extraCost: extraExpenseAmount,
+          extraDescription: extraDescription.trim() || undefined,
           workers: selectedWorkerList.map((worker) => ({
             craftsmanId: worker.craftsmanId,
             dailyWage: Number(worker.dailyWage),
@@ -237,10 +250,45 @@ export default function NewPourEntry() {
           )}
         </View>
 
+        <View style={styles.inputGroup}>
+          <Text style={[styles.label, { color: colors.foreground }]}>مصروف إضافي (د.أ) — اختياري</Text>
+          <TextInput
+            testID="pour-extra-cost"
+            style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.input }]}
+            value={extraCost}
+            onChangeText={setExtraCost}
+            keyboardType="decimal-pad"
+            placeholder="0.00"
+            placeholderTextColor={colors.mutedForeground}
+            textAlign="right"
+          />
+        </View>
+
+        <View style={styles.inputGroup}>
+          <Text style={[styles.label, { color: colors.foreground }]}>وصف المصروف — اختياري</Text>
+          <TextInput
+            testID="pour-extra-description"
+            style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.input }]}
+            value={extraDescription}
+            onChangeText={setExtraDescription}
+            placeholder="مثال: نقل أو مياه"
+            placeholderTextColor={colors.mutedForeground}
+            textAlign="right"
+          />
+        </View>
+
         <View style={[styles.totalCard, { backgroundColor: colors.muted, borderColor: colors.border }]}>
-          <Text style={[styles.totalLabel, { color: colors.mutedForeground }]}>إجمالي أجور العمال</Text>
+          <Text style={[styles.totalBreakdown, { color: colors.mutedForeground }]}>
+            أجور العمال: {workerCost.toFixed(2)} د.أ
+          </Text>
+          {extraCostValue > 0 && (
+            <Text style={[styles.totalBreakdown, { color: colors.mutedForeground }]}>
+              مصروف إضافي: {extraCostValue.toFixed(2)} د.أ
+            </Text>
+          )}
+          <Text style={[styles.totalLabel, { color: colors.mutedForeground, marginTop: 4 }]}>إجمالي تكلفة الصبة</Text>
           <Text style={[styles.totalValue, { color: colors.primary }]}>{totalCost.toFixed(2)} د.أ</Text>
-          <Text style={[styles.totalHint, { color: colors.mutedForeground }]}>يُحتسب إجمالي الصبة تلقائيًا من الأجور اليومية</Text>
+          <Text style={[styles.totalHint, { color: colors.mutedForeground }]}>أجور العمال + المصروف الإضافي</Text>
         </View>
 
         {error && (
@@ -282,6 +330,7 @@ const styles = StyleSheet.create({
   manageWorkersButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 6 },
   totalCard: { borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 8, alignItems: 'center' },
   totalLabel: { fontFamily: 'Cairo_400Regular', fontSize: 14 },
+  totalBreakdown: { fontFamily: 'Cairo_400Regular', fontSize: 12 },
   totalValue: { fontFamily: 'Cairo_700Bold', fontSize: 22, marginTop: 4 },
   totalHint: { fontFamily: 'Cairo_400Regular', fontSize: 11, marginTop: 4 },
   button: { height: 52, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },

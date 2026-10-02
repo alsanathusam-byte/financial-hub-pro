@@ -26,6 +26,8 @@ interface PourEntryItem {
   numDays: number;
   numWorkers: number;
   cost: number;
+  extraCost: number;
+  extraDescription?: string | null;
   description: string;
   status: string;
   workers?: Array<{
@@ -375,6 +377,19 @@ export default function PourReportsScreen() {
                   ))}
                 </View>
               )}
+              {(item.extraCost > 0 || item.extraDescription?.trim()) && (
+                <View style={[styles.workerBreakdown, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                  <View style={styles.workerWageRow}>
+                    <Text style={[styles.workerWageName, { color: colors.foreground }]}>مصروف إضافي</Text>
+                    <Text style={[styles.workerWageAmount, { color: colors.primary }]}>{formatJOD(item.extraCost)}</Text>
+                  </View>
+                  {!!item.extraDescription?.trim() && (
+                    <Text style={[styles.transactionSubtitle, { color: colors.mutedForeground, marginTop: 4 }]}>
+                      {item.extraDescription}
+                    </Text>
+                  )}
+                </View>
+              )}
               <View style={{ marginTop: 6, alignSelf: 'flex-start' }}>
                 <Text style={{ fontFamily: 'Cairo_600SemiBold', fontSize: 11, color: item.status === 'submitted' ? '#10B981' : colors.mutedForeground, backgroundColor: item.status === 'submitted' ? '#10B9811A' : colors.muted, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 }}>
                   {item.status === 'submitted' ? 'معتمد' : 'مسودة'}
@@ -451,8 +466,23 @@ export default function PourReportsScreen() {
                   </Text>
                 </View>
               ))}
+              {(editingEntry.extraCost > 0 || editingEntry.extraDescription?.trim()) && (
+                <View style={[styles.workerWageRow, { marginTop: 6 }]}>
+                  <Text style={[styles.workerWageName, { color: colors.foreground }]}>
+                    {editingEntry.extraDescription?.trim()
+                      ? `مصروف إضافي: ${editingEntry.extraDescription}`
+                      : 'مصروف إضافي'}
+                  </Text>
+                  <Text style={[styles.workerWageAmount, { color: colors.mutedForeground }]}>
+                    {formatJOD(editingEntry.extraCost)}
+                  </Text>
+                </View>
+              )}
               <Text style={[styles.wageSummary, { color: colors.primary }]}>
-                إجمالي الصبة: {formatJOD(editingEntry.workers.reduce((sum, worker) => sum + worker.dailyWage, 0) * editingEntry.numDays)}
+                إجمالي الصبة: {formatJOD(
+                  editingEntry.workers.reduce((sum, worker) => sum + worker.dailyWage, 0) * editingEntry.numDays
+                    + editingEntry.extraCost,
+                )}
               </Text>
             </View>
           ) : (

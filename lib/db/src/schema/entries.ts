@@ -26,6 +26,8 @@ export const pourEntriesTable = pgTable("pour_entries", {
   numDays: numeric("num_days", { precision: 8, scale: 2 }).notNull(),
   numWorkers: numeric("num_workers", { precision: 8, scale: 2 }).notNull(),
   cost: numeric("cost", { precision: 12, scale: 3 }).notNull(),
+  extraCost: numeric("extra_cost", { precision: 12, scale: 3 }).notNull().default("0"),
+  extraDescription: text("extra_description"),
   description: text("description").notNull(),
   status: text("status").notNull().default("submitted"),
   movedToCosts: boolean("moved_to_costs").notNull().default(false),

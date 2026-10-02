@@ -183,8 +183,12 @@ describe("transferred work and supervisor accounts", () => {
     assert.equal(pourReport.totalCosts, 0);
     assert.equal(pourReport.totalWork, 40);
     const pourEntries = pourReport.pourEntries as Array<{
+      extraCost: number;
+      extraDescription: string | null;
       workers: Array<{ id: number; craftsmanId: number; craftsmanName: string; dailyWage: number }>;
     }>;
+    assert.equal(pourEntries[0]?.extraCost, 0);
+    assert.equal(pourEntries[0]?.extraDescription, null);
     assert.equal(pourEntries[0]?.workers[0]?.craftsmanId, pourCraftsmanId);
     assert.equal(pourEntries[0]?.workers[0]?.craftsmanName, "Transfer pour worker");
     assert.equal(pourEntries[0]?.workers[0]?.dailyWage, 40);
