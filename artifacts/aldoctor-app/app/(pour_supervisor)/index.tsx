@@ -111,7 +111,17 @@ export default function PourHome() {
             .sort((a, b) => b[0].localeCompare(a[0]))
             .slice(0, 5);
           return days.map(([dateStr, info]) => (
-            <View key={dateStr} style={[styles.listItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Pressable
+              key={dateStr}
+              testID={`pour-day-${dateStr}`}
+              accessibilityRole="button"
+              accessibilityLabel={`عرض صبات يوم ${format(new Date(dateStr), 'dd MMM yyyy', { locale: ar })}`}
+              style={[styles.listItem, { backgroundColor: colors.card, borderColor: colors.border }]}
+              onPress={() => router.push({
+                pathname: '/(pour_supervisor)/reports',
+                params: { from: dateStr, to: dateStr, apply: '1' },
+              })}
+            >
               <View style={styles.listItemIcon}>
                 <Feather name="calendar" size={20} color={colors.primary} />
               </View>
@@ -126,7 +136,8 @@ export default function PourHome() {
               <Text style={[styles.listItemAmount, { color: colors.primary }]}>
                 {formatJOD(info.total)}
               </Text>
-            </View>
+              <Feather name="chevron-left" size={18} color={colors.mutedForeground} style={{ marginRight: 8 }} />
+            </Pressable>
           ));
         })()}
 

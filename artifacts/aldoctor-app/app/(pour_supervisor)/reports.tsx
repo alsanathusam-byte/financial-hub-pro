@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, Modal, TextInput, Alert } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { DayPickerDropdown } from '@/components/DayPickerDropdown';
@@ -11,10 +11,10 @@ import {
   getListPourEntriesQueryKey,
 } from '@workspace/api-client-react';
 import { Feather } from '@expo/vector-icons';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 
 interface PourEntryItem {
   id: number;
@@ -36,22 +36,40 @@ interface PourEntryItem {
   }>;
 }
 
+interface WorkerWageSummary {
+  craftsmanId: number;
+  craftsmanName: string;
+  totalDays: number;
+  totalWage: number;
+  pourCount: number;
+}
+
 export default function PourReportsScreen() {
   const colors = useColors();
   const queryClient = useQueryClient();
   const router = useRouter();
+  const { from: routeFrom, to: routeTo, apply: autoApply } = useLocalSearchParams<{
+    from?: string;
+    to?: string;
+    apply?: string;
+  }>();
+  const initialFrom = typeof routeFrom === 'string' ? routeFrom : '';
+  const initialTo = typeof routeTo === 'string' ? routeTo : '';
 
   // Draft filter values do not affect the report until the user applies them.
   const [draftProjectId, setDraftProjectId] = useState<number | undefined>(undefined);
-  const [draftFrom, setDraftFrom] = useState('');
-  const [draftTo, setDraftTo] = useState('');
+  const [draftFrom, setDraftFrom] = useState(initialFrom);
+  const [draftTo, setDraftTo] = useState(initialTo);
   const [filterError, setFilterError] = useState<string | null>(null);
-  const [hasAppliedFilters, setHasAppliedFilters] = useState(false);
+  const [hasAppliedFilters, setHasAppliedFilters] = useState(autoApply === '1');
   const [appliedFilters, setAppliedFilters] = useState<{
     projectId?: number;
     from?: string;
     to?: string;
-  }>({});
+  }>({
+    ...(initialFrom ? { from: initialFrom } : {}),
+    ...(initialTo ? { to: initialTo } : {}),
+  });
 
   const params: Record<string, any> = {};
   if (appliedFilters.projectId) params.projectId = appliedFilters.projectId;
@@ -73,6 +91,34 @@ export default function PourReportsScreen() {
   const deleteMutation = useDeletePourEntry();
   const visibleReport = hasAppliedFilters ? report : undefined;
   const pourEntries = (visibleReport?.pourEntries ?? []) as PourEntryItem[];
+  const workerWageSummary = useMemo(() => {
+    const totals = new Map<number, WorkerWageSummary>();
+    for (const entry of pourEntries) {
+      if (entry.status !== 'submitted') continue;
+      const days = Number(entry.numDays);
+      if (!Number.isFinite(days) || days <= 0) continue;
+
+      for (const worker of entry.workers ?? []) {
+        const dailyWage = Number(worker.dailyWage);
+        if (!Number.isFinite(dailyWage) || dailyWage < 0) continue;
+
+        const total = totals.get(worker.craftsmanId) ?? {
+          craftsmanId: worker.craftsmanId,
+          craftsmanName: worker.craftsmanName,
+          totalDays: 0,
+          totalWage: 0,
+          pourCount: 0,
+        };
+        total.totalDays += days;
+        total.totalWage += dailyWage * days;
+        total.pourCount += 1;
+        totals.set(worker.craftsmanId, total);
+      }
+    }
+
+    return [...totals.values()].sort((a, b) => a.craftsmanName.localeCompare(b.craftsmanName, 'ar'));
+  }, [pourEntries]);
+  const totalWorkerWages = workerWageSummary.reduce((sum, worker) => sum + worker.totalWage, 0);
 
   // Edit modal state
   const [editModalVisible, setEditModalVisible] = useState(false);
@@ -299,16 +345,60 @@ export default function PourReportsScreen() {
         <Feather name="chevron-left" size={18} color={colors.mutedForeground} />
       </Pressable>
 
-      {hasAppliedFilters && (
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>الصبات المسجلة</Text>
-        </View>
-      )}
-
       <FlatList
         data={pourEntries}
         keyExtractor={(item) => `pe_${item.id}`}
         contentContainerStyle={styles.listContent}
+        ListHeaderComponent={hasAppliedFilters ? (
+          <View>
+            <View style={[styles.workerReportCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={styles.workerReportHeader}>
+                <View style={[styles.wageReportIcon, { backgroundColor: colors.primary + '15' }]}>
+                  <Feather name="users" size={18} color={colors.primary} />
+                </View>
+                <View style={styles.wageReportCopy}>
+                  <Text style={[styles.wageReportTitle, { color: colors.foreground }]}>مستحقات العمال</Text>
+                  <Text style={[styles.wageReportCaption, { color: colors.mutedForeground }]}>
+                    أجور الصبات المعتمدة حسب الفلاتر المطبّقة، دون خصم الدفعات
+                  </Text>
+                </View>
+              </View>
+              <View style={[styles.workerReportTotal, { borderTopColor: colors.border }]}>
+                <Text style={[styles.workerReportTotalLabel, { color: colors.mutedForeground }]}>الإجمالي</Text>
+                <Text testID="filtered-worker-wages-total" style={[styles.workerReportTotalAmount, { color: colors.primary }]}>
+                  {formatJOD(totalWorkerWages)}
+                </Text>
+              </View>
+              {workerWageSummary.length > 0 ? (
+                <View style={styles.workerReportList}>
+                  {workerWageSummary.map((worker) => (
+                    <View key={worker.craftsmanId} style={[styles.workerWageRow, styles.workerReportRow, { borderTopColor: colors.border }]}>
+                      <View style={styles.workerReportWorker}>
+                        <Text style={[styles.workerWageName, { color: colors.foreground }]}>{worker.craftsmanName}</Text>
+                        <Text style={[styles.workerReportMeta, { color: colors.mutedForeground }]}>
+                          {worker.totalDays.toLocaleString('en-US', { maximumFractionDigits: 2 })} يوم • {worker.pourCount} صبة
+                        </Text>
+                      </View>
+                      <Text style={[styles.workerWageAmount, { color: colors.foreground }]}>{formatJOD(worker.totalWage)}</Text>
+                    </View>
+                  ))}
+                </View>
+              ) : (
+                <Text style={[styles.workerReportEmpty, { color: colors.mutedForeground }]}>
+                  لا توجد أجور عمال مسجلة في الصبات المعتمدة ضمن هذه الفلاتر
+                </Text>
+              )}
+            </View>
+            <View style={styles.sectionHeader}>
+              <Text style={[styles.sectionTitle, { color: colors.foreground }]}>الصبات المسجلة</Text>
+              {appliedFilters.from && appliedFilters.from === appliedFilters.to && (
+                <Text style={[styles.sectionDate, { color: colors.mutedForeground }]}>
+                  {format(parseISO(appliedFilters.from), 'dd MMM yyyy', { locale: ar })}
+                </Text>
+              )}
+            </View>
+          </View>
+        ) : null}
         onRefresh={() => {
           if (hasAppliedFilters) refetch();
         }}
@@ -535,8 +625,19 @@ const styles = StyleSheet.create({
   wageReportCopy: { flex: 1 },
   wageReportTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15, textAlign: 'left' },
   wageReportCaption: { fontFamily: 'Cairo_400Regular', fontSize: 12, marginTop: 2, textAlign: 'left' },
-  sectionHeader: { padding: 16, paddingBottom: 0 },
+  workerReportCard: { marginBottom: 4, padding: 14, borderWidth: 1, borderRadius: 14 },
+  workerReportHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  workerReportTotal: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, marginTop: 12, paddingTop: 10 },
+  workerReportTotalLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
+  workerReportTotalAmount: { fontFamily: 'Cairo_700Bold', fontSize: 17 },
+  workerReportList: { marginTop: 4 },
+  workerReportRow: { borderTopWidth: 1, paddingVertical: 7 },
+  workerReportWorker: { flex: 1 },
+  workerReportMeta: { fontFamily: 'Cairo_400Regular', fontSize: 11, marginTop: 1 },
+  workerReportEmpty: { fontFamily: 'Cairo_400Regular', fontSize: 12, marginTop: 8, textAlign: 'left' },
+  sectionHeader: { paddingHorizontal: 4, paddingTop: 14, paddingBottom: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
+  sectionDate: { fontFamily: 'Cairo_400Regular', fontSize: 12 },
   listContent: { padding: 16, paddingBottom: 40 },
   transactionCard: { flexDirection: 'row', padding: 16, borderWidth: 1, borderRadius: 12, marginBottom: 12, alignItems: 'flex-start' },
   iconContainer: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center', marginLeft: 12 },
