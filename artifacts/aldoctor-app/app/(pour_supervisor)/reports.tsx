@@ -1,15 +1,12 @@
-import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, Linking, Modal, TextInput, Alert } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, Modal, TextInput, Alert } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { DayPickerDropdown } from '@/components/DayPickerDropdown';
 import {
   useGetSupervisorReport,
-  useExportReport,
   useUpdatePourEntry,
   useDeletePourEntry,
   useListProjects,
-  ExportRequestReportType,
-  ExportRequestFormat,
   getGetSupervisorReportQueryKey,
   getListPourEntriesQueryKey,
 } from '@workspace/api-client-react';
@@ -17,6 +14,7 @@ import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
 
 interface PourEntryItem {
   id: number;
@@ -38,61 +36,43 @@ interface PourEntryItem {
   }>;
 }
 
-interface PourWorkerWageSummary {
-  craftsmanId: number;
-  craftsmanName: string;
-  totalDays: number;
-  totalWage: number;
-  pourCount: number;
-}
-
 export default function PourReportsScreen() {
   const colors = useColors();
   const queryClient = useQueryClient();
+  const router = useRouter();
 
-  // Filters
-  const [filterProjectId, setFilterProjectId] = useState<number | undefined>(undefined);
-  const [filterFrom, setFilterFrom] = useState('');
-  const [filterTo, setFilterTo] = useState('');
+  // Draft filter values do not affect the report until the user applies them.
+  const [draftProjectId, setDraftProjectId] = useState<number | undefined>(undefined);
+  const [draftFrom, setDraftFrom] = useState('');
+  const [draftTo, setDraftTo] = useState('');
+  const [filterError, setFilterError] = useState<string | null>(null);
+  const [hasAppliedFilters, setHasAppliedFilters] = useState(false);
+  const [appliedFilters, setAppliedFilters] = useState<{
+    projectId?: number;
+    from?: string;
+    to?: string;
+  }>({});
 
   const params: Record<string, any> = {};
-  if (filterProjectId) params.projectId = filterProjectId;
-  if (filterFrom) params.from = filterFrom;
-  if (filterTo) params.to = filterTo;
+  if (appliedFilters.projectId) params.projectId = appliedFilters.projectId;
+  if (appliedFilters.from) params.from = appliedFilters.from;
+  if (appliedFilters.to) params.to = appliedFilters.to;
 
-  const { data: report, isLoading, refetch, isRefetching } = useGetSupervisorReport(
-    Object.keys(params).length > 0 ? params : undefined
+  const queryParams = Object.keys(params).length > 0 ? params : undefined;
+  const { data: report, isLoading, refetch, isRefetching, error } = useGetSupervisorReport(
+    queryParams,
+    {
+      query: {
+        enabled: hasAppliedFilters,
+        queryKey: getGetSupervisorReportQueryKey(queryParams),
+      },
+    },
   );
   const { data: projects } = useListProjects();
-  const exportMutation = useExportReport();
   const updateMutation = useUpdatePourEntry();
   const deleteMutation = useDeletePourEntry();
-  const pourEntries = (report?.pourEntries ?? []) as PourEntryItem[];
-  const workerWageSummary = useMemo(() => {
-    const totals = new Map<number, PourWorkerWageSummary>();
-    for (const entry of pourEntries) {
-      if (entry.status !== 'submitted') continue;
-      const days = Number(entry.numDays);
-      if (!Number.isFinite(days) || days <= 0) continue;
-      for (const worker of entry.workers ?? []) {
-        const dailyWage = Number(worker.dailyWage);
-        if (!Number.isFinite(dailyWage) || dailyWage < 0) continue;
-        const total = totals.get(worker.craftsmanId) ?? {
-          craftsmanId: worker.craftsmanId,
-          craftsmanName: worker.craftsmanName,
-          totalDays: 0,
-          totalWage: 0,
-          pourCount: 0,
-        };
-        total.totalDays += days;
-        total.totalWage += dailyWage * days;
-        total.pourCount += 1;
-        totals.set(worker.craftsmanId, total);
-      }
-    }
-    return [...totals.values()].sort((a, b) => a.craftsmanName.localeCompare(b.craftsmanName, 'ar'));
-  }, [pourEntries]);
-  const workerWagePeriodTotal = workerWageSummary.reduce((sum, worker) => sum + worker.totalWage, 0);
+  const visibleReport = hasAppliedFilters ? report : undefined;
+  const pourEntries = (visibleReport?.pourEntries ?? []) as PourEntryItem[];
 
   // Edit modal state
   const [editModalVisible, setEditModalVisible] = useState(false);
@@ -106,15 +86,19 @@ export default function PourReportsScreen() {
     return `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
   };
 
-  const handleExport = (formatType: ExportRequestFormat) => {
-    exportMutation.mutate(
-      { data: { reportType: 'supervisor' as ExportRequestReportType, format: formatType } },
-      {
-        onSuccess: (res) => {
-          Linking.openURL(res.url);
-        },
-      }
-    );
+  const handleApplyFilters = () => {
+    if (draftFrom && draftTo && draftFrom > draftTo) {
+      setFilterError('تاريخ البداية يجب أن يكون قبل تاريخ النهاية أو مساويًا له');
+      return;
+    }
+
+    setFilterError(null);
+    setAppliedFilters({
+      ...(draftProjectId ? { projectId: draftProjectId } : {}),
+      ...(draftFrom ? { from: draftFrom } : {}),
+      ...(draftTo ? { to: draftTo } : {}),
+    });
+    setHasAppliedFilters(true);
   };
 
   const openEditModal = (item: PourEntryItem) => {
@@ -188,7 +172,7 @@ export default function PourReportsScreen() {
     ]);
   };
 
-  if (isLoading) {
+  if (hasAppliedFilters && isLoading) {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>
         <ActivityIndicator size="large" color={colors.primary} />
@@ -198,47 +182,49 @@ export default function PourReportsScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Summary + Export */}
-      <View style={[styles.summaryCard, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
-        <View style={styles.summaryRow}>
-          <View style={styles.summaryCol}>
-            <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>إجمالي المنجز</Text>
-            <Text style={[styles.summaryValue, { color: colors.foreground }]}>{formatJOD(report?.totalWork || 0)}</Text>
+      {visibleReport && (
+        <>
+          {/* Summary */}
+          <View style={[styles.summaryCard, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+            <View style={styles.summaryRow}>
+              <View style={styles.summaryCol}>
+                <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>إجمالي المنجز</Text>
+                <Text style={[styles.summaryValue, { color: colors.foreground }]}>{formatJOD(visibleReport.totalWork || 0)}</Text>
+              </View>
+              <View style={styles.summaryCol}>
+                <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>المقبوضات</Text>
+                <Text style={[styles.summaryValue, { color: '#10B981' }]}>{formatJOD(visibleReport.totalPaid || 0)}</Text>
+              </View>
+              <View style={styles.summaryCol}>
+                <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>المتبقي لك</Text>
+                <Text style={[styles.summaryValue, { color: visibleReport.remaining > 0 ? colors.accent : colors.mutedForeground }]}>
+                  {formatJOD(visibleReport.remaining || 0)}
+                </Text>
+              </View>
+            </View>
           </View>
-          <View style={styles.summaryCol}>
-            <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>المقبوضات</Text>
-            <Text style={[styles.summaryValue, { color: '#10B981' }]}>{formatJOD(report?.totalPaid || 0)}</Text>
-          </View>
-          <View style={styles.summaryCol}>
-            <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>المتبقي لك</Text>
-            <Text style={[styles.summaryValue, { color: report && report.remaining > 0 ? colors.accent : colors.mutedForeground }]}>
-              {formatJOD(report?.remaining || 0)}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.exportRow}>
-          <Pressable
-            style={[styles.exportBtn, { backgroundColor: colors.background, borderColor: colors.border }]}
-            onPress={() => handleExport('pdf' as ExportRequestFormat)}
-            disabled={exportMutation.isPending}
-          >
-            <Feather name="file-text" size={16} color={colors.primary} />
-            <Text style={[styles.exportText, { color: colors.primary }]}>تصدير PDF</Text>
-          </Pressable>
-          <Pressable
-            style={[styles.exportBtn, { backgroundColor: colors.background, borderColor: colors.border }]}
-            onPress={() => handleExport('xlsx' as ExportRequestFormat)}
-            disabled={exportMutation.isPending}
-          >
-            <Feather name="grid" size={16} color={colors.primary} />
-            <Text style={[styles.exportText, { color: colors.primary }]}>تصدير Excel</Text>
-          </Pressable>
-        </View>
-      </View>
+        </>
+      )}
 
       {/* Filters */}
       <View style={[styles.filterBar, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <View style={styles.filterHeader}>
+          <Text style={[styles.filterTitle, { color: colors.foreground }]}>تصفية التقرير</Text>
+          <Pressable
+            testID="apply-report-filters"
+            style={[styles.filterApplyButton, { backgroundColor: hasAppliedFilters && isRefetching ? colors.muted : colors.primary }]}
+            onPress={handleApplyFilters}
+            disabled={hasAppliedFilters && isRefetching}
+          >
+            {hasAppliedFilters && isRefetching ? (
+              <ActivityIndicator size="small" color={colors.primaryForeground} />
+            ) : (
+              <Feather name="filter" size={16} color={colors.primaryForeground} />
+            )}
+            <Text style={[styles.filterApplyText, { color: colors.primaryForeground }]}>فلترة</Text>
+          </Pressable>
+        </View>
+
         <FlatList
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -250,15 +236,16 @@ export default function PourReportsScreen() {
               style={[
                 styles.filterChip,
                 {
-                  backgroundColor: filterProjectId === item.id ? colors.primary : colors.background,
-                  borderColor: filterProjectId === item.id ? colors.primary : colors.border,
+                  backgroundColor: draftProjectId === item.id ? colors.primary : colors.background,
+                  borderColor: draftProjectId === item.id ? colors.primary : colors.border,
                 },
               ]}
-              onPress={() => setFilterProjectId(item.id as number | undefined)}
+              onPress={() => setDraftProjectId(item.id as number | undefined)}
+              testID={item.id != null ? `report-project-${item.id}` : 'report-project-all'}
             >
               <Text style={[
                 styles.filterChipText,
-                { color: filterProjectId === item.id ? colors.primaryForeground : colors.foreground },
+                { color: draftProjectId === item.id ? colors.primaryForeground : colors.foreground },
               ]}>
                 {item.name}
               </Text>
@@ -270,82 +257,62 @@ export default function PourReportsScreen() {
           <View style={{ flex: 1 }}>
             <Text style={[styles.filterLabel, { color: colors.mutedForeground }]}>من تاريخ</Text>
             <DayPickerDropdown
-              value={filterFrom}
-              onSelect={setFilterFrom}
+              value={draftFrom}
+              onSelect={setDraftFrom}
               placeholder="اختر تاريخ البداية"
-              onClear={() => setFilterFrom('')}
+              onClear={() => setDraftFrom('')}
+              daysBack={3650}
             />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.filterLabel, { color: colors.mutedForeground }]}>إلى تاريخ</Text>
             <DayPickerDropdown
-              value={filterTo}
-              onSelect={setFilterTo}
+              value={draftTo}
+              onSelect={setDraftTo}
               placeholder="اختر تاريخ النهاية"
-              onClear={() => setFilterTo('')}
+              onClear={() => setDraftTo('')}
+              daysBack={3650}
             />
           </View>
         </View>
-      </View>
-
-      <View
-        testID="worker-period-summary"
-        style={[styles.workerSummaryCard, { backgroundColor: colors.card, borderColor: colors.border }]}
-      >
-        <View style={styles.workerSummaryHeader}>
-          <View style={styles.workerSummaryTitleRow}>
-            <Feather name="users" size={18} color={colors.primary} />
-            <Text style={[styles.workerSummaryTitle, { color: colors.foreground }]}>أجور العمال في الفترة</Text>
-          </View>
-          <Text style={[styles.workerSummaryTotal, { color: colors.primary }]}>
-            {formatJOD(workerWagePeriodTotal)}
-          </Text>
-        </View>
-        <Text style={[styles.workerSummaryCaption, { color: colors.mutedForeground }]}>
-          إجمالي الأجور المسجلة في الصبات المعتمدة ضمن المرشحات الحالية
-        </Text>
-        {workerWageSummary.length > 0 ? (
-          <FlatList
-            horizontal
-            data={workerWageSummary}
-            keyExtractor={(worker) => String(worker.craftsmanId)}
-            showsHorizontalScrollIndicator={false}
-            scrollEnabled={workerWageSummary.length > 1}
-            contentContainerStyle={styles.workerSummaryList}
-            renderItem={({ item }) => (
-              <View style={[styles.workerSummaryItem, { backgroundColor: colors.background, borderColor: colors.border }]}>
-                <Text numberOfLines={1} style={[styles.workerSummaryWorkerName, { color: colors.foreground }]}>
-                  {item.craftsmanName}
-                </Text>
-                <Text style={[styles.workerSummaryAmount, { color: colors.primary }]}>{formatJOD(item.totalWage)}</Text>
-                <View style={styles.workerSummaryMetaRow}>
-                  <Text style={[styles.workerSummaryMeta, { color: colors.mutedForeground }]}>
-                    {item.totalDays.toLocaleString('en-US', { maximumFractionDigits: 2 })} يوم
-                  </Text>
-                  <Text style={[styles.workerSummaryMeta, { color: colors.mutedForeground }]}>
-                    {item.pourCount} صبة
-                  </Text>
-                </View>
-              </View>
-            )}
-          />
-        ) : (
-          <Text style={[styles.workerSummaryEmpty, { color: colors.mutedForeground }]}>
-            لا توجد أجور مفصلة لعمال ضمن الصبات المعتمدة في هذه الفترة
+        {filterError && (
+          <Text style={[styles.errorText, { color: colors.destructive, marginTop: 10, marginBottom: 0 }]}>
+            {filterError}
           </Text>
         )}
       </View>
 
-      <View style={styles.sectionHeader}>
-        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>الصبات المسجلة</Text>
-      </View>
+      <Pressable
+        testID="open-worker-wages"
+        style={[styles.wageReportCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+        onPress={() => router.push('/(pour_supervisor)/wages')}
+      >
+        <View style={[styles.wageReportIcon, { backgroundColor: colors.primary + '15' }]}>
+          <Feather name="users" size={18} color={colors.primary} />
+        </View>
+        <View style={styles.wageReportCopy}>
+          <Text style={[styles.wageReportTitle, { color: colors.foreground }]}>مستحقات العمال</Text>
+          <Text style={[styles.wageReportCaption, { color: colors.mutedForeground }]}>
+            عرض أجور عمال الصب خلال فترة محددة
+          </Text>
+        </View>
+        <Feather name="chevron-left" size={18} color={colors.mutedForeground} />
+      </Pressable>
+
+      {hasAppliedFilters && (
+        <View style={styles.sectionHeader}>
+          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>الصبات المسجلة</Text>
+        </View>
+      )}
 
       <FlatList
         data={pourEntries}
         keyExtractor={(item) => `pe_${item.id}`}
         contentContainerStyle={styles.listContent}
-        onRefresh={refetch}
-        refreshing={isRefetching}
+        onRefresh={() => {
+          if (hasAppliedFilters) refetch();
+        }}
+        refreshing={hasAppliedFilters && isRefetching}
         renderItem={({ item }) => (
           <View style={[styles.transactionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={[styles.iconContainer, { backgroundColor: colors.primary + '1A' }]}>
@@ -417,10 +384,24 @@ export default function PourReportsScreen() {
           </View>
         )}
         ListEmptyComponent={
-          <View style={styles.emptyState}>
-            <Feather name="file-text" size={48} color={colors.mutedForeground} style={{ marginBottom: 16 }} />
-            <Text style={[styles.emptyTitle, { color: colors.foreground }]}>لا يوجد صبات</Text>
-          </View>
+          !hasAppliedFilters ? (
+            <View style={styles.emptyState}>
+              <Feather name="filter" size={38} color={colors.mutedForeground} style={{ marginBottom: 12 }} />
+              <Text style={[styles.emptyTitle, { color: colors.foreground }]}>اختر الفلاتر ثم اضغط «فلترة» لعرض التقرير</Text>
+            </View>
+          ) : error && !visibleReport ? (
+            <View style={styles.emptyState}>
+              <Feather name="alert-circle" size={38} color={colors.destructive} style={{ marginBottom: 12 }} />
+              <Text style={[styles.emptyTitle, { color: colors.destructive }]}>
+                {error instanceof Error ? error.message : 'تعذر تحميل التقرير. حاول مرة أخرى.'}
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.emptyState}>
+              <Feather name="file-text" size={48} color={colors.mutedForeground} style={{ marginBottom: 16 }} />
+              <Text style={[styles.emptyTitle, { color: colors.foreground }]}>لا يوجد صبات</Text>
+            </View>
+          )
         }
       />
 
@@ -536,20 +517,24 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   container: { flex: 1 },
   summaryCard: { padding: 20, borderBottomWidth: 1 },
-  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 },
+  summaryRow: { flexDirection: 'row', justifyContent: 'space-between' },
   summaryCol: { alignItems: 'center' },
   summaryLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 13, marginBottom: 4 },
   summaryValue: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
-  exportRow: { flexDirection: 'row', gap: 12 },
-  exportBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10, borderWidth: 1, borderRadius: 8 },
-  exportText: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
   filterBar: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, borderBottomWidth: 1 },
+  filterHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  filterTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
+  filterApplyButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, minWidth: 100, height: 40, paddingHorizontal: 14, borderRadius: 10 },
+  filterApplyText: { fontFamily: 'Cairo_700Bold', fontSize: 14 },
   filterChip: { borderWidth: 1, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16 },
   filterChipText: { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
   dateRangeRow: { flexDirection: 'row', gap: 8, marginTop: 8, alignItems: 'flex-end' },
   filterLabel: { fontFamily: 'Cairo_400Regular', fontSize: 12, marginBottom: 4 },
-  filterInput: { height: 38, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, fontSize: 13, fontFamily: 'Cairo_400Regular' },
-  clearBtn: { width: 38, height: 38, borderRadius: 8, justifyContent: 'center', alignItems: 'center', alignSelf: 'flex-end' },
+  wageReportCard: { marginHorizontal: 16, marginTop: 12, padding: 14, borderWidth: 1, borderRadius: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  wageReportIcon: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
+  wageReportCopy: { flex: 1 },
+  wageReportTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15, textAlign: 'left' },
+  wageReportCaption: { fontFamily: 'Cairo_400Regular', fontSize: 12, marginTop: 2, textAlign: 'left' },
   sectionHeader: { padding: 16, paddingBottom: 0 },
   sectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
   listContent: { padding: 16, paddingBottom: 40 },
@@ -560,19 +545,6 @@ const styles = StyleSheet.create({
   transactionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15, flex: 1, textAlign: 'left' },
   transactionAmount: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
   transactionSubtitle: { fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'left' },
-  workerSummaryCard: { marginHorizontal: 16, marginTop: 12, padding: 14, borderWidth: 1, borderRadius: 14 },
-  workerSummaryHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
-  workerSummaryTitleRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  workerSummaryTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15, textAlign: 'left' },
-  workerSummaryTotal: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
-  workerSummaryCaption: { fontFamily: 'Cairo_400Regular', fontSize: 11, marginTop: 4, marginBottom: 10 },
-  workerSummaryList: { gap: 8 },
-  workerSummaryItem: { width: 162, padding: 10, borderWidth: 1, borderRadius: 10 },
-  workerSummaryWorkerName: { fontFamily: 'Cairo_600SemiBold', fontSize: 13, textAlign: 'left' },
-  workerSummaryAmount: { fontFamily: 'Cairo_700Bold', fontSize: 16, marginTop: 5 },
-  workerSummaryMetaRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
-  workerSummaryMeta: { fontFamily: 'Cairo_400Regular', fontSize: 11 },
-  workerSummaryEmpty: { fontFamily: 'Cairo_400Regular', fontSize: 12, paddingVertical: 6 },
   workerBreakdown: { borderWidth: 1, borderRadius: 10, padding: 10, marginTop: 8 },
   workerBreakdownTitle: { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginBottom: 6 },
   workerWageRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 3, gap: 8 },
