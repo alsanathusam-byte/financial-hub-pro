@@ -249,6 +249,8 @@ export interface PourEntry {
   numDays: number;
   numWorkers: number;
   cost: number;
+  extraCost: number;
+  extraDescription: string | null;
   workers: PourEntryWorker[];
   description: string;
   status: PourEntryStatus;
@@ -428,6 +430,10 @@ export interface CreatePourEntryRequest {
   numDays: number;
   numWorkers?: number;
   cost?: number;
+  /** @minimum 0 */
+  extraCost?: number;
+  /** @maxLength 500 */
+  extraDescription?: string;
   /** @minItems 1 */
   workers?: PourEntryWorkerInput[];
   description: string;
@@ -448,6 +454,10 @@ export interface UpdatePourEntryRequest {
   numDays?: number;
   numWorkers?: number;
   cost?: number;
+  /** @minimum 0 */
+  extraCost?: number;
+  /** @maxLength 500 */
+  extraDescription?: string | null;
   /** @minItems 1 */
   workers?: PourEntryWorkerInput[];
   description?: string;

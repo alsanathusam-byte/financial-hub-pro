@@ -14,6 +14,10 @@ export interface UpdatePourEntryRequest {
   numDays?: number;
   numWorkers?: number;
   cost?: number;
+  /** @minimum 0 */
+  extraCost?: number;
+  /** @maxLength 500 */
+  extraDescription?: string | null;
   /** @minItems 1 */
   workers?: PourEntryWorkerInput[];
   description?: string;

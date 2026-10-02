@@ -1783,6 +1783,8 @@ components:
         numDays: { type: number }
         numWorkers: { type: number }
         cost: { type: number }
+        extraCost: { type: number }
+        extraDescription: { type: string, nullable: true }
         workers:
           type: array
           items:
@@ -1795,7 +1797,7 @@ components:
         createdBy: { type: integer }
         createdByName: { type: string }
         createdAt: { type: string }
-      required: [id, date, projectId, projectName, numDays, numWorkers, cost, workers, description, status, movedToCosts, createdBy, createdByName, createdAt]
+      required: [id, date, projectId, projectName, numDays, numWorkers, cost, extraCost, extraDescription, workers, description, status, movedToCosts, createdBy, createdByName, createdAt]
     PourEntryWorker:
       type: object
       properties:
@@ -1818,6 +1820,8 @@ components:
         numDays: { type: number }
         numWorkers: { type: number }
         cost: { type: number }
+        extraCost: { type: number, minimum: 0 }
+        extraDescription: { type: string, maxLength: 500 }
         workers:
           type: array
           minItems: 1
@@ -1836,6 +1840,8 @@ components:
         numDays: { type: number }
         numWorkers: { type: number }
         cost: { type: number }
+        extraCost: { type: number, minimum: 0 }
+        extraDescription: { type: string, nullable: true, maxLength: 500 }
         workers:
           type: array
           minItems: 1

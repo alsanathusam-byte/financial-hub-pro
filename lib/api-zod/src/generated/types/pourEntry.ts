@@ -16,6 +16,8 @@ export interface PourEntry {
   numDays: number;
   numWorkers: number;
   cost: number;
+  extraCost: number;
+  extraDescription: string | null;
   workers: PourEntryWorker[];
   description: string;
   status: PourEntryStatus;
