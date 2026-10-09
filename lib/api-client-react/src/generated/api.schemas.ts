@@ -27,6 +27,19 @@ export const UserRole = {
   accountant: 'accountant',
   owner: 'owner',
   warehouse_keeper: 'warehouse_keeper',
+  supplier: 'supplier',
+} as const;
+
+export type ManagedUserRole = typeof ManagedUserRole[keyof typeof ManagedUserRole];
+
+
+export const ManagedUserRole = {
+  manager: 'manager',
+  formwork_supervisor: 'formwork_supervisor',
+  pour_supervisor: 'pour_supervisor',
+  accountant: 'accountant',
+  owner: 'owner',
+  warehouse_keeper: 'warehouse_keeper',
 } as const;
 
 export interface LoginRequest {
@@ -47,6 +60,7 @@ export interface User {
   profitMargin: number;
   /** For owners, the projects they can view */
   projectIds: number[];
+  supplierId: number | null;
   active: boolean;
   createdAt: string;
 }
@@ -61,7 +75,7 @@ export interface CreateUserRequest {
   /** @minLength 6 */
   password: string;
   name: string;
-  role: UserRole;
+  role: ManagedUserRole;
   /**
      * @minimum 0
      * @maximum 100
@@ -75,7 +89,7 @@ export interface UpdateUserRequest {
   /** @minLength 6 */
   password?: string;
   name?: string;
-  role?: UserRole;
+  role?: ManagedUserRole;
   /**
      * @minimum 0
      * @maximum 100
@@ -719,9 +733,182 @@ export interface SupplierPaymentUpdate {
   notes?: string;
 }
 
+export interface SupplierAccount {
+  id: number;
+  username: string;
+  active: boolean;
+  projectIds: number[];
+}
+
+export interface SupplierAccountResponse {
+  account: SupplierAccount | null;
+}
+
+export interface SupplierAccountInput {
+  /** @minLength 1 */
+  username: string;
+  /** @minLength 6 */
+  password?: string;
+  /** @items.minimum 1 */
+  projectIds: number[];
+  active?: boolean;
+}
+
+export type SupplierProjectStatus = typeof SupplierProjectStatus[keyof typeof SupplierProjectStatus];
+
+
+export const SupplierProjectStatus = {
+  active: 'active',
+  completed: 'completed',
+  suspended: 'suspended',
+  archived: 'archived',
+} as const;
+
+export interface SupplierProject {
+  id: number;
+  name: string;
+  status: SupplierProjectStatus;
+}
+
+export type SupplierInvoiceSummaryStatus = typeof SupplierInvoiceSummaryStatus[keyof typeof SupplierInvoiceSummaryStatus];
+
+
+export const SupplierInvoiceSummaryStatus = {
+  pending: 'pending',
+  approved: 'approved',
+} as const;
+
+export interface SupplierInvoiceSummary {
+  id: number;
+  supplierId: number;
+  supplierName: string;
+  projectId: number;
+  projectName: string;
+  date: string;
+  description: string;
+  amount: number;
+  status: SupplierInvoiceSummaryStatus;
+  costId: number | null;
+  createdBy: number;
+  createdAt: string;
+}
+
+export interface SupplierInvoiceItemInput {
+  /** @minLength 1 */
+  itemName: string;
+  /** @exclusiveMinimum 0 */
+  quantity: number;
+  /** @minimum 0 */
+  unitPrice: number;
+  printedTotal?: number | null;
+}
+
+export interface SupplierInvoiceGroupInput {
+  invoiceTotal?: number | null;
+  /** @minItems 1 */
+  items: SupplierInvoiceItemInput[];
+}
+
+export interface SupplierInvoiceInput {
+  /** @minimum 1 */
+  projectId: number;
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  date: string;
+  /**
+     * @minLength 1
+     * @maxLength 500
+     */
+  description: string;
+  /**
+     * @maxItems 10
+     * @items.minLength 1
+     */
+  invoicePhotoUrls?: string[];
+  /**
+     * @minItems 1
+     * @maxItems 10
+     */
+  invoiceGroups: SupplierInvoiceGroupInput[];
+}
+
+export interface SupplierInvoiceNegotiationInput {
+  /** @minimum 0 */
+  groupIndex: number;
+  /** @minimum 0 */
+  itemIndex: number;
+  /** @exclusiveMinimum 0 */
+  requestedUnitPrice: number;
+  /**
+     * @minLength 1
+     * @maxLength 2000
+     */
+  message: string;
+}
+
+export type SupplierInvoiceNegotiationResponseAction = typeof SupplierInvoiceNegotiationResponseAction[keyof typeof SupplierInvoiceNegotiationResponseAction];
+
+
+export const SupplierInvoiceNegotiationResponseAction = {
+  accept: 'accept',
+  counteroffer: 'counteroffer',
+} as const;
+
+export interface SupplierInvoiceNegotiationResponse {
+  action: SupplierInvoiceNegotiationResponseAction;
+  /** @exclusiveMinimum 0 */
+  proposedUnitPrice?: number;
+  /**
+     * @minLength 1
+     * @maxLength 2000
+     */
+  message: string;
+}
+
+export interface SupplierInvoiceCounterofferDecision {
+  /** @maxLength 2000 */
+  message?: string;
+}
+
+export interface SupplierInvoiceMessage {
+  id: number;
+  senderId: number;
+  senderName: string;
+  action: string;
+  body: string;
+  unitPrice: number | null;
+  createdAt: string;
+}
+
+export type SupplierInvoiceNegotiationStatus = typeof SupplierInvoiceNegotiationStatus[keyof typeof SupplierInvoiceNegotiationStatus];
+
+
+export const SupplierInvoiceNegotiationStatus = {
+  awaiting_supplier: 'awaiting_supplier',
+  awaiting_manager: 'awaiting_manager',
+  agreed: 'agreed',
+} as const;
+
+export interface SupplierInvoiceNegotiation {
+  id: number;
+  groupIndex: number;
+  itemIndex: number;
+  status: SupplierInvoiceNegotiationStatus;
+  requestedUnitPrice: number | null;
+  proposedUnitPrice: number | null;
+  agreedUnitPrice: number | null;
+  messages: SupplierInvoiceMessage[];
+}
+
+export type SupplierInvoice = SupplierInvoiceSummary & {
+  invoiceGroups: CostInvoiceGroup[];
+  invoicePhotoUrls: string[];
+  negotiations: SupplierInvoiceNegotiation[];
+};
+
 export type SupplierDetails = Supplier & {
   costs: CostEntry[];
   payments: SupplierPayment[];
+  pendingInvoices: SupplierInvoiceSummary[];
 };
 
 export interface Budget {

@@ -10,10 +10,12 @@ import {
   useTransferProjectCost,
   useExportReport, useListCraftsmen, useListUsers, useUpdateUser, useUpdateProject,
   useListCostInquiries, useCreateCostInquiry,
+  useListProjectSupplierInvoices,
   CostEntry, CostInvoiceGroup, CostItem, FormworkEntry, PourEntry, SupplierPayment,
+  SupplierInvoiceSummary,
   ExportRequestReportType, ExportRequestFormat,
 } from '@workspace/api-client-react';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
@@ -117,9 +119,11 @@ export default function ManagerProjectDetails() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const colors = useColors();
   const queryClient = useQueryClient();
+  const router = useRouter();
   const projectId = Number(id);
 
   const { data: summary, isLoading, refetch } = useGetProjectSummary(projectId);
+  const { data: pendingSupplierInvoices = [] } = useListProjectSupplierInvoices(projectId);
   const { data: allCraftsmen } = useListCraftsmen();
   const { data: allUsers }     = useListUsers();
   const { data: inquiries, refetch: refetchInquiries } = useListCostInquiries(projectId);
@@ -1455,6 +1459,35 @@ export default function ManagerProjectDetails() {
               <Text style={[s.laborTotalLabel, { color: colors.mutedForeground }]}>مجموع المصاريف والفواتير</Text>
               <Text style={[s.laborTotalValue, { color: colors.primary }]}>{formatJOD(totalOtherCosts)}</Text>
             </View>
+            {pendingSupplierInvoices.length > 0 ? (
+              <View style={[s.pendingSupplierInvoices, { backgroundColor: colors.accent + '0D', borderColor: colors.accent + '55' }]}>
+                <View style={s.pendingSupplierHeader}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[s.pendingSupplierTitle, { color: colors.foreground }]}>
+                      فواتير الموردين بانتظار المراجعة ({pendingSupplierInvoices.length})
+                    </Text>
+                    <Text style={[s.pendingSupplierHint, { color: colors.mutedForeground }]}>
+                      لا تدخل هذه المبالغ في إجمالي مصاريف المشروع قبل اعتمادها.
+                    </Text>
+                  </View>
+                  <Feather name="clock" size={18} color={colors.accent} />
+                </View>
+                {pendingSupplierInvoices.map((invoice: SupplierInvoiceSummary) => (
+                  <Pressable
+                    key={invoice.id}
+                    onPress={() => router.push({ pathname: '/(manager)/supplier-invoice-review', params: { id: String(invoice.id) } })}
+                    style={[s.pendingSupplierRow, { borderColor: colors.border }]}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={[s.pendingSupplierName, { color: colors.foreground }]} numberOfLines={1}>{invoice.description}</Text>
+                      <Text style={[s.pendingSupplierHint, { color: colors.mutedForeground }]}>{invoice.supplierName} • {invoice.date}</Text>
+                    </View>
+                    <Text style={[s.pendingSupplierAmount, { color: colors.accent }]}>{formatJOD(invoice.amount)}</Text>
+                    <Feather name="chevron-left" size={17} color={colors.mutedForeground} />
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
             {otherCosts.map(cost => (
               <CostCard key={cost.id} cost={cost} colors={colors} formatJOD={formatJOD}
                 onPress={() => setViewingCostDetails(cost)}
@@ -2206,6 +2239,13 @@ const s = StyleSheet.create({
   laborSummaryValue: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
   totalLaborStrip:  { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, borderRadius: 10, borderWidth: 1, marginBottom: 18 },
   expensesTotal:    { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, borderRadius: 10, borderWidth: 1, marginBottom: 16 },
+  pendingSupplierInvoices: { borderWidth: 1, borderRadius: 13, padding: 12, marginBottom: 14 },
+  pendingSupplierHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 7 },
+  pendingSupplierTitle: { fontFamily: 'Cairo_700Bold', fontSize: 13, textAlign: 'right' },
+  pendingSupplierHint: { fontFamily: 'Cairo_400Regular', fontSize: 10, textAlign: 'right', marginTop: 2 },
+  pendingSupplierRow: { minHeight: 54, borderTopWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 7 },
+  pendingSupplierName: { fontFamily: 'Cairo_600SemiBold', fontSize: 12, textAlign: 'right' },
+  pendingSupplierAmount: { fontFamily: 'Cairo_700Bold', fontSize: 11 },
   laborTotalLabel:  { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
   laborTotalValue:  { fontFamily: 'Cairo_700Bold', fontSize: 18 },
   laborSectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, marginTop: 10 },

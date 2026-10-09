@@ -83,11 +83,21 @@ import type {
   ReorderProjectsRequest,
   SupervisorReport,
   Supplier,
+  SupplierAccount,
+  SupplierAccountInput,
+  SupplierAccountResponse,
   SupplierDetails,
   SupplierInput,
+  SupplierInvoice,
+  SupplierInvoiceCounterofferDecision,
+  SupplierInvoiceInput,
+  SupplierInvoiceNegotiationInput,
+  SupplierInvoiceNegotiationResponse,
+  SupplierInvoiceSummary,
   SupplierPayment,
   SupplierPaymentInput,
   SupplierPaymentUpdate,
+  SupplierProject,
   SupplierUpdate,
   TransferProjectCostRequest,
   UpdateAccountantPaymentRequest,
@@ -2218,6 +2228,821 @@ export const useDeleteSupplier = <TError = ErrorType<void>,
       > => {
       return useMutation(getDeleteSupplierMutationOptions(options));
     }
+
+export const getGetSupplierAccountUrl = (id: number,) => {
+
+
+
+
+  return `/api/suppliers/${id}/account`
+}
+
+/**
+ * @summary Get supplier login account and assigned projects (manager only)
+ */
+export const getSupplierAccount = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<SupplierAccountResponse> => {
+
+  return customFetch<SupplierAccountResponse>(getGetSupplierAccountUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSupplierAccountQueryKey = (id: number,) => {
+    return [
+    `/api/suppliers/${id}/account`
+    ] as const;
+    }
+
+
+export const getGetSupplierAccountQueryOptions = <TData = Awaited<ReturnType<typeof getSupplierAccount>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSupplierAccount>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSupplierAccountQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSupplierAccount>>> = ({ signal }) => getSupplierAccount(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSupplierAccount>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetSupplierAccountQueryResult = NonNullable<Awaited<ReturnType<typeof getSupplierAccount>>>
+export type GetSupplierAccountQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get supplier login account and assigned projects (manager only)
+ */
+
+export function useGetSupplierAccount<TData = Awaited<ReturnType<typeof getSupplierAccount>>, TError = ErrorType<unknown>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSupplierAccount>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetSupplierAccountQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSaveSupplierAccountUrl = (id: number,) => {
+
+
+
+
+  return `/api/suppliers/${id}/account`
+}
+
+/**
+ * @summary Create or update a supplier login account and its project access (manager only)
+ */
+export const saveSupplierAccount = async (id: number,
+    supplierAccountInput: SupplierAccountInput, options?: Parameters<typeof customFetch>[1]): Promise<SupplierAccount> => {
+
+  return customFetch<SupplierAccount>(getSaveSupplierAccountUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(supplierAccountInput)
+  }
+);}
+
+
+
+
+
+export const getSaveSupplierAccountMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveSupplierAccount>>, TError,{id: number;data: BodyType<SupplierAccountInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveSupplierAccount>>, TError,{id: number;data: BodyType<SupplierAccountInput>}, TContext> => {
+
+const mutationKey = ['saveSupplierAccount'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveSupplierAccount>>, {id: number;data: BodyType<SupplierAccountInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  saveSupplierAccount(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveSupplierAccountMutationResult = NonNullable<Awaited<ReturnType<typeof saveSupplierAccount>>>
+    export type SaveSupplierAccountMutationBody = BodyType<SupplierAccountInput>
+    export type SaveSupplierAccountMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Create or update a supplier login account and its project access (manager only)
+ */
+export const useSaveSupplierAccount = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveSupplierAccount>>, TError,{id: number;data: BodyType<SupplierAccountInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof saveSupplierAccount>>,
+        TError,
+        {id: number;data: BodyType<SupplierAccountInput>},
+        TContext
+      > => {
+      return useMutation(getSaveSupplierAccountMutationOptions(options));
+    }
+
+export const getListSupplierPortalProjectsUrl = () => {
+
+
+
+
+  return `/api/supplier-portal/projects`
+}
+
+/**
+ * @summary List active projects assigned to the current supplier
+ */
+export const listSupplierPortalProjects = async ( options?: Parameters<typeof customFetch>[1]): Promise<SupplierProject[]> => {
+
+  return customFetch<SupplierProject[]>(getListSupplierPortalProjectsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListSupplierPortalProjectsQueryKey = () => {
+    return [
+    `/api/supplier-portal/projects`
+    ] as const;
+    }
+
+
+export const getListSupplierPortalProjectsQueryOptions = <TData = Awaited<ReturnType<typeof listSupplierPortalProjects>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSupplierPortalProjects>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListSupplierPortalProjectsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSupplierPortalProjects>>> = ({ signal }) => listSupplierPortalProjects({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSupplierPortalProjects>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListSupplierPortalProjectsQueryResult = NonNullable<Awaited<ReturnType<typeof listSupplierPortalProjects>>>
+export type ListSupplierPortalProjectsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List active projects assigned to the current supplier
+ */
+
+export function useListSupplierPortalProjects<TData = Awaited<ReturnType<typeof listSupplierPortalProjects>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSupplierPortalProjects>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListSupplierPortalProjectsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListSupplierPortalInvoicesUrl = () => {
+
+
+
+
+  return `/api/supplier-portal/invoices`
+}
+
+/**
+ * @summary List invoices submitted by the current supplier
+ */
+export const listSupplierPortalInvoices = async ( options?: Parameters<typeof customFetch>[1]): Promise<SupplierInvoiceSummary[]> => {
+
+  return customFetch<SupplierInvoiceSummary[]>(getListSupplierPortalInvoicesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListSupplierPortalInvoicesQueryKey = () => {
+    return [
+    `/api/supplier-portal/invoices`
+    ] as const;
+    }
+
+
+export const getListSupplierPortalInvoicesQueryOptions = <TData = Awaited<ReturnType<typeof listSupplierPortalInvoices>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSupplierPortalInvoices>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListSupplierPortalInvoicesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSupplierPortalInvoices>>> = ({ signal }) => listSupplierPortalInvoices({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSupplierPortalInvoices>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListSupplierPortalInvoicesQueryResult = NonNullable<Awaited<ReturnType<typeof listSupplierPortalInvoices>>>
+export type ListSupplierPortalInvoicesQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List invoices submitted by the current supplier
+ */
+
+export function useListSupplierPortalInvoices<TData = Awaited<ReturnType<typeof listSupplierPortalInvoices>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSupplierPortalInvoices>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListSupplierPortalInvoicesQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateSupplierPortalInvoiceUrl = () => {
+
+
+
+
+  return `/api/supplier-portal/invoices`
+}
+
+/**
+ * @summary Submit an invoice for an assigned active project
+ */
+export const createSupplierPortalInvoice = async (supplierInvoiceInput: SupplierInvoiceInput, options?: Parameters<typeof customFetch>[1]): Promise<SupplierInvoice> => {
+
+  return customFetch<SupplierInvoice>(getCreateSupplierPortalInvoiceUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(supplierInvoiceInput)
+  }
+);}
+
+
+
+
+
+export const getCreateSupplierPortalInvoiceMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSupplierPortalInvoice>>, TError,{data: BodyType<SupplierInvoiceInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createSupplierPortalInvoice>>, TError,{data: BodyType<SupplierInvoiceInput>}, TContext> => {
+
+const mutationKey = ['createSupplierPortalInvoice'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createSupplierPortalInvoice>>, {data: BodyType<SupplierInvoiceInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createSupplierPortalInvoice(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateSupplierPortalInvoiceMutationResult = NonNullable<Awaited<ReturnType<typeof createSupplierPortalInvoice>>>
+    export type CreateSupplierPortalInvoiceMutationBody = BodyType<SupplierInvoiceInput>
+    export type CreateSupplierPortalInvoiceMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Submit an invoice for an assigned active project
+ */
+export const useCreateSupplierPortalInvoice = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSupplierPortalInvoice>>, TError,{data: BodyType<SupplierInvoiceInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createSupplierPortalInvoice>>,
+        TError,
+        {data: BodyType<SupplierInvoiceInput>},
+        TContext
+      > => {
+      return useMutation(getCreateSupplierPortalInvoiceMutationOptions(options));
+    }
+
+export const getGetSupplierInvoiceUrl = (id: number,) => {
+
+
+
+
+  return `/api/supplier-invoices/${id}`
+}
+
+/**
+ * @summary Get a supplier invoice and its negotiation history
+ */
+export const getSupplierInvoice = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<SupplierInvoice> => {
+
+  return customFetch<SupplierInvoice>(getGetSupplierInvoiceUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSupplierInvoiceQueryKey = (id: number,) => {
+    return [
+    `/api/supplier-invoices/${id}`
+    ] as const;
+    }
+
+
+export const getGetSupplierInvoiceQueryOptions = <TData = Awaited<ReturnType<typeof getSupplierInvoice>>, TError = ErrorType<void>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSupplierInvoice>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSupplierInvoiceQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSupplierInvoice>>> = ({ signal }) => getSupplierInvoice(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSupplierInvoice>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetSupplierInvoiceQueryResult = NonNullable<Awaited<ReturnType<typeof getSupplierInvoice>>>
+export type GetSupplierInvoiceQueryError = ErrorType<void>
+
+
+/**
+ * @summary Get a supplier invoice and its negotiation history
+ */
+
+export function useGetSupplierInvoice<TData = Awaited<ReturnType<typeof getSupplierInvoice>>, TError = ErrorType<void>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSupplierInvoice>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetSupplierInvoiceQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getApproveSupplierInvoiceUrl = (id: number,) => {
+
+
+
+
+  return `/api/supplier-invoices/${id}`
+}
+
+/**
+ * @summary Approve a supplier invoice into project costs (manager only)
+ */
+export const approveSupplierInvoice = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<SupplierInvoice> => {
+
+  return customFetch<SupplierInvoice>(getApproveSupplierInvoiceUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getApproveSupplierInvoiceMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveSupplierInvoice>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof approveSupplierInvoice>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['approveSupplierInvoice'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof approveSupplierInvoice>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  approveSupplierInvoice(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApproveSupplierInvoiceMutationResult = NonNullable<Awaited<ReturnType<typeof approveSupplierInvoice>>>
+
+    export type ApproveSupplierInvoiceMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Approve a supplier invoice into project costs (manager only)
+ */
+export const useApproveSupplierInvoice = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveSupplierInvoice>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof approveSupplierInvoice>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getApproveSupplierInvoiceMutationOptions(options));
+    }
+
+export const getRequestSupplierInvoicePriceChangeUrl = (id: number,) => {
+
+
+
+
+  return `/api/supplier-invoices/${id}/negotiations`
+}
+
+/**
+ * @summary Ask a supplier to change a line-item price (manager only)
+ */
+export const requestSupplierInvoicePriceChange = async (id: number,
+    supplierInvoiceNegotiationInput: SupplierInvoiceNegotiationInput, options?: Parameters<typeof customFetch>[1]): Promise<SupplierInvoice> => {
+
+  return customFetch<SupplierInvoice>(getRequestSupplierInvoicePriceChangeUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(supplierInvoiceNegotiationInput)
+  }
+);}
+
+
+
+
+
+export const getRequestSupplierInvoicePriceChangeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestSupplierInvoicePriceChange>>, TError,{id: number;data: BodyType<SupplierInvoiceNegotiationInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestSupplierInvoicePriceChange>>, TError,{id: number;data: BodyType<SupplierInvoiceNegotiationInput>}, TContext> => {
+
+const mutationKey = ['requestSupplierInvoicePriceChange'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestSupplierInvoicePriceChange>>, {id: number;data: BodyType<SupplierInvoiceNegotiationInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  requestSupplierInvoicePriceChange(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestSupplierInvoicePriceChangeMutationResult = NonNullable<Awaited<ReturnType<typeof requestSupplierInvoicePriceChange>>>
+    export type RequestSupplierInvoicePriceChangeMutationBody = BodyType<SupplierInvoiceNegotiationInput>
+    export type RequestSupplierInvoicePriceChangeMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Ask a supplier to change a line-item price (manager only)
+ */
+export const useRequestSupplierInvoicePriceChange = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestSupplierInvoicePriceChange>>, TError,{id: number;data: BodyType<SupplierInvoiceNegotiationInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof requestSupplierInvoicePriceChange>>,
+        TError,
+        {id: number;data: BodyType<SupplierInvoiceNegotiationInput>},
+        TContext
+      > => {
+      return useMutation(getRequestSupplierInvoicePriceChangeMutationOptions(options));
+    }
+
+export const getRespondToSupplierInvoicePriceChangeUrl = (id: number,) => {
+
+
+
+
+  return `/api/supplier-invoice-negotiations/${id}/respond`
+}
+
+/**
+ * @summary Accept the requested price or send a counteroffer (supplier only)
+ */
+export const respondToSupplierInvoicePriceChange = async (id: number,
+    supplierInvoiceNegotiationResponse: SupplierInvoiceNegotiationResponse, options?: Parameters<typeof customFetch>[1]): Promise<SupplierInvoice> => {
+
+  return customFetch<SupplierInvoice>(getRespondToSupplierInvoicePriceChangeUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(supplierInvoiceNegotiationResponse)
+  }
+);}
+
+
+
+
+
+export const getRespondToSupplierInvoicePriceChangeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof respondToSupplierInvoicePriceChange>>, TError,{id: number;data: BodyType<SupplierInvoiceNegotiationResponse>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof respondToSupplierInvoicePriceChange>>, TError,{id: number;data: BodyType<SupplierInvoiceNegotiationResponse>}, TContext> => {
+
+const mutationKey = ['respondToSupplierInvoicePriceChange'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof respondToSupplierInvoicePriceChange>>, {id: number;data: BodyType<SupplierInvoiceNegotiationResponse>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  respondToSupplierInvoicePriceChange(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RespondToSupplierInvoicePriceChangeMutationResult = NonNullable<Awaited<ReturnType<typeof respondToSupplierInvoicePriceChange>>>
+    export type RespondToSupplierInvoicePriceChangeMutationBody = BodyType<SupplierInvoiceNegotiationResponse>
+    export type RespondToSupplierInvoicePriceChangeMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Accept the requested price or send a counteroffer (supplier only)
+ */
+export const useRespondToSupplierInvoicePriceChange = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof respondToSupplierInvoicePriceChange>>, TError,{id: number;data: BodyType<SupplierInvoiceNegotiationResponse>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof respondToSupplierInvoicePriceChange>>,
+        TError,
+        {id: number;data: BodyType<SupplierInvoiceNegotiationResponse>},
+        TContext
+      > => {
+      return useMutation(getRespondToSupplierInvoicePriceChangeMutationOptions(options));
+    }
+
+export const getAcceptSupplierInvoiceCounterofferUrl = (id: number,) => {
+
+
+
+
+  return `/api/supplier-invoice-negotiations/${id}/accept-counteroffer`
+}
+
+/**
+ * @summary Accept a supplier counteroffer (manager only)
+ */
+export const acceptSupplierInvoiceCounteroffer = async (id: number,
+    supplierInvoiceCounterofferDecision?: SupplierInvoiceCounterofferDecision, options?: Parameters<typeof customFetch>[1]): Promise<SupplierInvoice> => {
+
+  return customFetch<SupplierInvoice>(getAcceptSupplierInvoiceCounterofferUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(supplierInvoiceCounterofferDecision)
+  }
+);}
+
+
+
+
+
+export const getAcceptSupplierInvoiceCounterofferMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptSupplierInvoiceCounteroffer>>, TError,{id: number;data?: BodyType<SupplierInvoiceCounterofferDecision>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof acceptSupplierInvoiceCounteroffer>>, TError,{id: number;data?: BodyType<SupplierInvoiceCounterofferDecision>}, TContext> => {
+
+const mutationKey = ['acceptSupplierInvoiceCounteroffer'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof acceptSupplierInvoiceCounteroffer>>, {id: number;data?: BodyType<SupplierInvoiceCounterofferDecision>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  acceptSupplierInvoiceCounteroffer(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AcceptSupplierInvoiceCounterofferMutationResult = NonNullable<Awaited<ReturnType<typeof acceptSupplierInvoiceCounteroffer>>>
+    export type AcceptSupplierInvoiceCounterofferMutationBody = BodyType<SupplierInvoiceCounterofferDecision> | undefined
+    export type AcceptSupplierInvoiceCounterofferMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Accept a supplier counteroffer (manager only)
+ */
+export const useAcceptSupplierInvoiceCounteroffer = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptSupplierInvoiceCounteroffer>>, TError,{id: number;data?: BodyType<SupplierInvoiceCounterofferDecision>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof acceptSupplierInvoiceCounteroffer>>,
+        TError,
+        {id: number;data?: BodyType<SupplierInvoiceCounterofferDecision>},
+        TContext
+      > => {
+      return useMutation(getAcceptSupplierInvoiceCounterofferMutationOptions(options));
+    }
+
+export const getListProjectSupplierInvoicesUrl = (id: number,) => {
+
+
+
+
+  return `/api/projects/${id}/supplier-invoices`
+}
+
+/**
+ * @summary List pending supplier invoices for manager project review
+ */
+export const listProjectSupplierInvoices = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<SupplierInvoiceSummary[]> => {
+
+  return customFetch<SupplierInvoiceSummary[]>(getListProjectSupplierInvoicesUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListProjectSupplierInvoicesQueryKey = (id: number,) => {
+    return [
+    `/api/projects/${id}/supplier-invoices`
+    ] as const;
+    }
+
+
+export const getListProjectSupplierInvoicesQueryOptions = <TData = Awaited<ReturnType<typeof listProjectSupplierInvoices>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listProjectSupplierInvoices>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListProjectSupplierInvoicesQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listProjectSupplierInvoices>>> = ({ signal }) => listProjectSupplierInvoices(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listProjectSupplierInvoices>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListProjectSupplierInvoicesQueryResult = NonNullable<Awaited<ReturnType<typeof listProjectSupplierInvoices>>>
+export type ListProjectSupplierInvoicesQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List pending supplier invoices for manager project review
+ */
+
+export function useListProjectSupplierInvoices<TData = Awaited<ReturnType<typeof listProjectSupplierInvoices>>, TError = ErrorType<unknown>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listProjectSupplierInvoices>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListProjectSupplierInvoicesQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getListSupplierPaymentsUrl = (id: number,
     params?: ListSupplierPaymentsParams,) => {

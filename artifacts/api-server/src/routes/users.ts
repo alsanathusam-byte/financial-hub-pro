@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Response } from "express";
-import { eq } from "drizzle-orm";
+import { eq, ne } from "drizzle-orm";
 import { db, usersTable, userProjectsTable } from "@workspace/db";
 import { CreateUserBody, UpdateUserBody } from "@workspace/api-zod";
 import { hashPassword, requireAuth, requireRole, toApiUser, type AuthedRequest } from "../lib/auth";
@@ -9,7 +9,9 @@ const router: IRouter = Router();
 
 // GET /users: managers + accountants can read the user list
 router.get("/users", requireAuth, requireRole("manager", "accountant"), async (_req: AuthedRequest, res: Response): Promise<void> => {
-  const users = await db.select().from(usersTable).orderBy(usersTable.id);
+  const users = await db.select().from(usersTable)
+    .where(ne(usersTable.role, "supplier"))
+    .orderBy(usersTable.id);
   res.json(await Promise.all(users.map(toApiUser)));
 });
 
@@ -80,6 +82,10 @@ router.patch("/users/:id", requireAuth, requireRole("manager"), async (req: Auth
     res.status(404).json({ message: "المستخدم غير موجود" });
     return;
   }
+  if (existingUser.role === "supplier") {
+    res.status(403).json({ message: "تُدار حسابات الموردين من شاشة المورد المرتبط" });
+    return;
+  }
   const { password, projectIds, profitMargin, ...rest } = parsed.data;
   const update: Record<string, unknown> = { ...rest };
   if (password) update["passwordHash"] = hashPassword(password);
@@ -117,6 +123,15 @@ router.delete("/users/:id", requireAuth, requireRole("manager"), async (req: Aut
   const id = parseInt(String(req.params["id"]), 10);
   if (!Number.isInteger(id)) {
     res.status(400).json({ message: "معرف غير صالح" });
+    return;
+  }
+  const [existingUser] = await db.select().from(usersTable).where(eq(usersTable.id, id));
+  if (!existingUser) {
+    res.status(404).json({ message: "المستخدم غير موجود" });
+    return;
+  }
+  if (existingUser.role === "supplier") {
+    res.status(403).json({ message: "تُدار حسابات الموردين من شاشة المورد المرتبط" });
     return;
   }
   const [user] = await db

@@ -7,9 +7,11 @@
  */
 import type { CostEntry } from './costEntry';
 import type { Supplier } from './supplier';
+import type { SupplierInvoiceSummary } from './supplierInvoiceSummary';
 import type { SupplierPayment } from './supplierPayment';
 
 export type SupplierDetails = Supplier & {
   costs: CostEntry[];
   payments: SupplierPayment[];
+  pendingInvoices: SupplierInvoiceSummary[];
 };

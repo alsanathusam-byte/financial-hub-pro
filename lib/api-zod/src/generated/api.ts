@@ -35,9 +35,10 @@ export const LoginResponse = zod.object({
   "id": zod.int(),
   "username": zod.string(),
   "name": zod.string(),
-  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper']),
+  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper', 'supplier']),
   "profitMargin": zod.number().min(loginResponseUserProfitMarginMin).max(loginResponseUserProfitMarginMax).describe('Owner profit margin percentage'),
   "projectIds": zod.array(zod.int()).describe('For owners, the projects they can view'),
+  "supplierId": zod.int().nullable(),
   "active": zod.boolean(),
   "createdAt": zod.string()
 })
@@ -56,9 +57,10 @@ export const GetMeResponse = zod.object({
   "id": zod.int(),
   "username": zod.string(),
   "name": zod.string(),
-  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper']),
+  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper', 'supplier']),
   "profitMargin": zod.number().min(getMeResponseProfitMarginMin).max(getMeResponseProfitMarginMax).describe('Owner profit margin percentage'),
   "projectIds": zod.array(zod.int()).describe('For owners, the projects they can view'),
+  "supplierId": zod.int().nullable(),
   "active": zod.boolean(),
   "createdAt": zod.string()
 })
@@ -93,9 +95,10 @@ export const ListUsersResponseItem = zod.object({
   "id": zod.int(),
   "username": zod.string(),
   "name": zod.string(),
-  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper']),
+  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper', 'supplier']),
   "profitMargin": zod.number().min(listUsersResponseProfitMarginMin).max(listUsersResponseProfitMarginMax).describe('Owner profit margin percentage'),
   "projectIds": zod.array(zod.int()).describe('For owners, the projects they can view'),
+  "supplierId": zod.int().nullable(),
   "active": zod.boolean(),
   "createdAt": zod.string()
 })
@@ -130,9 +133,10 @@ export const CreateUserResponse = zod.object({
   "id": zod.int(),
   "username": zod.string(),
   "name": zod.string(),
-  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper']),
+  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper', 'supplier']),
   "profitMargin": zod.number().min(createUserResponseProfitMarginMin).max(createUserResponseProfitMarginMax).describe('Owner profit margin percentage'),
   "projectIds": zod.array(zod.int()).describe('For owners, the projects they can view'),
+  "supplierId": zod.int().nullable(),
   "active": zod.boolean(),
   "createdAt": zod.string()
 })
@@ -171,9 +175,10 @@ export const UpdateUserResponse = zod.object({
   "id": zod.int(),
   "username": zod.string(),
   "name": zod.string(),
-  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper']),
+  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper', 'supplier']),
   "profitMargin": zod.number().min(updateUserResponseProfitMarginMin).max(updateUserResponseProfitMarginMax).describe('Owner profit margin percentage'),
   "projectIds": zod.array(zod.int()).describe('For owners, the projects they can view'),
+  "supplierId": zod.int().nullable(),
   "active": zod.boolean(),
   "createdAt": zod.string()
 })
@@ -834,6 +839,20 @@ export const GetSupplierResponse = zod.object({
   "createdBy": zod.int(),
   "createdByName": zod.string(),
   "createdAt": zod.string()
+})),
+  "pendingInvoices": zod.array(zod.object({
+  "id": zod.int(),
+  "supplierId": zod.int(),
+  "supplierName": zod.string(),
+  "projectId": zod.int(),
+  "projectName": zod.string(),
+  "date": zod.string(),
+  "description": zod.string(),
+  "amount": zod.number(),
+  "status": zod.enum(['pending', 'approved']),
+  "costId": zod.int().nullable(),
+  "createdBy": zod.int(),
+  "createdAt": zod.string()
 }))
 }))
 
@@ -881,6 +900,526 @@ export const DeleteSupplierParams = zod.object({
 export const DeleteSupplierResponse = zod.object({
   "ok": zod.boolean()
 })
+
+
+/**
+ * @summary Get supplier login account and assigned projects (manager only)
+ */
+export const GetSupplierAccountParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const GetSupplierAccountResponse = zod.object({
+  "account": zod.union([zod.object({
+  "id": zod.int(),
+  "username": zod.string(),
+  "active": zod.boolean(),
+  "projectIds": zod.array(zod.int())
+}),zod.null()])
+})
+
+
+/**
+ * @summary Create or update a supplier login account and its project access (manager only)
+ */
+export const SaveSupplierAccountParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+
+export const saveSupplierAccountBodyPasswordMin = 6;
+
+
+
+
+export const SaveSupplierAccountBody = zod.object({
+  "username": zod.string().min(1),
+  "password": zod.string().min(saveSupplierAccountBodyPasswordMin).optional(),
+  "projectIds": zod.array(zod.int().min(1)),
+  "active": zod.boolean().optional()
+})
+
+export const SaveSupplierAccountResponse = zod.object({
+  "id": zod.int(),
+  "username": zod.string(),
+  "active": zod.boolean(),
+  "projectIds": zod.array(zod.int())
+})
+
+
+/**
+ * @summary List active projects assigned to the current supplier
+ */
+export const ListSupplierPortalProjectsResponseItem = zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "status": zod.enum(['active', 'completed', 'suspended', 'archived'])
+})
+export const ListSupplierPortalProjectsResponse = zod.array(ListSupplierPortalProjectsResponseItem)
+
+
+/**
+ * @summary List invoices submitted by the current supplier
+ */
+export const ListSupplierPortalInvoicesResponseItem = zod.object({
+  "id": zod.int(),
+  "supplierId": zod.int(),
+  "supplierName": zod.string(),
+  "projectId": zod.int(),
+  "projectName": zod.string(),
+  "date": zod.string(),
+  "description": zod.string(),
+  "amount": zod.number(),
+  "status": zod.enum(['pending', 'approved']),
+  "costId": zod.int().nullable(),
+  "createdBy": zod.int(),
+  "createdAt": zod.string()
+})
+export const ListSupplierPortalInvoicesResponse = zod.array(ListSupplierPortalInvoicesResponseItem)
+
+
+/**
+ * @summary Submit an invoice for an assigned active project
+ */
+
+export const createSupplierPortalInvoiceBodyDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const createSupplierPortalInvoiceBodyDescriptionMax = 500;
+
+
+export const createSupplierPortalInvoiceBodyInvoicePhotoUrlsMax = 10;
+
+
+export const createSupplierPortalInvoiceBodyInvoiceGroupsItemItemsItemQuantityExclusiveMin = 0;
+
+export const createSupplierPortalInvoiceBodyInvoiceGroupsItemItemsItemUnitPriceMin = 0;
+
+
+export const createSupplierPortalInvoiceBodyInvoiceGroupsMax = 10;
+
+
+
+export const CreateSupplierPortalInvoiceBody = zod.object({
+  "projectId": zod.int().min(1),
+  "date": zod.string().regex(createSupplierPortalInvoiceBodyDateRegExp),
+  "description": zod.string().min(1).max(createSupplierPortalInvoiceBodyDescriptionMax),
+  "invoicePhotoUrls": zod.array(zod.string().min(1)).max(createSupplierPortalInvoiceBodyInvoicePhotoUrlsMax).optional(),
+  "invoiceGroups": zod.array(zod.object({
+  "invoiceTotal": zod.number().nullish(),
+  "items": zod.array(zod.object({
+  "itemName": zod.string().min(1),
+  "quantity": zod.number().gt(createSupplierPortalInvoiceBodyInvoiceGroupsItemItemsItemQuantityExclusiveMin),
+  "unitPrice": zod.number().min(createSupplierPortalInvoiceBodyInvoiceGroupsItemItemsItemUnitPriceMin),
+  "printedTotal": zod.number().nullish()
+})).min(1)
+})).min(1).max(createSupplierPortalInvoiceBodyInvoiceGroupsMax)
+})
+
+export const CreateSupplierPortalInvoiceResponse = zod.object({
+  "id": zod.int(),
+  "supplierId": zod.int(),
+  "supplierName": zod.string(),
+  "projectId": zod.int(),
+  "projectName": zod.string(),
+  "date": zod.string(),
+  "description": zod.string(),
+  "amount": zod.number(),
+  "status": zod.enum(['pending', 'approved']),
+  "costId": zod.int().nullable(),
+  "createdBy": zod.int(),
+  "createdAt": zod.string()
+}).and(zod.object({
+  "invoiceGroups": zod.array(zod.object({
+  "invoiceIndex": zod.int(),
+  "invoicePhotoUrl": zod.string().nullish(),
+  "invoiceTotal": zod.number().nullish(),
+  "items": zod.array(zod.object({
+  "itemName": zod.string(),
+  "quantity": zod.number().nullable(),
+  "unitPrice": zod.number().nullable(),
+  "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
+  "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
+  "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
+  "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
+})),
+  "subtotal": zod.number()
+}).describe('One invoice photo and the line items belonging to that invoice')),
+  "invoicePhotoUrls": zod.array(zod.string()),
+  "negotiations": zod.array(zod.object({
+  "id": zod.int(),
+  "groupIndex": zod.int(),
+  "itemIndex": zod.int(),
+  "status": zod.enum(['awaiting_supplier', 'awaiting_manager', 'agreed']),
+  "requestedUnitPrice": zod.number().nullable(),
+  "proposedUnitPrice": zod.number().nullable(),
+  "agreedUnitPrice": zod.number().nullable(),
+  "messages": zod.array(zod.object({
+  "id": zod.int(),
+  "senderId": zod.int(),
+  "senderName": zod.string(),
+  "action": zod.string(),
+  "body": zod.string(),
+  "unitPrice": zod.number().nullable(),
+  "createdAt": zod.string()
+}))
+}))
+}))
+
+
+/**
+ * @summary Get a supplier invoice and its negotiation history
+ */
+export const GetSupplierInvoiceParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const GetSupplierInvoiceResponse = zod.object({
+  "id": zod.int(),
+  "supplierId": zod.int(),
+  "supplierName": zod.string(),
+  "projectId": zod.int(),
+  "projectName": zod.string(),
+  "date": zod.string(),
+  "description": zod.string(),
+  "amount": zod.number(),
+  "status": zod.enum(['pending', 'approved']),
+  "costId": zod.int().nullable(),
+  "createdBy": zod.int(),
+  "createdAt": zod.string()
+}).and(zod.object({
+  "invoiceGroups": zod.array(zod.object({
+  "invoiceIndex": zod.int(),
+  "invoicePhotoUrl": zod.string().nullish(),
+  "invoiceTotal": zod.number().nullish(),
+  "items": zod.array(zod.object({
+  "itemName": zod.string(),
+  "quantity": zod.number().nullable(),
+  "unitPrice": zod.number().nullable(),
+  "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
+  "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
+  "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
+  "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
+})),
+  "subtotal": zod.number()
+}).describe('One invoice photo and the line items belonging to that invoice')),
+  "invoicePhotoUrls": zod.array(zod.string()),
+  "negotiations": zod.array(zod.object({
+  "id": zod.int(),
+  "groupIndex": zod.int(),
+  "itemIndex": zod.int(),
+  "status": zod.enum(['awaiting_supplier', 'awaiting_manager', 'agreed']),
+  "requestedUnitPrice": zod.number().nullable(),
+  "proposedUnitPrice": zod.number().nullable(),
+  "agreedUnitPrice": zod.number().nullable(),
+  "messages": zod.array(zod.object({
+  "id": zod.int(),
+  "senderId": zod.int(),
+  "senderName": zod.string(),
+  "action": zod.string(),
+  "body": zod.string(),
+  "unitPrice": zod.number().nullable(),
+  "createdAt": zod.string()
+}))
+}))
+}))
+
+
+/**
+ * @summary Approve a supplier invoice into project costs (manager only)
+ */
+export const ApproveSupplierInvoiceParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const ApproveSupplierInvoiceResponse = zod.object({
+  "id": zod.int(),
+  "supplierId": zod.int(),
+  "supplierName": zod.string(),
+  "projectId": zod.int(),
+  "projectName": zod.string(),
+  "date": zod.string(),
+  "description": zod.string(),
+  "amount": zod.number(),
+  "status": zod.enum(['pending', 'approved']),
+  "costId": zod.int().nullable(),
+  "createdBy": zod.int(),
+  "createdAt": zod.string()
+}).and(zod.object({
+  "invoiceGroups": zod.array(zod.object({
+  "invoiceIndex": zod.int(),
+  "invoicePhotoUrl": zod.string().nullish(),
+  "invoiceTotal": zod.number().nullish(),
+  "items": zod.array(zod.object({
+  "itemName": zod.string(),
+  "quantity": zod.number().nullable(),
+  "unitPrice": zod.number().nullable(),
+  "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
+  "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
+  "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
+  "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
+})),
+  "subtotal": zod.number()
+}).describe('One invoice photo and the line items belonging to that invoice')),
+  "invoicePhotoUrls": zod.array(zod.string()),
+  "negotiations": zod.array(zod.object({
+  "id": zod.int(),
+  "groupIndex": zod.int(),
+  "itemIndex": zod.int(),
+  "status": zod.enum(['awaiting_supplier', 'awaiting_manager', 'agreed']),
+  "requestedUnitPrice": zod.number().nullable(),
+  "proposedUnitPrice": zod.number().nullable(),
+  "agreedUnitPrice": zod.number().nullable(),
+  "messages": zod.array(zod.object({
+  "id": zod.int(),
+  "senderId": zod.int(),
+  "senderName": zod.string(),
+  "action": zod.string(),
+  "body": zod.string(),
+  "unitPrice": zod.number().nullable(),
+  "createdAt": zod.string()
+}))
+}))
+}))
+
+
+/**
+ * @summary Ask a supplier to change a line-item price (manager only)
+ */
+export const RequestSupplierInvoicePriceChangeParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const requestSupplierInvoicePriceChangeBodyGroupIndexMin = 0;
+
+export const requestSupplierInvoicePriceChangeBodyItemIndexMin = 0;
+
+export const requestSupplierInvoicePriceChangeBodyRequestedUnitPriceExclusiveMin = 0;
+
+export const requestSupplierInvoicePriceChangeBodyMessageMax = 2000;
+
+
+
+export const RequestSupplierInvoicePriceChangeBody = zod.object({
+  "groupIndex": zod.int().min(requestSupplierInvoicePriceChangeBodyGroupIndexMin),
+  "itemIndex": zod.int().min(requestSupplierInvoicePriceChangeBodyItemIndexMin),
+  "requestedUnitPrice": zod.number().gt(requestSupplierInvoicePriceChangeBodyRequestedUnitPriceExclusiveMin),
+  "message": zod.string().min(1).max(requestSupplierInvoicePriceChangeBodyMessageMax)
+})
+
+export const RequestSupplierInvoicePriceChangeResponse = zod.object({
+  "id": zod.int(),
+  "supplierId": zod.int(),
+  "supplierName": zod.string(),
+  "projectId": zod.int(),
+  "projectName": zod.string(),
+  "date": zod.string(),
+  "description": zod.string(),
+  "amount": zod.number(),
+  "status": zod.enum(['pending', 'approved']),
+  "costId": zod.int().nullable(),
+  "createdBy": zod.int(),
+  "createdAt": zod.string()
+}).and(zod.object({
+  "invoiceGroups": zod.array(zod.object({
+  "invoiceIndex": zod.int(),
+  "invoicePhotoUrl": zod.string().nullish(),
+  "invoiceTotal": zod.number().nullish(),
+  "items": zod.array(zod.object({
+  "itemName": zod.string(),
+  "quantity": zod.number().nullable(),
+  "unitPrice": zod.number().nullable(),
+  "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
+  "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
+  "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
+  "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
+})),
+  "subtotal": zod.number()
+}).describe('One invoice photo and the line items belonging to that invoice')),
+  "invoicePhotoUrls": zod.array(zod.string()),
+  "negotiations": zod.array(zod.object({
+  "id": zod.int(),
+  "groupIndex": zod.int(),
+  "itemIndex": zod.int(),
+  "status": zod.enum(['awaiting_supplier', 'awaiting_manager', 'agreed']),
+  "requestedUnitPrice": zod.number().nullable(),
+  "proposedUnitPrice": zod.number().nullable(),
+  "agreedUnitPrice": zod.number().nullable(),
+  "messages": zod.array(zod.object({
+  "id": zod.int(),
+  "senderId": zod.int(),
+  "senderName": zod.string(),
+  "action": zod.string(),
+  "body": zod.string(),
+  "unitPrice": zod.number().nullable(),
+  "createdAt": zod.string()
+}))
+}))
+}))
+
+
+/**
+ * @summary Accept the requested price or send a counteroffer (supplier only)
+ */
+export const RespondToSupplierInvoicePriceChangeParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const respondToSupplierInvoicePriceChangeBodyProposedUnitPriceExclusiveMin = 0;
+
+export const respondToSupplierInvoicePriceChangeBodyMessageMax = 2000;
+
+
+
+export const RespondToSupplierInvoicePriceChangeBody = zod.object({
+  "action": zod.enum(['accept', 'counteroffer']),
+  "proposedUnitPrice": zod.number().gt(respondToSupplierInvoicePriceChangeBodyProposedUnitPriceExclusiveMin).optional(),
+  "message": zod.string().min(1).max(respondToSupplierInvoicePriceChangeBodyMessageMax)
+})
+
+export const RespondToSupplierInvoicePriceChangeResponse = zod.object({
+  "id": zod.int(),
+  "supplierId": zod.int(),
+  "supplierName": zod.string(),
+  "projectId": zod.int(),
+  "projectName": zod.string(),
+  "date": zod.string(),
+  "description": zod.string(),
+  "amount": zod.number(),
+  "status": zod.enum(['pending', 'approved']),
+  "costId": zod.int().nullable(),
+  "createdBy": zod.int(),
+  "createdAt": zod.string()
+}).and(zod.object({
+  "invoiceGroups": zod.array(zod.object({
+  "invoiceIndex": zod.int(),
+  "invoicePhotoUrl": zod.string().nullish(),
+  "invoiceTotal": zod.number().nullish(),
+  "items": zod.array(zod.object({
+  "itemName": zod.string(),
+  "quantity": zod.number().nullable(),
+  "unitPrice": zod.number().nullable(),
+  "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
+  "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
+  "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
+  "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
+})),
+  "subtotal": zod.number()
+}).describe('One invoice photo and the line items belonging to that invoice')),
+  "invoicePhotoUrls": zod.array(zod.string()),
+  "negotiations": zod.array(zod.object({
+  "id": zod.int(),
+  "groupIndex": zod.int(),
+  "itemIndex": zod.int(),
+  "status": zod.enum(['awaiting_supplier', 'awaiting_manager', 'agreed']),
+  "requestedUnitPrice": zod.number().nullable(),
+  "proposedUnitPrice": zod.number().nullable(),
+  "agreedUnitPrice": zod.number().nullable(),
+  "messages": zod.array(zod.object({
+  "id": zod.int(),
+  "senderId": zod.int(),
+  "senderName": zod.string(),
+  "action": zod.string(),
+  "body": zod.string(),
+  "unitPrice": zod.number().nullable(),
+  "createdAt": zod.string()
+}))
+}))
+}))
+
+
+/**
+ * @summary Accept a supplier counteroffer (manager only)
+ */
+export const AcceptSupplierInvoiceCounterofferParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const acceptSupplierInvoiceCounterofferBodyMessageMax = 2000;
+
+
+
+export const AcceptSupplierInvoiceCounterofferBody = zod.object({
+  "message": zod.string().max(acceptSupplierInvoiceCounterofferBodyMessageMax).optional()
+})
+
+export const AcceptSupplierInvoiceCounterofferResponse = zod.object({
+  "id": zod.int(),
+  "supplierId": zod.int(),
+  "supplierName": zod.string(),
+  "projectId": zod.int(),
+  "projectName": zod.string(),
+  "date": zod.string(),
+  "description": zod.string(),
+  "amount": zod.number(),
+  "status": zod.enum(['pending', 'approved']),
+  "costId": zod.int().nullable(),
+  "createdBy": zod.int(),
+  "createdAt": zod.string()
+}).and(zod.object({
+  "invoiceGroups": zod.array(zod.object({
+  "invoiceIndex": zod.int(),
+  "invoicePhotoUrl": zod.string().nullish(),
+  "invoiceTotal": zod.number().nullish(),
+  "items": zod.array(zod.object({
+  "itemName": zod.string(),
+  "quantity": zod.number().nullable(),
+  "unitPrice": zod.number().nullable(),
+  "totalPrice": zod.number().nullable().describe('Derived line total from quantity multiplied by unit price when both are available'),
+  "printedTotal": zod.number().nullish().describe('Line total read directly from the invoice image'),
+  "calculatedTotal": zod.number().nullish().describe('Server-calculated quantity multiplied by unit price'),
+  "difference": zod.number().nullish().describe('Legacy comparison value when an older printed total is available'),
+  "hasMismatch": zod.boolean().optional().describe('Legacy comparison flag for older printed totals')
+})),
+  "subtotal": zod.number()
+}).describe('One invoice photo and the line items belonging to that invoice')),
+  "invoicePhotoUrls": zod.array(zod.string()),
+  "negotiations": zod.array(zod.object({
+  "id": zod.int(),
+  "groupIndex": zod.int(),
+  "itemIndex": zod.int(),
+  "status": zod.enum(['awaiting_supplier', 'awaiting_manager', 'agreed']),
+  "requestedUnitPrice": zod.number().nullable(),
+  "proposedUnitPrice": zod.number().nullable(),
+  "agreedUnitPrice": zod.number().nullable(),
+  "messages": zod.array(zod.object({
+  "id": zod.int(),
+  "senderId": zod.int(),
+  "senderName": zod.string(),
+  "action": zod.string(),
+  "body": zod.string(),
+  "unitPrice": zod.number().nullable(),
+  "createdAt": zod.string()
+}))
+}))
+}))
+
+
+/**
+ * @summary List pending supplier invoices for manager project review
+ */
+export const ListProjectSupplierInvoicesParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const ListProjectSupplierInvoicesResponseItem = zod.object({
+  "id": zod.int(),
+  "supplierId": zod.int(),
+  "supplierName": zod.string(),
+  "projectId": zod.int(),
+  "projectName": zod.string(),
+  "date": zod.string(),
+  "description": zod.string(),
+  "amount": zod.number(),
+  "status": zod.enum(['pending', 'approved']),
+  "costId": zod.int().nullable(),
+  "createdBy": zod.int(),
+  "createdAt": zod.string()
+})
+export const ListProjectSupplierInvoicesResponse = zod.array(ListProjectSupplierInvoicesResponseItem)
 
 
 /**

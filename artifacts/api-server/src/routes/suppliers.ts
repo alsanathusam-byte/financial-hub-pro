@@ -5,7 +5,9 @@ import {
   costsTable,
   projectsTable,
   supplierPaymentsTable,
+  supplierInvoiceSubmissionsTable,
   suppliersTable,
+  usersTable,
 } from "@workspace/db";
 import {
   CreateSupplierBody,
@@ -153,9 +155,21 @@ router.get("/suppliers/:id", requireRole("manager"), async (req: AuthedRequest, 
   const paymentWhere = projectId === undefined
     ? eq(supplierPaymentsTable.supplierId, id)
     : and(eq(supplierPaymentsTable.supplierId, id), eq(supplierPaymentsTable.projectId, projectId));
-  const [costs, payments, names] = await Promise.all([
+  const invoiceWhere = projectId === undefined
+    ? and(
+        eq(supplierInvoiceSubmissionsTable.supplierId, id),
+        eq(supplierInvoiceSubmissionsTable.status, "pending"),
+      )
+    : and(
+        eq(supplierInvoiceSubmissionsTable.supplierId, id),
+        eq(supplierInvoiceSubmissionsTable.projectId, projectId),
+        eq(supplierInvoiceSubmissionsTable.status, "pending"),
+      );
+  const [costs, payments, pendingInvoices, names] = await Promise.all([
     db.select().from(costsTable).where(costWhere).orderBy(desc(costsTable.date), desc(costsTable.id)),
     db.select().from(supplierPaymentsTable).where(paymentWhere).orderBy(desc(supplierPaymentsTable.date), desc(supplierPaymentsTable.id)),
+    db.select().from(supplierInvoiceSubmissionsTable).where(invoiceWhere)
+      .orderBy(desc(supplierInvoiceSubmissionsTable.createdAt), desc(supplierInvoiceSubmissionsTable.id)),
     lookupNames(),
   ]);
   const totals = {
@@ -166,6 +180,20 @@ router.get("/suppliers/:id", requireRole("manager"), async (req: AuthedRequest, 
     ...toApiSupplier(supplier, totals),
     costs: costs.map((cost) => toApiCost(cost, names)),
     payments: payments.map((payment) => toApiPayment(payment, names, supplier.name)),
+    pendingInvoices: pendingInvoices.map((invoice) => ({
+      id: invoice.id,
+      supplierId: invoice.supplierId,
+      supplierName: supplier.name,
+      projectId: invoice.projectId,
+      projectName: names.projects.get(invoice.projectId) ?? "",
+      date: invoice.date,
+      description: invoice.description,
+      amount: Number(invoice.amount),
+      status: invoice.status,
+      costId: invoice.costId ?? null,
+      createdBy: invoice.createdBy,
+      createdAt: invoice.createdAt.toISOString(),
+    })),
   });
 });
 
@@ -184,7 +212,14 @@ router.patch("/suppliers/:id", requireRole("manager"), async (req: AuthedRequest
   if (data.notes !== undefined) update["notes"] = data.notes.trim() || null;
   if (data.active !== undefined) update["active"] = data.active;
   update["updatedAt"] = new Date();
-  const [row] = await db.update(suppliersTable).set(update).where(eq(suppliersTable.id, id)).returning();
+  const row = await db.transaction(async (tx) => {
+    const [updated] = await tx.update(suppliersTable).set(update)
+      .where(eq(suppliersTable.id, id)).returning();
+    if (updated && data.active === false) {
+      await tx.update(usersTable).set({ active: false }).where(eq(usersTable.supplierId, id));
+    }
+    return updated;
+  });
   if (!row) {
     res.status(404).json({ message: "المورد غير موجود" });
     return;
@@ -201,7 +236,11 @@ router.delete("/suppliers/:id", requireRole("manager"), async (req: AuthedReques
   }
   const [linkedCost] = await db.select({ id: costsTable.id }).from(costsTable).where(eq(costsTable.supplierId, id)).limit(1);
   const [linkedPayment] = await db.select({ id: supplierPaymentsTable.id }).from(supplierPaymentsTable).where(eq(supplierPaymentsTable.supplierId, id)).limit(1);
-  if (linkedCost || linkedPayment) {
+  const [linkedSubmission] = await db.select({ id: supplierInvoiceSubmissionsTable.id })
+    .from(supplierInvoiceSubmissionsTable).where(eq(supplierInvoiceSubmissionsTable.supplierId, id)).limit(1);
+  const [linkedAccount] = await db.select({ id: usersTable.id }).from(usersTable)
+    .where(eq(usersTable.supplierId, id)).limit(1);
+  if (linkedCost || linkedPayment || linkedSubmission || linkedAccount) {
     res.status(409).json({ message: "لا يمكن حذف مورد لديه فواتير أو دفعات مرتبطة. عطّله بدلًا من حذفه." });
     return;
   }

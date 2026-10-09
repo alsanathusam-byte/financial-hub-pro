@@ -4,6 +4,7 @@ export * from "./craftsmen";
 export * from "./entries";
 export * from "./pour-entry-workers";
 export * from "./suppliers";
+export * from "./supplier-invoices";
 export * from "./inquiries";
 export * from "./warehouse";
 export * from "./employees";

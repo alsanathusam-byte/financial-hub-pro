@@ -14,6 +14,7 @@ tags:
   - name: projects
   - name: craftsmen
   - name: suppliers
+  - name: supplier-invoices
   - name: formwork
   - name: pours
   - name: costs
@@ -507,6 +508,201 @@ paths:
                 $ref: "#/components/schemas/OkResponse"
         "409":
           description: Supplier has linked costs
+  /suppliers/{id}/account:
+    get:
+      operationId: getSupplierAccount
+      tags: [supplier-invoices]
+      summary: Get supplier login account and assigned projects (manager only)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Supplier login account, if configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupplierAccountResponse"
+    put:
+      operationId: saveSupplierAccount
+      tags: [supplier-invoices]
+      summary: Create or update a supplier login account and its project access (manager only)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupplierAccountInput"
+      responses:
+        "200":
+          description: Updated account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupplierAccount"
+        "201":
+          description: Created account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupplierAccount"
+  /supplier-portal/projects:
+    get:
+      operationId: listSupplierPortalProjects
+      tags: [supplier-invoices]
+      summary: List active projects assigned to the current supplier
+      responses:
+        "200":
+          description: Assigned projects without financial totals
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SupplierProject"
+  /supplier-portal/invoices:
+    get:
+      operationId: listSupplierPortalInvoices
+      tags: [supplier-invoices]
+      summary: List invoices submitted by the current supplier
+      responses:
+        "200":
+          description: Supplier invoice submissions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SupplierInvoiceSummary"
+    post:
+      operationId: createSupplierPortalInvoice
+      tags: [supplier-invoices]
+      summary: Submit an invoice for an assigned active project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupplierInvoiceInput"
+      responses:
+        "201":
+          description: Invoice submitted and awaiting manager review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupplierInvoice"
+  /supplier-invoices/{id}:
+    get:
+      operationId: getSupplierInvoice
+      tags: [supplier-invoices]
+      summary: Get a supplier invoice and its negotiation history
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Invoice details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupplierInvoice"
+        "404":
+          description: Invoice not found
+    post:
+      operationId: approveSupplierInvoice
+      tags: [supplier-invoices]
+      summary: Approve a supplier invoice into project costs (manager only)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Already approved invoice (idempotent)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupplierInvoice"
+        "201":
+          description: Invoice approved and added once to project costs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupplierInvoice"
+  /supplier-invoices/{id}/negotiations:
+    post:
+      operationId: requestSupplierInvoicePriceChange
+      tags: [supplier-invoices]
+      summary: Ask a supplier to change a line-item price (manager only)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupplierInvoiceNegotiationInput"
+      responses:
+        "200":
+          description: Negotiation updated with a new message
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupplierInvoice"
+  /supplier-invoice-negotiations/{id}/respond:
+    post:
+      operationId: respondToSupplierInvoicePriceChange
+      tags: [supplier-invoices]
+      summary: Accept the requested price or send a counteroffer (supplier only)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupplierInvoiceNegotiationResponse"
+      responses:
+        "200":
+          description: Negotiation response recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupplierInvoice"
+  /supplier-invoice-negotiations/{id}/accept-counteroffer:
+    post:
+      operationId: acceptSupplierInvoiceCounteroffer
+      tags: [supplier-invoices]
+      summary: Accept a supplier counteroffer (manager only)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupplierInvoiceCounterofferDecision"
+      responses:
+        "200":
+          description: Counteroffer accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupplierInvoice"
+  /projects/{id}/supplier-invoices:
+    get:
+      operationId: listProjectSupplierInvoices
+      tags: [supplier-invoices]
+      summary: List pending supplier invoices for manager project review
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Pending supplier invoices for the project
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SupplierInvoiceSummary"
   /suppliers/{id}/payments:
     get:
       operationId: listSupplierPayments
@@ -1505,6 +1701,9 @@ components:
       required: [message]
     UserRole:
       type: string
+      enum: [manager, formwork_supervisor, pour_supervisor, accountant, owner, warehouse_keeper, supplier]
+    ManagedUserRole:
+      type: string
       enum: [manager, formwork_supervisor, pour_supervisor, accountant, owner, warehouse_keeper]
     LoginRequest:
       type: object
@@ -1536,9 +1735,10 @@ components:
           type: array
           items: { type: integer }
           description: For owners, the projects they can view
+        supplierId: { type: integer, nullable: true }
         active: { type: boolean }
         createdAt: { type: string }
-      required: [id, username, name, role, profitMargin, projectIds, active, createdAt]
+      required: [id, username, name, role, profitMargin, projectIds, supplierId, active, createdAt]
     CreateUserRequest:
       type: object
       properties:
@@ -1546,7 +1746,7 @@ components:
         password: { type: string, minLength: 6 }
         name: { type: string }
         role:
-          $ref: "#/components/schemas/UserRole"
+          $ref: "#/components/schemas/ManagedUserRole"
         profitMargin:
           type: number
           minimum: 0
@@ -1562,7 +1762,7 @@ components:
         password: { type: string, minLength: 6 }
         name: { type: string }
         role:
-          $ref: "#/components/schemas/UserRole"
+          $ref: "#/components/schemas/ManagedUserRole"
         profitMargin:
           type: number
           minimum: 0
@@ -2191,6 +2391,163 @@ components:
         amount: { type: number, exclusiveMinimum: 0 }
         projectId: { type: integer, nullable: true }
         notes: { type: string }
+    SupplierAccount:
+      type: object
+      properties:
+        id: { type: integer }
+        username: { type: string }
+        active: { type: boolean }
+        projectIds:
+          type: array
+          items: { type: integer }
+      required: [id, username, active, projectIds]
+    SupplierAccountResponse:
+      type: object
+      properties:
+        account:
+          oneOf:
+            - $ref: "#/components/schemas/SupplierAccount"
+            - type: "null"
+      required: [account]
+    SupplierAccountInput:
+      type: object
+      properties:
+        username: { type: string, minLength: 1 }
+        password: { type: string, minLength: 6 }
+        projectIds:
+          type: array
+          uniqueItems: true
+          items: { type: integer, minimum: 1 }
+        active: { type: boolean }
+      required: [username, projectIds]
+    SupplierProject:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        status:
+          type: string
+          enum: [active, completed, suspended, archived]
+      required: [id, name, status]
+    SupplierInvoiceSummary:
+      type: object
+      properties:
+        id: { type: integer }
+        supplierId: { type: integer }
+        supplierName: { type: string }
+        projectId: { type: integer }
+        projectName: { type: string }
+        date: { type: string }
+        description: { type: string }
+        amount: { type: number }
+        status:
+          type: string
+          enum: [pending, approved]
+        costId: { type: integer, nullable: true }
+        createdBy: { type: integer }
+        createdAt: { type: string }
+      required: [id, supplierId, supplierName, projectId, projectName, date, description, amount, status, costId, createdBy, createdAt]
+    SupplierInvoiceItemInput:
+      type: object
+      properties:
+        itemName: { type: string, minLength: 1 }
+        quantity: { type: number, exclusiveMinimum: 0 }
+        unitPrice: { type: number, minimum: 0 }
+        printedTotal: { type: number, nullable: true }
+      required: [itemName, quantity, unitPrice]
+    SupplierInvoiceGroupInput:
+      type: object
+      properties:
+        invoiceTotal: { type: number, nullable: true }
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/SupplierInvoiceItemInput"
+      required: [items]
+    SupplierInvoiceInput:
+      type: object
+      properties:
+        projectId: { type: integer, minimum: 1 }
+        date: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+        description: { type: string, minLength: 1, maxLength: 500 }
+        invoicePhotoUrls:
+          type: array
+          maxItems: 10
+          items: { type: string, minLength: 1 }
+        invoiceGroups:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/SupplierInvoiceGroupInput"
+      required: [projectId, date, description, invoiceGroups]
+    SupplierInvoiceNegotiationInput:
+      type: object
+      properties:
+        groupIndex: { type: integer, minimum: 0 }
+        itemIndex: { type: integer, minimum: 0 }
+        requestedUnitPrice: { type: number, exclusiveMinimum: 0 }
+        message: { type: string, minLength: 1, maxLength: 2000 }
+      required: [groupIndex, itemIndex, requestedUnitPrice, message]
+    SupplierInvoiceNegotiationResponse:
+      type: object
+      properties:
+        action:
+          type: string
+          enum: [accept, counteroffer]
+        proposedUnitPrice: { type: number, exclusiveMinimum: 0 }
+        message: { type: string, minLength: 1, maxLength: 2000 }
+      required: [action, message]
+    SupplierInvoiceCounterofferDecision:
+      type: object
+      properties:
+        message: { type: string, maxLength: 2000 }
+    SupplierInvoiceMessage:
+      type: object
+      properties:
+        id: { type: integer }
+        senderId: { type: integer }
+        senderName: { type: string }
+        action: { type: string }
+        body: { type: string }
+        unitPrice: { type: number, nullable: true }
+        createdAt: { type: string }
+      required: [id, senderId, senderName, action, body, unitPrice, createdAt]
+    SupplierInvoiceNegotiation:
+      type: object
+      properties:
+        id: { type: integer }
+        groupIndex: { type: integer }
+        itemIndex: { type: integer }
+        status:
+          type: string
+          enum: [awaiting_supplier, awaiting_manager, agreed]
+        requestedUnitPrice: { type: number, nullable: true }
+        proposedUnitPrice: { type: number, nullable: true }
+        agreedUnitPrice: { type: number, nullable: true }
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/SupplierInvoiceMessage"
+      required: [id, groupIndex, itemIndex, status, requestedUnitPrice, proposedUnitPrice, agreedUnitPrice, messages]
+    SupplierInvoice:
+      allOf:
+        - $ref: "#/components/schemas/SupplierInvoiceSummary"
+        - type: object
+          properties:
+            invoiceGroups:
+              type: array
+              items:
+                $ref: "#/components/schemas/CostInvoiceGroup"
+            invoicePhotoUrls:
+              type: array
+              items: { type: string }
+            negotiations:
+              type: array
+              items:
+                $ref: "#/components/schemas/SupplierInvoiceNegotiation"
+          required: [invoiceGroups, invoicePhotoUrls, negotiations]
     SupplierDetails:
       allOf:
         - $ref: "#/components/schemas/Supplier"
@@ -2204,7 +2561,11 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/SupplierPayment"
-          required: [costs, payments]
+            pendingInvoices:
+              type: array
+              items:
+                $ref: "#/components/schemas/SupplierInvoiceSummary"
+          required: [costs, payments, pendingInvoices]
     CostItem:
       type: object
       properties:

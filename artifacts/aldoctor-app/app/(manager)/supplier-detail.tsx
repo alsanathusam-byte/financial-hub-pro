@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -10,6 +10,7 @@ import {
   useGetSupplier,
   useUpdateSupplierPayment,
   getGetSupplierQueryKey,
+  useGetSupplierAccount,
 } from '@workspace/api-client-react';
 import { useColors } from '@/hooks/useColors';
 import { ProjectPicker } from '@/components/ProjectPicker';
@@ -19,6 +20,7 @@ import { ar } from 'date-fns/locale';
 export default function SupplierDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const supplierId = Number(id);
+  const router = useRouter();
   const colors = useColors();
   const queryClient = useQueryClient();
   const [filterProjectId, setFilterProjectId] = useState<number | null>(null);
@@ -26,6 +28,7 @@ export default function SupplierDetailScreen() {
     supplierId,
     filterProjectId === null ? undefined : { projectId: filterProjectId },
   );
+  const { data: supplierAccount } = useGetSupplierAccount(supplierId);
   const createPaymentMutation = useCreateSupplierPayment();
   const updatePaymentMutation = useUpdateSupplierPayment();
   const deletePaymentMutation = useDeleteSupplierPayment();
@@ -102,6 +105,31 @@ export default function SupplierDetailScreen() {
           <SummaryCard label="المبلغ المتبقي" value={supplier.balance} color={supplier.balance > 0 ? colors.destructive : colors.primary} colors={colors} />
         </View>
 
+        <View style={[styles.accountCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.accountDetails}>
+            <View style={[styles.accountIcon, { backgroundColor: colors.primary + '1A' }]}>
+              <Feather name="user-check" size={18} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.rowTitle, { color: colors.foreground }]}>حساب دخول المورد</Text>
+              <Text style={[styles.rowMeta, { color: colors.mutedForeground }]}>
+                {supplierAccount?.account
+                  ? `${supplierAccount.account.username} • ${supplierAccount.account.active ? 'مفعل' : 'معطل'} • ${supplierAccount.account.projectIds.length} مشاريع`
+                  : 'لم يُنشأ حساب دخول لهذا المورد بعد'}
+              </Text>
+            </View>
+          </View>
+          <Pressable
+            style={[styles.accountButton, { backgroundColor: colors.primary }]}
+            onPress={() => router.push({ pathname: '/(manager)/supplier-account', params: { id: String(supplierId) } })}
+          >
+            <Feather name="settings" size={15} color={colors.primaryForeground} />
+            <Text style={[styles.accountButtonText, { color: colors.primaryForeground }]}>
+              {supplierAccount?.account ? 'إدارة الحساب' : 'إنشاء حساب'}
+            </Text>
+          </Pressable>
+        </View>
+
         <View style={[styles.filterCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <ProjectPicker
             value={filterProjectId}
@@ -113,6 +141,32 @@ export default function SupplierDetailScreen() {
             الدفعات العامة غير المرتبطة بمشروع تبقى ظاهرة عند اختيار «كل المشاريع» فقط.
           </Text>
         </View>
+
+        <View style={[styles.sectionHeader, { marginTop: 20 }]}>
+          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+            فواتير بانتظار الاعتماد ({supplier.pendingInvoices?.length ?? 0})
+          </Text>
+        </View>
+        {(supplier.pendingInvoices ?? []).length === 0 ? (
+          <Text style={[styles.muted, { color: colors.mutedForeground }]}>لا توجد فواتير معلّقة لهذا المورد.</Text>
+        ) : supplier.pendingInvoices.map((invoice) => (
+          <Pressable
+            key={invoice.id}
+            onPress={() => router.push({ pathname: '/(manager)/supplier-invoice-review', params: { id: String(invoice.id) } })}
+            style={[styles.costRow, { backgroundColor: colors.card, borderColor: colors.accent + '70' }]}
+          >
+            <View style={[styles.rowIcon, { backgroundColor: colors.accent + '1A' }]}>
+              <Feather name="clock" size={15} color={colors.accent} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.rowTitle, { color: colors.foreground }]} numberOfLines={2}>{invoice.description}</Text>
+              <Text style={[styles.rowMeta, { color: colors.mutedForeground }]}>
+                {invoice.projectName} • {formatDate(invoice.date)} • لا تدخل في الإجمالي بعد
+              </Text>
+            </View>
+            <Text style={[styles.costAmount, { color: colors.accent }]}>{formatJOD(invoice.amount)}</Text>
+          </Pressable>
+        ))}
 
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>دفعات المورد</Text>
@@ -211,6 +265,11 @@ const styles = StyleSheet.create({
   rowMeta: { fontFamily: 'Cairo_400Regular', fontSize: 11, textAlign: 'right', marginTop: 2 },
   rowIcon: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   costAmount: { fontFamily: 'Cairo_700Bold', fontSize: 13 },
+  accountCard: { borderWidth: 1, borderRadius: 13, padding: 12, marginBottom: 14, gap: 10 },
+  accountDetails: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  accountIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  accountButton: { minHeight: 38, borderRadius: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  accountButtonText: { fontFamily: 'Cairo_700Bold', fontSize: 12 },
   overlay: { flex: 1, backgroundColor: '#00000066', justifyContent: 'flex-end' },
   modal: { borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 28 },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 },

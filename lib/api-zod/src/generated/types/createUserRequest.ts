@@ -5,14 +5,14 @@
  * Al-Doctor Housing engineering project management API
  * OpenAPI spec version: 0.1.0
  */
-import type { UserRole } from './userRole';
+import type { ManagedUserRole } from './managedUserRole';
 
 export interface CreateUserRequest {
   username: string;
   /** @minLength 6 */
   password: string;
   name: string;
-  role: UserRole;
+  role: ManagedUserRole;
   /**
      * @minimum 0
      * @maximum 100

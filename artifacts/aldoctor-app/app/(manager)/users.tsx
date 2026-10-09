@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, Alert, Modal, TextInput } from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import { useListUsers, useDeleteUser, useCreateUser, useUpdateUser, useListProjects, User, UserRole } from '@workspace/api-client-react';
+import { useListUsers, useDeleteUser, useCreateUser, useUpdateUser, useListProjects, User, ManagedUserRole } from '@workspace/api-client-react';
 import { Feather } from '@expo/vector-icons';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { useQueryClient } from '@tanstack/react-query';
@@ -22,7 +22,7 @@ export default function UsersScreen() {
   const [newUsername, setNewUsername] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newName, setNewName] = useState('');
-  const [newRole, setNewRole] = useState<UserRole>('manager');
+  const [newRole, setNewRole] = useState<ManagedUserRole>('manager');
   const [newProfitMargin, setNewProfitMargin] = useState('0');
   const [newProjectIds, setNewProjectIds] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -326,7 +326,7 @@ export default function UsersScreen() {
                       borderColor: newRole === role ? colors.primary : colors.border
                     }
                   ]}
-                  onPress={() => setNewRole(role as UserRole)}
+                  onPress={() => setNewRole(role as ManagedUserRole)}
                 >
                   <Text style={[
                     styles.roleChipText,

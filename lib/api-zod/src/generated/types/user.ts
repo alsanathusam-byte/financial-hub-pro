@@ -20,6 +20,7 @@ export interface User {
   profitMargin: number;
   /** For owners, the projects they can view */
   projectIds: number[];
+  supplierId: number | null;
   active: boolean;
   createdAt: string;
 }
