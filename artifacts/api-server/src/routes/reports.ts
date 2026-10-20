@@ -233,83 +233,62 @@ router.get(
 const fmt = (n: number): string => n.toFixed(3);
 
 const COST_EXPORT_HEADERS = [
+  "اسم البند",
+  "الكمية",
+  "السعر الإفرادي",
+  "المجموع",
+];
+const PROJECT_ACTIVITY_HEADERS = [
   "وصف البند",
   "الكمية",
   "السعر الإفرادي",
-  "السعر الإجمالي",
+  "المجموع",
   "التاريخ",
 ];
 
-function groupExportSubtotal(group: ApiCostInvoiceGroup, fallbackAmount: number, useFallback: boolean): number {
-  if (group.items.length) {
-    const knownTotal = group.items.reduce(
-      (sum, item) => sum + (item.totalPrice !== null && Number.isFinite(item.totalPrice) ? item.totalPrice : 0),
-      0,
-    );
-    if (knownTotal > 0 || !useFallback) return knownTotal;
-    return Math.abs(fallbackAmount);
-  }
-  if (Number.isFinite(group.subtotal) && group.subtotal > 0) return group.subtotal;
-  if (group.invoiceTotal !== null && Number.isFinite(group.invoiceTotal)) return group.invoiceTotal;
-  return useFallback ? Math.abs(fallbackAmount) : 0;
-}
-
-function costExportSections(
+function costExportRows(
   cost: typeof costsTable.$inferSelect,
   names: Awaited<ReturnType<typeof lookupNames>>,
   projectName?: string,
-): ReportTableSection[] {
+): (string | number)[][] {
   const apiCost = toApiCost(cost, names);
   const groups = Array.isArray(apiCost.invoiceGroups)
     ? apiCost.invoiceGroups as ApiCostInvoiceGroup[]
     : [];
   const sign = cost.isReturned ? -1 : 1;
-  const context = projectName ? `المشروع: ${projectName} — ` : "";
-  const kind = cost.category === "invoice" ? "فاتورة" : "مصروف";
-  const description = `${context}${kind}: ${cost.description}${cost.isReturned ? " — مرتجع" : ""}`;
+  const context = projectName ? `${projectName} — ` : "";
+  const description = `${context}${cost.description}`;
+  const items = groups.flatMap((group) => group.items);
 
-  if (!groups.length) {
-    const total = signedCostAmount(cost);
-    return [{
-      title: `سجل تكلفة — ${description}`,
-      rows: [[description, "", "", fmt(total), String(cost.date)]],
-      summary: [["المجموع الفرعي", fmt(total)]],
-    }];
+  if (!items.length) {
+    return [[description, "", "", fmt(signedCostAmount(cost))]];
   }
 
-  return groups.map((group, groupPosition) => {
-    const subtotal = groupExportSubtotal(group, Number(cost.amount), groups.length === 1);
-    const rows = group.items.length
-      ? group.items.map((item) => [
-          item.itemName,
-          item.quantity ?? "",
-          item.unitPrice === null ? "" : fmt(item.unitPrice),
-          item.totalPrice === null ? "" : fmt(sign * item.totalPrice),
-          String(cost.date),
-        ])
-      : [[
-          `${description} — بدون تفاصيل بنود`,
-          "",
-          "",
-          subtotal === 0 ? "" : fmt(sign * subtotal),
-          String(cost.date),
-        ]];
-    return {
-      title: `فاتورة ${group.invoiceIndex + 1 || groupPosition + 1} — ${description}`,
-      rows,
-      summary: [["المجموع الفرعي", fmt(sign * subtotal)]],
-    };
+  return items.map((item) => {
+    const calculatedTotal = item.calculatedTotal
+      ?? item.totalPrice
+      ?? (item.quantity !== null && item.unitPrice !== null
+        ? item.quantity * item.unitPrice
+        : null);
+    return [
+      `${context}${item.itemName}`,
+      item.quantity ?? "",
+      item.unitPrice === null ? "" : fmt(item.unitPrice),
+      calculatedTotal === null || !Number.isFinite(calculatedTotal)
+        ? ""
+        : fmt(sign * calculatedTotal),
+    ];
   });
 }
 
-function appendCostSections(
-  sections: ReportTableSection[],
+function appendCostRows(
+  rows: (string | number)[][],
   costs: (typeof costsTable.$inferSelect)[],
   names: Awaited<ReturnType<typeof lookupNames>>,
   projectNames?: Map<number, string>,
 ): void {
   for (const cost of costs) {
-    sections.push(...costExportSections(cost, names, projectNames?.get(cost.projectId)));
+    rows.push(...costExportRows(cost, names, projectNames?.get(cost.projectId)));
   }
 }
 
@@ -553,18 +532,15 @@ router.post(
       const total = costs.reduce((sum, cost) => sum + signedCostAmount(cost), 0);
       const profitMargin = Number(req.user!.profitMargin ?? 0);
       const totalWithMargin = total + (total * profitMargin) / 100;
-      const sections: ReportTableSection[] = [];
-      appendCostSections(sections, costs, names, projectNames);
+      const rows: (string | number)[][] = [];
+      appendCostRows(rows, costs, names, projectNames);
       tables.push({
         title: "مصاريف وفواتير المالك",
         headers: COST_EXPORT_HEADERS,
         numericColumns: [1, 2, 3],
-        rows: [],
-        sections,
+        rows,
         summary: [
-          ["عدد السجلات", String(costs.length)],
           ["إجمالي المصاريف والفواتير", fmt(total)],
-          ["الإجمالي النهائي", fmt(total)],
           ["نسبة المرابحة", `${profitMargin}%`],
           ["الإجمالي بعد المرابحة", fmt(totalWithMargin)],
         ],
@@ -581,19 +557,14 @@ router.post(
         .where(eq(costsTable.projectId, d.projectId))
         .orderBy(desc(costsTable.date), desc(costsTable.id));
       const total = costs.reduce((sum, cost) => sum + signedCostAmount(cost), 0);
-      const sections: ReportTableSection[] = [];
-      appendCostSections(sections, costs, names);
+      const rows: (string | number)[][] = [];
+      appendCostRows(rows, costs, names);
       tables.push({
         title: `مصاريف وفواتير مشروع: ${project.name}`,
         headers: COST_EXPORT_HEADERS,
         numericColumns: [1, 2, 3],
-        rows: [],
-        sections,
-        summary: [
-          ["عدد السجلات", String(costs.length)],
-          ["إجمالي المصاريف والفواتير", fmt(total)],
-          ["الإجمالي النهائي", fmt(total)],
-        ],
+        rows,
+        summary: [["إجمالي المصاريف والفواتير", fmt(total)]],
       });
     } else if (d.reportType === "project" && d.projectId) {
       const [project] = await db.select().from(projectsTable).where(eq(projectsTable.id, d.projectId));
@@ -620,8 +591,9 @@ router.post(
       );
       const totalPours = pours.reduce((s, e) => e.movedToCosts ? s : s + Number(e.cost), 0);
       const totalSupplierPayments = supplierPayments.reduce((s, payment) => s + Number(payment.amount), 0);
-      const sections: ReportTableSection[] = [];
-      appendCostSections(sections, costs, names);
+      const costRows: (string | number)[][] = [];
+      appendCostRows(costRows, costs, names);
+      const activitySections: ReportTableSection[] = [];
       const formworkRows = fw.filter((entry) => !entry.movedToCosts).map((entry) => {
         const days = Number(entry.days);
         const dailyWage = Number(entry.dailyWage);
@@ -639,7 +611,7 @@ router.post(
         ];
       });
       if (formworkRows.length) {
-        sections.push({
+        activitySections.push({
           title: "أعمال الطوبار",
           rows: formworkRows,
           summary: [["إجمالي الطوبار", fmt(totalFormwork)]],
@@ -653,18 +625,17 @@ router.post(
         String(entry.date),
       ]);
       if (pourRows.length) {
-        sections.push({
+        activitySections.push({
           title: "أعمال الصب",
           rows: pourRows,
           summary: [["إجمالي الصب", fmt(totalPours)]],
         });
       }
       tables.push({
-        title: `تقرير مشروع: ${project.name}`,
+        title: `مصاريف وفواتير مشروع: ${project.name}`,
         headers: COST_EXPORT_HEADERS,
         numericColumns: [1, 2, 3],
-        rows: [],
-        sections,
+        rows: costRows,
         summary: [
           ["المواد والفواتير", fmt(totalMaterials)],
           ["الطوبار", fmt(totalFormwork)],
@@ -672,6 +643,15 @@ router.post(
           ["الإجمالي", fmt(totalMaterials + totalFormwork + totalPours)],
         ],
       });
+      if (activitySections.length) {
+        tables.push({
+          title: `أعمال المشروع: ${project.name}`,
+          headers: PROJECT_ACTIVITY_HEADERS,
+          numericColumns: [1, 2, 3],
+          rows: [],
+          sections: activitySections,
+        });
+      }
       tables.push({
         title: `دفعات الموردين في مشروع: ${project.name}`,
         headers: ["اسم المورد", "التاريخ", "المبلغ", "ملاحظات"],

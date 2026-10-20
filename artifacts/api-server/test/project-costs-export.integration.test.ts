@@ -289,14 +289,14 @@ describe("project costs export", () => {
     assert.match(pdfText, /sand item/);
     assert.match(pdfText, /cement item/);
     assert.match(pdfText, /legacy item/);
+    assert.doesNotMatch(pdfText, /فاتورة 1 —/);
     assert.doesNotMatch(pdfText, /pour only - must not be exported/);
-    // pdftotext exposes RTL numeric values with the digit order reversed:
-    // 8.000 becomes 000.8 and -7.000 becomes 000.7-.
+    // PDF table values keep their numeric order; RTL summary text can be extracted in reverse.
     assert.match(pdfText, /000\.8/);
-    assert.match(pdfText, /000\.7-/);
-    assert.match(pdfText, /000\.6/);
-    assert.match(pdfText, /000\.61/);
-    assert.match(pdfText, /000\.5/);
+    assert.match(pdfText, /-7\.000|000\.7-/);
+    assert.match(pdfText, /6\.000/);
+    assert.match(pdfText, /16\.000/);
+    assert.match(pdfText, /5\.000/);
     assert.match(pdfText, /000\.82/);
 
     const workbook = new ExcelJS.Workbook();
@@ -304,11 +304,10 @@ describe("project costs export", () => {
     const sheet = workbook.worksheets[0];
     assert(sheet);
     assert.deepEqual(sheet.getRow(3).values.slice(1), [
-      "وصف البند",
+      "اسم البند",
       "الكمية",
       "السعر الإفرادي",
-      "السعر الإجمالي",
-      "التاريخ",
+      "المجموع",
     ]);
     const cellText = sheet.getSheetValues()
       .flat()
@@ -329,20 +328,19 @@ describe("project costs export", () => {
     assert.equal(typeof sandRow.getCell(3).value, "number");
     assert.equal(sandRow.getCell(4).value, 6);
     assert.equal(typeof sandRow.getCell(4).value, "number");
-    assert.equal(sandRow.getCell(5).value, "2026-09-14");
 
     const returnedRow = findNumericAmountRow(sheet, "returned export cost");
     assert.equal(returnedRow.getCell(4).value, -7);
     assert.equal(typeof returnedRow.getCell(4).value, "number");
 
-    const summaryRow = findRowContaining(sheet, "الإجمالي النهائي");
+    const summaryRow = findRowContaining(sheet, "إجمالي المصاريف والفواتير");
     assert.equal(summaryRow.getCell(2).value, 28);
     assert.equal(typeof summaryRow.getCell(2).value, "number");
 
     const sectionTitles = sheet.getColumn(1).values
       .filter((value): value is string => typeof value === "string")
       .filter((value) => value.startsWith("فاتورة "));
-    assert.equal(sectionTitles.length, 3);
+    assert.equal(sectionTitles.length, 0);
   });
 
   test("exports project-linked supplier payments in PDF and Excel without general payments", async () => {
@@ -364,11 +362,10 @@ describe("project costs export", () => {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(xlsx);
     assert.deepEqual(workbook.worksheets[0]?.getRow(3).values.slice(1), [
-      "وصف البند",
+      "اسم البند",
       "الكمية",
       "السعر الإفرادي",
-      "السعر الإجمالي",
-      "التاريخ",
+      "المجموع",
     ]);
     const workbookText = workbook.worksheets
       .flatMap((sheet) => sheet.getSheetValues())
@@ -384,14 +381,21 @@ describe("project costs export", () => {
     assert.match(workbookText, /linked supplier payment/);
     assert.doesNotMatch(workbookText, /general supplier payment - must not be exported/);
 
-    const projectSheet = workbook.worksheets[0];
-    assert(projectSheet);
-    const pourRow = findRowContaining(projectSheet, "pour only - must not be exported");
+    const activitySheet = workbook.worksheets[1];
+    assert(activitySheet);
+    assert.deepEqual(activitySheet.getRow(3).values.slice(1), [
+      "وصف البند",
+      "الكمية",
+      "السعر الإفرادي",
+      "المجموع",
+      "التاريخ",
+    ]);
+    const pourRow = findRowContaining(activitySheet, "pour only - must not be exported");
     assert.equal(pourRow.getCell(4).value, 200);
     assert.equal(typeof pourRow.getCell(4).value, "number");
     assert.equal(pourRow.getCell(5).value, "2026-09-15");
 
-    const supplierSheet = workbook.worksheets[1];
+    const supplierSheet = workbook.worksheets[2];
     assert(supplierSheet);
     const supplierPaymentRow = findRowContaining(supplierSheet, "linked supplier payment");
     assert.equal(supplierPaymentRow.getCell(3).value, 45);
@@ -409,7 +413,7 @@ describe("project costs export", () => {
 
     const pdfText = await extractPdfText(pdf);
     assert.match(pdfText, /costs export/);
-    assert.match(pdfText, /sand item/);
+    assert.match(pdfText, /sand\s+item/);
     assert.match(pdfText, /000\.82/);
     assert.doesNotMatch(pdfText, /د\.أ/);
 
@@ -418,19 +422,17 @@ describe("project costs export", () => {
     const sheet = workbook.worksheets[0];
     assert(sheet);
     assert.deepEqual(sheet.getRow(3).values.slice(1), [
-      "وصف البند",
+      "اسم البند",
       "الكمية",
       "السعر الإفرادي",
-      "السعر الإجمالي",
-      "التاريخ",
+      "المجموع",
     ]);
     const workbookText = sheet.getSheetValues()
       .flat()
       .filter((value): value is string | number => typeof value === "string" || typeof value === "number")
       .map(String)
       .join("\n");
-    assert.match(workbookText, /المشروع: Project costs export/);
-    assert.match(workbookText, /multi invoice/);
+    assert.match(workbookText, /Project costs export.*— sand item/);
     assert.doesNotMatch(workbookText, /د\.أ/);
 
     const sandRow = findRowContaining(sheet, "sand item");
