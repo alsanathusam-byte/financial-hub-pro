@@ -1,11 +1,20 @@
 import { Router, type IRouter, type Response } from "express";
-import { eq, ne } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { db, usersTable, userProjectsTable } from "@workspace/db";
 import { CreateUserBody, UpdateUserBody } from "@workspace/api-zod";
 import { hashPassword, requireAuth, requireRole, toApiUser, type AuthedRequest } from "../lib/auth";
 import { addLog } from "../lib/audit";
 
 const router: IRouter = Router();
+
+function isUniqueConstraintViolation(error: unknown): boolean {
+  let current = error;
+  while (current && typeof current === "object") {
+    if ("code" in current && current.code === "23505") return true;
+    current = "cause" in current ? current.cause : undefined;
+  }
+  return false;
+}
 
 // GET /users: managers + accountants can read the user list
 router.get("/users", requireAuth, requireRole("manager", "accountant"), async (_req: AuthedRequest, res: Response): Promise<void> => {
@@ -87,7 +96,26 @@ router.patch("/users/:id", requireAuth, requireRole("manager"), async (req: Auth
     return;
   }
   const { password, projectIds, profitMargin, ...rest } = parsed.data;
-  const update: Record<string, unknown> = { ...rest };
+  const username = rest.username?.trim();
+  if (username !== undefined && !username) {
+    res.status(400).json({ message: "اسم المستخدم مطلوب" });
+    return;
+  }
+  if (username !== undefined) {
+    const [usernameOwner] = await db
+      .select({ id: usersTable.id })
+      .from(usersTable)
+      .where(and(eq(usersTable.username, username), ne(usersTable.id, id)));
+    if (usernameOwner) {
+      res.status(409).json({ message: "اسم المستخدم مستخدم بالفعل، اختر اسمًا آخر" });
+      return;
+    }
+  }
+
+  const update: Record<string, unknown> = {
+    ...rest,
+    ...(username !== undefined ? { username } : {}),
+  };
   if (password) update["passwordHash"] = hashPassword(password);
   if (rest.role !== undefined || profitMargin !== undefined) {
     const role = rest.role ?? existingUser.role;
@@ -98,9 +126,18 @@ router.patch("/users/:id", requireAuth, requireRole("manager"), async (req: Auth
 
   let user: typeof usersTable.$inferSelect | undefined;
   if (Object.keys(update).length > 0) {
-    // There are user-table fields to update
-    const [updated] = await db.update(usersTable).set(update).where(eq(usersTable.id, id)).returning();
-    user = updated;
+    try {
+      const [updated] = await db.update(usersTable).set(update).where(eq(usersTable.id, id)).returning();
+      user = updated;
+    } catch (error) {
+      // The pre-check provides a friendly error; this also handles simultaneous
+      // edits that race between the check and the unique database constraint.
+      if (username !== undefined && isUniqueConstraintViolation(error)) {
+        res.status(409).json({ message: "اسم المستخدم مستخدم بالفعل، اختر اسمًا آخر" });
+        return;
+      }
+      throw error;
+    }
   } else {
     // Only projectIds was sent — fetch existing user without touching usersTable
     const [existing] = await db.select().from(usersTable).where(eq(usersTable.id, id));
