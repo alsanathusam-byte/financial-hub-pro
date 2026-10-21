@@ -12,6 +12,7 @@ import {
   pourEntriesTable,
   projectsTable,
   sessionsTable,
+  userProjectsTable,
   usersTable,
 } from "@workspace/db";
 
@@ -50,6 +51,7 @@ describe("formwork supervisor pour access", () => {
       status: "active",
     }).returning({ id: projectsTable.id });
     projectId = project!.id;
+    await db.insert(userProjectsTable).values({ userId, projectId });
 
     token = randomUUID();
     await db.insert(sessionsTable).values({ token, userId });
@@ -69,12 +71,18 @@ describe("formwork supervisor pour access", () => {
     if (entryId) await db.delete(pourEntriesTable).where(eq(pourEntriesTable.id, entryId));
     await db.delete(logsTable).where(eq(logsTable.userId, userId));
     await db.delete(sessionsTable).where(eq(sessionsTable.userId, userId));
+    await db.delete(userProjectsTable).where(eq(userProjectsTable.userId, userId));
     await db.delete(usersTable).where(eq(usersTable.id, userId));
     await db.delete(projectsTable).where(eq(projectsTable.id, projectId));
     await pool.end();
   });
 
   test("can submit and view a pour cost without worker details", async () => {
+    const assignedProjects = await request("/api/projects");
+    assert.equal(assignedProjects.status, 200);
+    assert(Array.isArray(assignedProjects.body));
+    assert(assignedProjects.body.some((project) => project.id === projectId));
+
     const created = await request("/api/pour-entries", {
       method: "POST",
       body: JSON.stringify({
