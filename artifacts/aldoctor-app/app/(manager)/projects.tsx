@@ -1,17 +1,22 @@
 import React from 'react';
-import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, RefreshControl, Alert } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, RefreshControl, Alert, Modal, TextInput } from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import { useListProjects, useReorderProjects, type Project } from '@workspace/api-client-react';
+import { useListProjects, useReorderProjects, useUpdateProject, getListProjectsQueryKey, type Project } from '@workspace/api-client-react';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
+import { useQueryClient } from '@tanstack/react-query';
 
 export default function ManagerProjects() {
   const colors = useColors();
   const router = useRouter();
+  const queryClient = useQueryClient();
   
   const { data: projects, isLoading, refetch, isRefetching } = useListProjects();
   const reorderMutation = useReorderProjects();
+  const updateProjectMutation = useUpdateProject();
   const [localOrderIds, setLocalOrderIds] = React.useState<number[] | null>(null);
+  const [editingProject, setEditingProject] = React.useState<Project | null>(null);
+  const [editName, setEditName] = React.useState('');
 
   const getStatusText = (status: string) => {
     switch(status) {
@@ -76,6 +81,25 @@ export default function ManagerProjects() {
     );
   };
 
+  const saveProjectName = () => {
+    if (!editingProject) return;
+    const name = editName.trim();
+    if (!name) {
+      Alert.alert('اسم غير صالح', 'أدخل اسم المشروع.');
+      return;
+    }
+    updateProjectMutation.mutate(
+      { id: editingProject.id, data: { name } },
+      {
+        onSuccess: () => {
+          setEditingProject(null);
+          queryClient.invalidateQueries({ queryKey: getListProjectsQueryKey() });
+        },
+        onError: (error) => Alert.alert('تعذر تعديل المشروع', error.message || 'حاول مرة أخرى.'),
+      },
+    );
+  };
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <FlatList
@@ -99,6 +123,17 @@ export default function ManagerProjects() {
                   {getStatusText(item.status)}
                 </Text>
               </View>
+            </Pressable>
+            <Pressable
+              style={[styles.reorderButton, { borderColor: colors.border, backgroundColor: colors.background, marginBottom: 8 }]}
+              onPress={() => {
+                setEditingProject(item);
+                setEditName(item.name);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`تعديل اسم ${item.name}`}
+            >
+              <Feather name="edit-2" size={16} color={colors.primary} />
             </Pressable>
             <View style={styles.reorderControls}>
               <Pressable
@@ -138,6 +173,38 @@ export default function ManagerProjects() {
           </View>
         }
       />
+
+      <Modal visible={!!editingProject} transparent animationType="fade" onRequestClose={() => setEditingProject(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.editModal, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>تعديل اسم المشروع</Text>
+            <TextInput
+              testID="edit-project-name"
+              value={editName}
+              onChangeText={setEditName}
+              placeholder="اسم المشروع"
+              placeholderTextColor={colors.mutedForeground}
+              style={[styles.nameInput, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
+              textAlign="right"
+              autoFocus
+            />
+            <View style={styles.modalActions}>
+              <Pressable onPress={() => setEditingProject(null)} style={[styles.modalButton, { borderColor: colors.border }]}>
+                <Text style={{ color: colors.foreground, fontFamily: 'Cairo_600SemiBold' }}>إلغاء</Text>
+              </Pressable>
+              <Pressable
+                onPress={saveProjectName}
+                disabled={updateProjectMutation.isPending}
+                style={[styles.modalButton, { backgroundColor: updateProjectMutation.isPending ? colors.muted : colors.primary, borderColor: colors.primary }]}
+              >
+                {updateProjectMutation.isPending
+                  ? <ActivityIndicator size="small" color={colors.primaryForeground} />
+                  : <Text style={{ color: colors.primaryForeground, fontFamily: 'Cairo_600SemiBold' }}>حفظ</Text>}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
       
       <Pressable 
         style={[styles.fab, { backgroundColor: colors.primary }]}
@@ -204,6 +271,44 @@ const styles = StyleSheet.create({
   },
   disabledButton: {
     opacity: 0.45,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  editModal: {
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 18,
+  },
+  modalTitle: {
+    fontFamily: 'Cairo_700Bold',
+    fontSize: 18,
+    textAlign: 'right',
+    marginBottom: 14,
+  },
+  nameInput: {
+    height: 48,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    fontFamily: 'Cairo_400Regular',
+    fontSize: 15,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 16,
+  },
+  modalButton: {
+    flex: 1,
+    minHeight: 44,
+    borderWidth: 1,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   emptyState: {
     alignItems: 'center',

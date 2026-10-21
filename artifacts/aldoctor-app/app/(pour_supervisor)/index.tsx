@@ -74,15 +74,6 @@ export default function PourHome() {
             </View>
             <Text style={[styles.actionTitle, { color: colors.foreground }]}>التقارير</Text>
           </Pressable>
-          <Pressable
-            style={[styles.actionCard, { backgroundColor: colors.card, borderColor: colors.border }]}
-            onPress={() => router.push('/(pour_supervisor)/workers')}
-          >
-            <View style={[styles.iconContainer, { backgroundColor: colors.accent + '1A' }]}>
-              <Feather name="users" size={24} color={colors.accent} />
-            </View>
-            <Text style={[styles.actionTitle, { color: colors.foreground }]}>إدارة العمال</Text>
-          </Pressable>
         </View>
       </View>
 
@@ -96,15 +87,14 @@ export default function PourHome() {
 
         {(() => {
           // Group entries by date, show last 5 days
-          const grouped = new Map<string, { total: number; workerCount: number; projects: Set<string> }>();
+          const grouped = new Map<string, { total: number; projects: Set<string> }>();
           for (const entry of report?.pourEntries ?? []) {
             const existing = grouped.get(entry.date);
             if (existing) {
               existing.total += entry.cost;
-              existing.workerCount += entry.numWorkers;
               existing.projects.add(entry.projectName);
             } else {
-              grouped.set(entry.date, { total: entry.cost, workerCount: entry.numWorkers, projects: new Set([entry.projectName]) });
+              grouped.set(entry.date, { total: entry.cost, projects: new Set([entry.projectName]) });
             }
           }
           const days = Array.from(grouped.entries())
@@ -130,7 +120,7 @@ export default function PourHome() {
                   {format(new Date(dateStr), 'dd MMM yyyy', { locale: ar })}
                 </Text>
                 <Text style={[styles.listItemSubtitle, { color: colors.mutedForeground }]}>
-                  {info.workerCount} {info.workerCount === 1 ? 'عامل' : 'عمال'} • {Array.from(info.projects).join('، ')}
+                  {Array.from(info.projects).join('، ')}
                 </Text>
               </View>
               <Text style={[styles.listItemAmount, { color: colors.primary }]}>

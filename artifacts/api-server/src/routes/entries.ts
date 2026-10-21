@@ -191,7 +191,7 @@ function dateFilters(
 }
 
 router.use("/formwork-entries", requireAuth, requireRole("manager", "formwork_supervisor"));
-router.use("/pour-entries", requireAuth, requireRole("manager", "pour_supervisor"));
+router.use("/pour-entries", requireAuth, requireRole("manager", "pour_supervisor", "formwork_supervisor"));
 
 router.get("/formwork-entries", async (req: AuthedRequest, res: Response): Promise<void> => {
   const conditions = dateFilters(req, formworkEntriesTable);

@@ -23,6 +23,7 @@ export default function FormworkHome() {
   const colors = useColors();
   const router  = useRouter();
   const queryClient = useQueryClient();
+  const [showWorkPortal, setShowWorkPortal] = useState(false);
 
   // Date-range filter for home summary
   const [filterFrom, setFilterFrom] = useState('');
@@ -122,11 +123,40 @@ export default function FormworkHome() {
     );
   }
 
+  if (!showWorkPortal) {
+    return (
+      <View style={[styles.container, { backgroundColor: colors.background, justifyContent: 'center', padding: 20 }]}>
+        <Text style={{ color: colors.foreground, fontFamily: 'Cairo_700Bold', fontSize: 24, textAlign: 'center', marginBottom: 22 }}>
+          اختر نوع الأعمال
+        </Text>
+        <View style={{ gap: 14 }}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setShowWorkPortal(true)}
+            style={{ minHeight: 92, padding: 18, borderRadius: 16, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.card, justifyContent: 'center' }}
+          >
+            <Text style={{ color: colors.primary, fontFamily: 'Cairo_700Bold', fontSize: 19, textAlign: 'center' }}>أعمال طوبار</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/(pour_supervisor)')}
+            style={{ minHeight: 92, padding: 18, borderRadius: 16, borderWidth: 1, borderColor: colors.accent, backgroundColor: colors.card, justifyContent: 'center' }}
+          >
+            <Text style={{ color: colors.accent, fontFamily: 'Cairo_700Bold', fontSize: 19, textAlign: 'center' }}>أعمال صب</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: colors.background }]}
       contentContainerStyle={{ paddingBottom: 32 }}
     >
+      <Pressable onPress={() => setShowWorkPortal(false)} style={{ padding: 14 }}>
+        <Text style={{ color: colors.primary, fontFamily: 'Cairo_600SemiBold', textAlign: 'center' }}>العودة لاختيار الأعمال</Text>
+      </Pressable>
       {/* ── Summary header ── */}
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         {/* Label row + filter toggle */}

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, Modal, TextInput, Alert } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { DayPickerDropdown } from '@/components/DayPickerDropdown';
@@ -14,40 +14,22 @@ import { Feather } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 
 interface PourEntryItem {
   id: number;
   projectId: number;
   projectName: string;
   date: string;
-  numDays: number;
-  numWorkers: number;
   cost: number;
-  extraCost: number;
-  extraDescription?: string | null;
   description: string;
   status: string;
-  workers?: Array<{
-    id: number;
-    craftsmanId: number;
-    craftsmanName: string;
-    dailyWage: number;
-  }>;
-}
-
-interface WorkerWageSummary {
-  craftsmanId: number;
-  craftsmanName: string;
-  totalDays: number;
-  totalWage: number;
-  pourCount: number;
+  workers?: Array<{ id: number }>;
 }
 
 export default function PourReportsScreen() {
   const colors = useColors();
   const queryClient = useQueryClient();
-  const router = useRouter();
   const { from: routeFrom, to: routeTo, apply: autoApply } = useLocalSearchParams<{
     from?: string;
     to?: string;
@@ -91,40 +73,10 @@ export default function PourReportsScreen() {
   const deleteMutation = useDeletePourEntry();
   const visibleReport = hasAppliedFilters ? report : undefined;
   const pourEntries = (visibleReport?.pourEntries ?? []) as PourEntryItem[];
-  const workerWageSummary = useMemo(() => {
-    const totals = new Map<number, WorkerWageSummary>();
-    for (const entry of pourEntries) {
-      if (entry.status !== 'submitted') continue;
-      const days = Number(entry.numDays);
-      if (!Number.isFinite(days) || days <= 0) continue;
-
-      for (const worker of entry.workers ?? []) {
-        const dailyWage = Number(worker.dailyWage);
-        if (!Number.isFinite(dailyWage) || dailyWage < 0) continue;
-
-        const total = totals.get(worker.craftsmanId) ?? {
-          craftsmanId: worker.craftsmanId,
-          craftsmanName: worker.craftsmanName,
-          totalDays: 0,
-          totalWage: 0,
-          pourCount: 0,
-        };
-        total.totalDays += days;
-        total.totalWage += dailyWage * days;
-        total.pourCount += 1;
-        totals.set(worker.craftsmanId, total);
-      }
-    }
-
-    return [...totals.values()].sort((a, b) => a.craftsmanName.localeCompare(b.craftsmanName, 'ar'));
-  }, [pourEntries]);
-  const totalWorkerWages = workerWageSummary.reduce((sum, worker) => sum + worker.totalWage, 0);
-
   // Edit modal state
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [editingEntry, setEditingEntry] = useState<PourEntryItem | null>(null);
   const [editDescription, setEditDescription] = useState('');
-  const [editNumWorkers, setEditNumWorkers] = useState('');
   const [editCost, setEditCost] = useState('');
   const [editError, setEditError] = useState<string | null>(null);
 
@@ -150,7 +102,6 @@ export default function PourReportsScreen() {
   const openEditModal = (item: PourEntryItem) => {
     setEditingEntry(item);
     setEditDescription(item.description);
-    setEditNumWorkers(String(item.numWorkers));
     setEditCost(String(item.cost));
     setEditError(null);
     setEditModalVisible(true);
@@ -168,10 +119,6 @@ export default function PourReportsScreen() {
       setEditError('الرجاء إدخال تكلفة صحيحة');
       return;
     }
-    if (!hasWorkerWages && (!editNumWorkers || !Number.isFinite(Number(editNumWorkers)) || Number(editNumWorkers) < 0)) {
-      setEditError('الرجاء إدخال عدد العمال بصورة صحيحة');
-      return;
-    }
     updateMutation.mutate(
       {
         id: editingEntry.id,
@@ -180,7 +127,6 @@ export default function PourReportsScreen() {
           ...(hasWorkerWages
             ? {}
             : {
-                numWorkers: Number(editNumWorkers),
                 cost: parseFloat(editCost),
               }),
         },
@@ -328,67 +274,12 @@ export default function PourReportsScreen() {
         )}
       </View>
 
-      <Pressable
-        testID="open-worker-wages"
-        style={[styles.wageReportCard, { backgroundColor: colors.card, borderColor: colors.border }]}
-        onPress={() => router.push('/(pour_supervisor)/wages')}
-      >
-        <View style={[styles.wageReportIcon, { backgroundColor: colors.primary + '15' }]}>
-          <Feather name="users" size={18} color={colors.primary} />
-        </View>
-        <View style={styles.wageReportCopy}>
-          <Text style={[styles.wageReportTitle, { color: colors.foreground }]}>مستحقات العمال</Text>
-          <Text style={[styles.wageReportCaption, { color: colors.mutedForeground }]}>
-            عرض أجور عمال الصب خلال فترة محددة
-          </Text>
-        </View>
-        <Feather name="chevron-left" size={18} color={colors.mutedForeground} />
-      </Pressable>
-
       <FlatList
         data={pourEntries}
         keyExtractor={(item) => `pe_${item.id}`}
         contentContainerStyle={styles.listContent}
         ListHeaderComponent={hasAppliedFilters ? (
           <View>
-            <View style={[styles.workerReportCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <View style={styles.workerReportHeader}>
-                <View style={[styles.wageReportIcon, { backgroundColor: colors.primary + '15' }]}>
-                  <Feather name="users" size={18} color={colors.primary} />
-                </View>
-                <View style={styles.wageReportCopy}>
-                  <Text style={[styles.wageReportTitle, { color: colors.foreground }]}>مستحقات العمال</Text>
-                  <Text style={[styles.wageReportCaption, { color: colors.mutedForeground }]}>
-                    أجور الصبات المعتمدة حسب الفلاتر المطبّقة، دون خصم الدفعات
-                  </Text>
-                </View>
-              </View>
-              <View style={[styles.workerReportTotal, { borderTopColor: colors.border }]}>
-                <Text style={[styles.workerReportTotalLabel, { color: colors.mutedForeground }]}>الإجمالي</Text>
-                <Text testID="filtered-worker-wages-total" style={[styles.workerReportTotalAmount, { color: colors.primary }]}>
-                  {formatJOD(totalWorkerWages)}
-                </Text>
-              </View>
-              {workerWageSummary.length > 0 ? (
-                <View style={styles.workerReportList}>
-                  {workerWageSummary.map((worker) => (
-                    <View key={worker.craftsmanId} style={[styles.workerWageRow, styles.workerReportRow, { borderTopColor: colors.border }]}>
-                      <View style={styles.workerReportWorker}>
-                        <Text style={[styles.workerWageName, { color: colors.foreground }]}>{worker.craftsmanName}</Text>
-                        <Text style={[styles.workerReportMeta, { color: colors.mutedForeground }]}>
-                          {worker.totalDays.toLocaleString('en-US', { maximumFractionDigits: 2 })} يوم • {worker.pourCount} صبة
-                        </Text>
-                      </View>
-                      <Text style={[styles.workerWageAmount, { color: colors.foreground }]}>{formatJOD(worker.totalWage)}</Text>
-                    </View>
-                  ))}
-                </View>
-              ) : (
-                <Text style={[styles.workerReportEmpty, { color: colors.mutedForeground }]}>
-                  لا توجد أجور عمال مسجلة في الصبات المعتمدة ضمن هذه الفلاتر
-                </Text>
-              )}
-            </View>
             <View style={styles.sectionHeader}>
               <Text style={[styles.sectionTitle, { color: colors.foreground }]}>الصبات المسجلة</Text>
               {appliedFilters.from && appliedFilters.from === appliedFilters.to && (
@@ -418,35 +309,6 @@ export default function PourReportsScreen() {
               <Text style={[styles.transactionSubtitle, { color: colors.mutedForeground }]}>
                 {format(new Date(item.date), 'dd MMM yyyy', { locale: ar })} • {item.projectName}
               </Text>
-              <View style={{ flexDirection: 'row', gap: 12, marginTop: 4 }}>
-                <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground }}>عمال: {item.numWorkers}</Text>
-              </View>
-              {!!item.workers?.length && (
-                <View style={[styles.workerBreakdown, { backgroundColor: colors.background, borderColor: colors.border }]}>
-                  <Text style={[styles.workerBreakdownTitle, { color: colors.mutedForeground }]}>تفاصيل الأجور اليومية</Text>
-                  {item.workers.map((worker) => (
-                    <View key={worker.id} style={styles.workerWageRow}>
-                      <Text style={[styles.workerWageName, { color: colors.foreground }]}>{worker.craftsmanName}</Text>
-                      <Text style={[styles.workerWageAmount, { color: colors.mutedForeground }]}>
-                        {formatJOD(worker.dailyWage)} / يوم
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              )}
-              {(item.extraCost > 0 || item.extraDescription?.trim()) && (
-                <View style={[styles.workerBreakdown, { backgroundColor: colors.background, borderColor: colors.border }]}>
-                  <View style={styles.workerWageRow}>
-                    <Text style={[styles.workerWageName, { color: colors.foreground }]}>مصروف إضافي</Text>
-                    <Text style={[styles.workerWageAmount, { color: colors.primary }]}>{formatJOD(item.extraCost)}</Text>
-                  </View>
-                  {!!item.extraDescription?.trim() && (
-                    <Text style={[styles.transactionSubtitle, { color: colors.mutedForeground, marginTop: 4 }]}>
-                      {item.extraDescription}
-                    </Text>
-                  )}
-                </View>
-              )}
               <View style={{ marginTop: 6, alignSelf: 'flex-start' }}>
                 <Text style={{ fontFamily: 'Cairo_600SemiBold', fontSize: 11, color: item.status === 'submitted' ? '#10B981' : colors.mutedForeground, backgroundColor: item.status === 'submitted' ? '#10B9811A' : colors.muted, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 }}>
                   {item.status === 'submitted' ? 'معتمد' : 'مسودة'}
@@ -527,48 +389,10 @@ export default function PourReportsScreen() {
           </View>
 
           {!!editingEntry?.workers?.length ? (
-            <View style={[styles.workerBreakdown, { backgroundColor: colors.card, borderColor: colors.border, marginBottom: 16 }]}>
-              <Text style={[styles.workerBreakdownTitle, { color: colors.mutedForeground }]}>أجور العمال المسجلة</Text>
-              {editingEntry.workers.map((worker) => (
-                <View key={worker.id} style={styles.workerWageRow}>
-                  <Text style={[styles.workerWageName, { color: colors.foreground }]}>{worker.craftsmanName}</Text>
-                  <Text style={[styles.workerWageAmount, { color: colors.mutedForeground }]}>
-                    {formatJOD(worker.dailyWage)} / يوم
-                  </Text>
-                </View>
-              ))}
-              {(editingEntry.extraCost > 0 || editingEntry.extraDescription?.trim()) && (
-                <View style={[styles.workerWageRow, { marginTop: 6 }]}>
-                  <Text style={[styles.workerWageName, { color: colors.foreground }]}>
-                    {editingEntry.extraDescription?.trim()
-                      ? `مصروف إضافي: ${editingEntry.extraDescription}`
-                      : 'مصروف إضافي'}
-                  </Text>
-                  <Text style={[styles.workerWageAmount, { color: colors.mutedForeground }]}>
-                    {formatJOD(editingEntry.extraCost)}
-                  </Text>
-                </View>
-              )}
-              <Text style={[styles.wageSummary, { color: colors.primary }]}>
-                إجمالي الصبة: {formatJOD(
-                  editingEntry.workers.reduce((sum, worker) => sum + worker.dailyWage, 0) * editingEntry.numDays
-                    + editingEntry.extraCost,
-                )}
-              </Text>
-            </View>
+            <Text style={{ color: colors.mutedForeground, fontFamily: 'Cairo_400Regular', marginBottom: 16, textAlign: 'right' }}>
+              تفاصيل تكلفة هذا السجل القديم محفوظة كما هي؛ يمكنك تعديل الوصف فقط.
+            </Text>
           ) : (
-            <>
-              <View style={{ marginBottom: 16 }}>
-                <Text style={[styles.label, { color: colors.foreground }]}>عدد العمال</Text>
-                <TextInput
-                  style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                  value={editNumWorkers}
-                  onChangeText={setEditNumWorkers}
-                  keyboardType="number-pad"
-                  textAlign="right"
-                />
-              </View>
-
               <View style={{ marginBottom: 16 }}>
                 <Text style={[styles.label, { color: colors.foreground }]}>التكلفة (د.أ) *</Text>
                 <TextInput
@@ -579,7 +403,6 @@ export default function PourReportsScreen() {
                   textAlign="right"
                 />
               </View>
-            </>
           )}
 
           {editError && (
@@ -620,21 +443,6 @@ const styles = StyleSheet.create({
   filterChipText: { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
   dateRangeRow: { flexDirection: 'row', gap: 8, marginTop: 8, alignItems: 'flex-end' },
   filterLabel: { fontFamily: 'Cairo_400Regular', fontSize: 12, marginBottom: 4 },
-  wageReportCard: { marginHorizontal: 16, marginTop: 12, padding: 14, borderWidth: 1, borderRadius: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  wageReportIcon: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
-  wageReportCopy: { flex: 1 },
-  wageReportTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15, textAlign: 'left' },
-  wageReportCaption: { fontFamily: 'Cairo_400Regular', fontSize: 12, marginTop: 2, textAlign: 'left' },
-  workerReportCard: { marginBottom: 4, padding: 14, borderWidth: 1, borderRadius: 14 },
-  workerReportHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  workerReportTotal: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, marginTop: 12, paddingTop: 10 },
-  workerReportTotalLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
-  workerReportTotalAmount: { fontFamily: 'Cairo_700Bold', fontSize: 17 },
-  workerReportList: { marginTop: 4 },
-  workerReportRow: { borderTopWidth: 1, paddingVertical: 7 },
-  workerReportWorker: { flex: 1 },
-  workerReportMeta: { fontFamily: 'Cairo_400Regular', fontSize: 11, marginTop: 1 },
-  workerReportEmpty: { fontFamily: 'Cairo_400Regular', fontSize: 12, marginTop: 8, textAlign: 'left' },
   sectionHeader: { paddingHorizontal: 4, paddingTop: 14, paddingBottom: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
   sectionDate: { fontFamily: 'Cairo_400Regular', fontSize: 12 },
@@ -646,12 +454,6 @@ const styles = StyleSheet.create({
   transactionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15, flex: 1, textAlign: 'left' },
   transactionAmount: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
   transactionSubtitle: { fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'left' },
-  workerBreakdown: { borderWidth: 1, borderRadius: 10, padding: 10, marginTop: 8 },
-  workerBreakdownTitle: { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginBottom: 6 },
-  workerWageRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 3, gap: 8 },
-  workerWageName: { flex: 1, fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'left' },
-  workerWageAmount: { fontFamily: 'Cairo_400Regular', fontSize: 12 },
-  wageSummary: { fontFamily: 'Cairo_700Bold', fontSize: 13, marginTop: 8 },
   emptyState: { alignItems: 'center', paddingVertical: 64 },
   emptyTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18 },
   actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1 },
