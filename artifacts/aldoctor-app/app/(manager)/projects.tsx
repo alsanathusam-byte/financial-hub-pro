@@ -17,6 +17,7 @@ export default function ManagerProjects() {
   const [localOrderIds, setLocalOrderIds] = React.useState<number[] | null>(null);
   const [editingProject, setEditingProject] = React.useState<Project | null>(null);
   const [editName, setEditName] = React.useState('');
+  const [showArchived, setShowArchived] = React.useState(false);
 
   const getStatusText = (status: string) => {
     switch(status) {
@@ -60,11 +61,18 @@ export default function ManagerProjects() {
 
   const moveProject = (index: number, direction: -1 | 1) => {
     if (reorderMutation.isPending) return;
-    const nextProjects = [...allProjects];
-    const targetIndex = index + direction;
-    if (targetIndex < 0 || targetIndex >= nextProjects.length) return;
-    [nextProjects[index], nextProjects[targetIndex]] = [nextProjects[targetIndex], nextProjects[index]];
-    const nextIds = nextProjects.map((project) => project.id);
+    const nextProjects = allProjects.filter((project) => project.status !== 'archived');
+    const nextVisibleIndex = index + direction;
+    if (nextVisibleIndex < 0 || nextVisibleIndex >= nextProjects.length) return;
+    [nextProjects[index], nextProjects[nextVisibleIndex]] = [nextProjects[nextVisibleIndex], nextProjects[index]];
+    const fullOrder = [...allProjects];
+    let visibleIndex = 0;
+    for (let i = 0; i < fullOrder.length; i += 1) {
+      if (fullOrder[i]?.status !== 'archived') {
+        fullOrder[i] = nextProjects[visibleIndex++]!;
+      }
+    }
+    const nextIds = fullOrder.map((project) => project.id);
     setLocalOrderIds(nextIds);
     reorderMutation.mutate(
       { data: { projectIds: nextIds } },
@@ -100,12 +108,51 @@ export default function ManagerProjects() {
     );
   };
 
+  const changeArchiveStatus = (project: Project, archive: boolean) => {
+    const title = archive ? 'أرشفة المشروع؟' : 'استعادة المشروع؟';
+    const message = archive
+      ? 'سيختفي المشروع من قوائم العمل، وستبقى جميع سجلاته محفوظة.'
+      : 'سيعود المشروع إلى قوائم العمل بحالة نشط.';
+    Alert.alert(title, message, [
+      { text: 'إلغاء', style: 'cancel' },
+      {
+        text: archive ? 'أرشفة' : 'استعادة',
+        onPress: () => updateProjectMutation.mutate(
+          { id: project.id, data: { status: archive ? 'archived' : 'active' } },
+          {
+            onSuccess: () => {
+              queryClient.invalidateQueries({ queryKey: getListProjectsQueryKey() });
+            },
+            onError: (error) => Alert.alert('تعذر تحديث المشروع', error.message || 'حاول مرة أخرى.'),
+          },
+        ),
+      },
+    ]);
+  };
+
+  const visibleProjects = allProjects.filter((project) =>
+    showArchived ? project.status === 'archived' : project.status !== 'archived',
+  );
+  const archivedCount = allProjects.filter((project) => project.status === 'archived').length;
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <FlatList
-        data={allProjects}
+        data={visibleProjects}
         keyExtractor={(item) => item.id.toString()}
         contentContainerStyle={styles.listContent}
+        ListHeaderComponent={
+          <Pressable
+            style={[styles.archiveToggle, { borderColor: colors.border, backgroundColor: colors.card }]}
+            onPress={() => setShowArchived((current) => !current)}
+            accessibilityRole="button"
+          >
+            <Feather name={showArchived ? 'arrow-left' : 'archive'} size={16} color={colors.primary} />
+            <Text style={[styles.archiveToggleText, { color: colors.primary }]}>
+              {showArchived ? 'العودة إلى المشاريع' : `المشاريع المؤرشفة (${archivedCount})`}
+            </Text>
+          </Pressable>
+        }
         refreshControl={
           <RefreshControl refreshing={isRefetching} onRefresh={refetch} colors={[colors.primary]} />
         }
@@ -124,44 +171,61 @@ export default function ManagerProjects() {
                 </Text>
               </View>
             </Pressable>
-            <Pressable
-              style={[styles.reorderButton, { borderColor: colors.border, backgroundColor: colors.background, marginBottom: 8 }]}
-              onPress={() => {
-                setEditingProject(item);
-                setEditName(item.name);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`تعديل اسم ${item.name}`}
-            >
-              <Feather name="edit-2" size={16} color={colors.primary} />
-            </Pressable>
-            <View style={styles.reorderControls}>
+            <View style={styles.projectActions}>
               <Pressable
-                style={[
-                  styles.reorderButton,
-                  { borderColor: colors.border, backgroundColor: colors.background },
-                  (index === 0 || reorderMutation.isPending) && styles.disabledButton,
-                ]}
-                onPress={() => moveProject(index, -1)}
-                disabled={index === 0 || reorderMutation.isPending}
+                style={[styles.reorderButton, { borderColor: colors.border, backgroundColor: colors.background }]}
+                onPress={() => {
+                  setEditingProject(item);
+                  setEditName(item.name);
+                }}
                 accessibilityRole="button"
-                accessibilityLabel={`تحريك ${item.name} إلى الأعلى`}
+                accessibilityLabel={`تعديل اسم ${item.name}`}
               >
-                <Feather name="chevron-up" size={18} color={index === 0 ? colors.mutedForeground : colors.primary} />
+                <Feather name="edit-2" size={16} color={colors.primary} />
               </Pressable>
-              <Pressable
-                style={[
-                  styles.reorderButton,
-                  { borderColor: colors.border, backgroundColor: colors.background },
-                  (index === allProjects.length - 1 || reorderMutation.isPending) && styles.disabledButton,
-                ]}
-                onPress={() => moveProject(index, 1)}
-                disabled={index === allProjects.length - 1 || reorderMutation.isPending}
-                accessibilityRole="button"
-                accessibilityLabel={`تحريك ${item.name} إلى الأسفل`}
-              >
-                <Feather name="chevron-down" size={18} color={index === allProjects.length - 1 ? colors.mutedForeground : colors.primary} />
-              </Pressable>
+              {item.status === 'archived' ? (
+                <Pressable
+                  style={[styles.actionButton, { borderColor: colors.primary, backgroundColor: colors.primary }]}
+                  onPress={() => changeArchiveStatus(item, false)}
+                  accessibilityRole="button"
+                >
+                  <Feather name="rotate-ccw" size={15} color={colors.primaryForeground} />
+                  <Text style={[styles.actionButtonText, { color: colors.primaryForeground }]}>استعادة</Text>
+                </Pressable>
+              ) : (
+                <>
+                  <Pressable
+                    style={[styles.reorderButton, { borderColor: colors.border, backgroundColor: colors.background }]}
+                    onPress={() => changeArchiveStatus(item, true)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`أرشفة ${item.name}`}
+                  >
+                    <Feather name="archive" size={16} color={colors.destructive} />
+                  </Pressable>
+                  {!showArchived && (
+                    <View style={styles.reorderControls}>
+                      <Pressable
+                        style={[styles.reorderButton, { borderColor: colors.border, backgroundColor: colors.background }, (index === 0 || reorderMutation.isPending) && styles.disabledButton]}
+                        onPress={() => moveProject(index, -1)}
+                        disabled={index === 0 || reorderMutation.isPending}
+                        accessibilityRole="button"
+                        accessibilityLabel={`تحريك ${item.name} إلى الأعلى`}
+                      >
+                        <Feather name="chevron-up" size={18} color={index === 0 ? colors.mutedForeground : colors.primary} />
+                      </Pressable>
+                      <Pressable
+                        style={[styles.reorderButton, { borderColor: colors.border, backgroundColor: colors.background }, (index === visibleProjects.length - 1 || reorderMutation.isPending) && styles.disabledButton]}
+                        onPress={() => moveProject(index, 1)}
+                        disabled={index === visibleProjects.length - 1 || reorderMutation.isPending}
+                        accessibilityRole="button"
+                        accessibilityLabel={`تحريك ${item.name} إلى الأسفل`}
+                      >
+                        <Feather name="chevron-down" size={18} color={index === visibleProjects.length - 1 ? colors.mutedForeground : colors.primary} />
+                      </Pressable>
+                    </View>
+                  )}
+                </>
+              )}
             </View>
           </View>
         )}
@@ -260,6 +324,40 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'flex-start',
     gap: 8,
+  },
+  projectActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  actionButton: {
+    minHeight: 34,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  actionButtonText: {
+    fontFamily: 'Cairo_600SemiBold',
+    fontSize: 12,
+  },
+  archiveToggle: {
+    minHeight: 42,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    marginBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  archiveToggleText: {
+    fontFamily: 'Cairo_600SemiBold',
+    fontSize: 13,
   },
   reorderButton: {
     width: 36,

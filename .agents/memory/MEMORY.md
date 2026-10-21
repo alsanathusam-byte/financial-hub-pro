@@ -4,6 +4,7 @@
 - [Atomic cost transfers](atomic-cost-transfers.md) — financial moves must claim sources conditionally before ledger writes; guard competing edits/deletes with the same state.
 - [Pour worker wage accounting](pour-worker-accounting.md) — snapshot each selected worker's wage; show gross accrued entitlements without subtracting payments.
 - [Project order coordination](project-order-coordination.md) — creation and full-list reordering share one lock, so a new project never slips outside a validated order.
+- [Project archival policy](project-archival-policy.md) — project removal should archive and hide it from work lists, preserving its financial and activity history.
 - [Multi-invoice storage](multi-invoice-storage.md) — multiple invoice URLs use the existing text field while preserving the legacy single-URL API.
 - [Expo SDK 57 compatibility](expo-sdk-57-compatibility.md) — SDK 57 uses splash-screen plugin config, TypeScript 6 needs explicit baseUrl deprecation handling, and web needs a SecureStore fallback.
 - [Orval parameter export collisions](orval-param-export-collision.md) — new query params can collide between generated zod schemas and types; resolve with explicit index re-exports.

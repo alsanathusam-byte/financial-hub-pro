@@ -92,6 +92,9 @@ router.get("/projects", requireAuth, async (req: AuthedRequest, res: Response): 
           .orderBy(asc(projectsTable.displayOrder), asc(projectsTable.id))
       : [];
   }
+  if (req.user!.role !== "manager") {
+    projects = projects.filter((project) => project.status !== "archived");
+  }
   // Cost totals are financial data: only manager and owners (own projects) see them.
   const showTotals = req.user!.role === "manager" || req.user!.role === "owner";
   const totals = showTotals
