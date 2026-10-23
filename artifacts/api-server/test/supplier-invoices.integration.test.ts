@@ -327,12 +327,18 @@ describe("supplier invoice portal and approval", () => {
     assert.equal(list(record(detail.body).negotiations[0].messages).length, 3);
     assert.equal(list(record(detail.body).negotiations[1].messages).length, 2);
 
-    const approval = await request(managerToken, `/api/supplier-invoices/${invoiceId}`, { method: "POST" });
-    assert.equal(approval.status, 201);
-    const approved = record(approval.body);
+    const approvals = await Promise.all([
+      request(managerToken, `/api/supplier-invoices/${invoiceId}`, { method: "POST" }),
+      request(managerToken, `/api/supplier-invoices/${invoiceId}`, { method: "POST" }),
+    ]);
+    assert.deepEqual(approvals.map((response) => response.status).sort(), [200, 201]);
+    const approved = record(approvals.find((response) => response.status === 201)!.body);
+    const concurrentRetry = record(approvals.find((response) => response.status === 200)!.body);
     assert.equal(approved.status, "approved");
     assert.equal(approved.amount, 70);
     assert.equal(approved.invoiceGroups[0].invoiceTotal, 80);
+    assert.equal(concurrentRetry.status, "approved");
+    assert.equal(concurrentRetry.costId, approved.costId);
     const reopenedApprovedInvoice = await request(supplierToken, `/api/supplier-invoices/${invoiceId}`);
     assert.equal(reopenedApprovedInvoice.status, 200);
     assert.deepEqual(record(reopenedApprovedInvoice.body).invoicePhotoUrls, [photoUrl]);
@@ -349,9 +355,6 @@ describe("supplier invoice portal and approval", () => {
     assert.equal(approved.invoiceGroups[0].items[0].totalPrice, 50);
     assert.equal(approved.negotiations.find((entry: any) => entry.itemIndex === 0).agreedUnitPrice, 22);
 
-    const duplicateApproval = await request(managerToken, `/api/supplier-invoices/${invoiceId}`, { method: "POST" });
-    assert.equal(duplicateApproval.status, 200);
-    assert.equal(record(duplicateApproval.body).costId, approved.costId);
     const costsAfterApproval = await request(managerToken, `/api/costs?projectId=${projectId}`);
     assert.equal(costsAfterApproval.status, 200);
     assert.equal(list(costsAfterApproval.body).length, 1);
@@ -367,6 +370,11 @@ describe("supplier invoice portal and approval", () => {
     const savedCost = await db.select().from(costsTable)
       .where(and(eq(costsTable.supplierId, supplierId), eq(costsTable.projectId, projectId)));
     assert.equal(savedCost.length, 1);
+    const savedInvoice = await db.select().from(supplierInvoiceSubmissionsTable)
+      .where(eq(supplierInvoiceSubmissionsTable.id, invoiceId));
+    assert.equal(savedInvoice.length, 1);
+    assert.equal(savedInvoice[0]!.status, "approved");
+    assert.equal(savedInvoice[0]!.costId, savedCost[0]!.id);
     assert.equal(savedCost[0]!.createdBy, supplierUserId);
     const approvedCostGroups = JSON.parse(savedCost[0]!.invoiceGroups ?? "[]");
     assert.equal(approvedCostGroups[0].invoiceTotal, 80);
