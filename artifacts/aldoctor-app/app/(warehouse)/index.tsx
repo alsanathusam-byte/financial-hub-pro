@@ -38,6 +38,7 @@ import { useColors } from '@/hooks/useColors';
 import { LoadingState, ErrorState } from '@/components/ScreenState';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { prepareInvoiceImage } from '@/lib/invoiceImage';
+import { MaterialPicker, WarehouseHistory } from '@/components/warehouse/WarehouseHistory';
 
 type ReceiptLine = {
   itemName: string;
@@ -63,6 +64,7 @@ const todayDateOnly = () => format(new Date(), 'yyyy-MM-dd');
 const imageTypes = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
 
 function numberOrNull(value: string): number | null {
+  if (!value.trim()) return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
@@ -105,7 +107,9 @@ export default function WarehouseScreen() {
   const deleteIssueMutation = useDeleteWarehouseIssue();
   const [editingMovement, setEditingMovement] = useState<EditMovement | null>(null);
 
-  const [section, setSection] = useState<'inputs' | 'outputs'>('inputs');
+  const [section, setSection] = useState<'home' | 'inputs' | 'outputs'>('home');
+  const [showReceiptForm, setShowReceiptForm] = useState(false);
+  const [showIssueForm, setShowIssueForm] = useState(false);
   const [receiptType, setReceiptType] = useState<'invoice' | 'supplier_order'>('invoice');
   const [supplierName, setSupplierName] = useState('');
   const [receiptNotes, setReceiptNotes] = useState('');
@@ -117,7 +121,6 @@ export default function WarehouseScreen() {
   const [receiptError, setReceiptError] = useState<string | null>(null);
 
   const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null);
-  const [materialSearch, setMaterialSearch] = useState('');
   const [issueLines, setIssueLines] = useState<IssueLine[]>([]);
   const [issueNotes, setIssueNotes] = useState('');
   const [issueError, setIssueError] = useState<string | null>(null);
@@ -125,12 +128,16 @@ export default function WarehouseScreen() {
   const materials = summary?.materials ?? [];
   const movements = summary?.movements ?? [];
   const activeProjects = (projects ?? []).filter((project) => project.status === 'active');
-  const filteredMaterials = useMemo(() => {
-    const query = materialSearch.trim().toLocaleLowerCase();
-    return materials.filter((material) =>
-      !query || material.name.toLocaleLowerCase().includes(query),
-    );
-  }, [materials, materialSearch]);
+  const projectOptions = useMemo(() => {
+    const map = new Map<number, string>();
+    (projects ?? []).forEach((project) => map.set(project.id, project.name));
+    movements.forEach((movement) => {
+      if (movement.type === 'issue' && movement.projectId != null && !map.has(movement.projectId)) {
+        map.set(movement.projectId, movement.projectName ?? `مشروع ${movement.projectId}`);
+      }
+    });
+    return Array.from(map, ([id, name]) => ({ id, name }));
+  }, [projects, movements]);
   const issueTotal = useMemo(() => issueLines.reduce((total, line) => {
     const material = materials.find((item) => item.id === line.materialId);
     const quantity = numberOrNull(line.quantity);
@@ -270,6 +277,7 @@ export default function WarehouseScreen() {
           setReceiptImage(null);
           setAnalysisSnapshot(null);
           setReceiptError(null);
+          setShowReceiptForm(false);
           invalidateWarehouse();
           Alert.alert('تم الحفظ', 'تمت إضافة المواد إلى رصيد المستودع.');
         },
@@ -281,7 +289,33 @@ export default function WarehouseScreen() {
   const addIssueMaterial = (material: WarehouseMaterial) => {
     if (issueLines.some((line) => line.materialId === material.id)) return;
     setIssueLines((current) => [...current, { materialId: material.id, quantity: '' }]);
-    setMaterialSearch('');
+  };
+
+  const addRestockLine = (material: WarehouseMaterial) => {
+    const line: ReceiptLine = { itemName: material.name, quantity: '', unitPrice: String(material.unitPrice), printedTotal: '' };
+    setReceiptLines((current) => {
+      const blank = current.filter((item) => !item.itemName.trim() && !item.quantity && !item.unitPrice && !item.printedTotal);
+      return current.length === 1 && blank.length === 1 ? [line] : [...current, line];
+    });
+  };
+
+  const cancelReceipt = () => {
+    setReceiptLines([{ itemName: '', quantity: '', unitPrice: '', printedTotal: '' }]);
+    setSupplierName('');
+    setReceiptNotes('');
+    setReceiptImage(null);
+    setAnalysisSnapshot(null);
+    setReceiptError(null);
+    setReceiptType('invoice');
+    setShowReceiptForm(false);
+  };
+
+  const cancelIssue = () => {
+    setIssueLines([]);
+    setIssueNotes('');
+    setSelectedProjectId(null);
+    setIssueError(null);
+    setShowIssueForm(false);
   };
 
   const saveIssue = () => {
@@ -320,6 +354,7 @@ export default function WarehouseScreen() {
           setIssueNotes('');
           setSelectedProjectId(null);
           setIssueError(null);
+          setShowIssueForm(false);
           invalidateWarehouse();
           Alert.alert('تم الصرف', `تم تسجيل صرف بقيمة ${formatAmount(issueTotal)} وإضافته إلى تكلفة المشروع.`);
         },
@@ -470,38 +505,41 @@ export default function WarehouseScreen() {
         <AmountCard label="الفرق" value={summary?.differenceAmount ?? 0} icon="bar-chart-2" colors={colors} />
       </View>
 
-      <View style={styles.movementHeader}>
-        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>الحركات</Text>
-        <Text style={[styles.helper, { color: colors.mutedForeground }]}>آخر 100 حركة إدخال وإخراج للمواد</Text>
-      </View>
-      {movements.map((movement) => (
-        <MovementCard
-          key={`${movement.type}-${movement.id}`}
-          movement={movement}
-          colors={colors}
-          onEdit={() => beginEditMovement(movement)}
-          onDelete={() => deleteMovement(movement)}
-        />
-      ))}
-      {movements.length === 0 && <Text style={[styles.empty, { color: colors.mutedForeground }]}>لا توجد حركات مسجلة بعد.</Text>}
+      {section === 'home' ? (
+        <View style={styles.homeGrid}>
+          {[
+            { id: 'inputs' as const, label: 'المدخلات', hint: 'التوريدات وسجل المواد الواردة', icon: 'log-in' as const },
+            { id: 'outputs' as const, label: 'المخرجات', hint: 'الصرف إلى المشاريع وسجل المسحوب', icon: 'log-out' as const },
+          ].map((item) => (
+            <Pressable key={item.id} style={[styles.homeButton, { backgroundColor: colors.primary }]} onPress={() => setSection(item.id)}>
+              <Feather name={item.icon} size={26} color={colors.primaryForeground} />
+              <Text style={[styles.homeLabel, { color: colors.primaryForeground }]}>{item.label}</Text>
+              <Text style={[styles.homeHint, { color: colors.primaryForeground }]}>{item.hint}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : (
+        <>
+          <View style={styles.sectionBar}>
+            <Pressable onPress={() => setSection('home')} style={[styles.outlineButtonSmall, { borderColor: colors.border }]}>
+              <Feather name="arrow-right" size={16} color={colors.foreground} />
+              <Text style={[styles.actionText, { color: colors.foreground }]}>رجوع</Text>
+            </Pressable>
+            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>{section === 'inputs' ? 'المدخلات' : 'المخرجات'}</Text>
+          </View>
+          {!(section === 'inputs' ? showReceiptForm : showIssueForm) && (
+            <Pressable
+              style={[styles.primaryButton, { backgroundColor: colors.primary, flexDirection: 'row', gap: 8 }]}
+              onPress={() => (section === 'inputs' ? setShowReceiptForm(true) : setShowIssueForm(true))}
+            >
+              <Feather name="plus" size={18} color={colors.primaryForeground} />
+              <Text style={[styles.primaryButtonText, { color: colors.primaryForeground }]}>{section === 'inputs' ? 'إضافة توريد جديد' : 'إنشاء صرف جديد'}</Text>
+            </Pressable>
+          )}
+        </>
+      )}
 
-      <View style={[styles.segmented, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        {[
-          { id: 'inputs' as const, label: 'المدخلات', icon: 'log-in' as const },
-          { id: 'outputs' as const, label: 'المخرجات', icon: 'log-out' as const },
-        ].map((item) => (
-          <Pressable
-            key={item.id}
-            style={[styles.segment, section === item.id && { backgroundColor: colors.primary }]}
-            onPress={() => setSection(item.id)}
-          >
-            <Feather name={item.icon} size={17} color={section === item.id ? colors.primaryForeground : colors.mutedForeground} />
-            <Text style={[styles.segmentText, { color: section === item.id ? colors.primaryForeground : colors.mutedForeground }]}>{item.label}</Text>
-          </Pressable>
-        ))}
-      </View>
-
-      {section === 'inputs' ? (
+      {section === 'inputs' && showReceiptForm ? (
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>إدخال توريد جديد</Text>
           <Text style={[styles.helper, { color: colors.mutedForeground }]}>الفاتورة والطلبية يضيفان الكميات إلى الرصيد بعد الحفظ.</Text>
@@ -533,6 +571,9 @@ export default function WarehouseScreen() {
             </Pressable>
           )}
           <View style={styles.divider} />
+          <Text style={[styles.label, { color: colors.foreground }]}>إعادة توريد مادة موجودة</Text>
+          <Text style={[styles.helper, { color: colors.mutedForeground }]}>يضيف بندًا جديدًا بنفس الاسم والسعر الحالي، ولا يغير الرصيد السابق.</Text>
+          <MaterialPicker materials={materials} onPick={addRestockLine} placeholder="ابحث عن مادة لإعادة توريدها" />
           {receiptLines.map((line, index) => {
             const mismatch = lineMismatch(line);
             return (
@@ -568,8 +609,14 @@ export default function WarehouseScreen() {
           <Pressable style={[styles.primaryButton, { backgroundColor: isBusy ? colors.muted : colors.primary }]} onPress={() => saveReceipt(false)} disabled={isBusy}>
             {isBusy ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={[styles.primaryButtonText, { color: colors.primaryForeground }]}>حفظ التوريد</Text>}
           </Pressable>
+          <Pressable style={[styles.outlineButton, { borderColor: colors.border }]} onPress={cancelReceipt}>
+            <Text style={[styles.actionText, { color: colors.mutedForeground }]}>إلغاء ومسح المسودة</Text>
+          </Pressable>
+          <Pressable style={styles.hideLink} onPress={() => setShowReceiptForm(false)}>
+            <Text style={[styles.actionText, { color: colors.primary }]}>إخفاء النموذج مع حفظ المسودة</Text>
+          </Pressable>
         </View>
-      ) : (
+      ) : section === 'outputs' && showIssueForm ? (
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>صرف مواد إلى مشروع</Text>
           <Text style={[styles.helper, { color: colors.mutedForeground }]}>يُخصم الرصيد ويُسجل المبلغ تلقائيًا ضمن تكلفة المشروع.</Text>
@@ -582,22 +629,13 @@ export default function WarehouseScreen() {
             ))}
           </ScrollView>
           {activeProjects.length === 0 && <Text style={[styles.empty, { color: colors.mutedForeground }]}>لا توجد مشاريع نشطة متاحة.</Text>}
-          <View style={[styles.searchBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
-            <Feather name="search" size={17} color={colors.mutedForeground} />
-            <TextInput value={materialSearch} onChangeText={setMaterialSearch} placeholder="ابحث باسم المادة لإضافتها" placeholderTextColor={colors.mutedForeground} style={[styles.searchInput, { color: colors.foreground }]} textAlign="right" />
-          </View>
-          {filteredMaterials.slice(0, 8).map((material) => (
-            <Pressable key={material.id} style={[styles.materialResult, { borderBottomColor: colors.border, opacity: material.available <= 0 ? 0.55 : 1 }]} onPress={() => addIssueMaterial(material)} disabled={material.available <= 0 || issueLines.some((line) => line.materialId === material.id)}>
-              <View style={[styles.materialIcon, { backgroundColor: material.lowStock ? colors.destructive + '18' : colors.primary + '18' }]}>
-                <Feather name="package" size={18} color={material.lowStock ? colors.destructive : colors.primary} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.materialName, { color: colors.foreground }]}>{material.name}</Text>
-                <Text style={[styles.materialMeta, { color: colors.mutedForeground }]}>متاح {material.available} • {formatAmount(material.unitPrice)} للوحدة</Text>
-              </View>
-              <Feather name={issueLines.some((line) => line.materialId === material.id) ? 'check' : 'plus'} size={18} color={colors.primary} />
-            </Pressable>
-          ))}
+          <MaterialPicker
+            materials={materials}
+            onPick={addIssueMaterial}
+            placeholder="ابحث باسم المادة لإضافتها"
+            isDisabled={(material) => material.available <= 0 || issueLines.some((line) => line.materialId === material.id)}
+            isSelected={(material) => issueLines.some((line) => line.materialId === material.id)}
+          />
           {issueLines.map((line) => {
             const material = materials.find((item) => item.id === line.materialId);
             if (!material) return null;
@@ -620,7 +658,20 @@ export default function WarehouseScreen() {
           <Pressable style={[styles.primaryButton, { backgroundColor: issueMutation.isPending ? colors.muted : colors.primary }]} onPress={saveIssue} disabled={issueMutation.isPending}>
             {issueMutation.isPending ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={[styles.primaryButtonText, { color: colors.primaryForeground }]}>تأكيد الصرف وتسجيل تكلفة المشروع</Text>}
           </Pressable>
+          <Pressable style={[styles.outlineButton, { borderColor: colors.border }]} onPress={cancelIssue}>
+            <Text style={[styles.actionText, { color: colors.mutedForeground }]}>إلغاء ومسح المسودة</Text>
+          </Pressable>
+          <Pressable style={styles.hideLink} onPress={() => setShowIssueForm(false)}>
+            <Text style={[styles.actionText, { color: colors.primary }]}>إخفاء النموذج مع حفظ المسودة</Text>
+          </Pressable>
         </View>
+      ) : null}
+
+      {section === 'inputs' && (
+        <WarehouseHistory mode="receipt" movements={movements} projectOptions={projectOptions} onEdit={beginEditMovement} onDelete={deleteMovement} />
+      )}
+      {section === 'outputs' && (
+        <WarehouseHistory mode="issue" movements={movements} projectOptions={projectOptions} onEdit={beginEditMovement} onDelete={deleteMovement} />
       )}
 
       <View style={styles.summaryHeader}>
@@ -778,46 +829,6 @@ function AmountCard({ label, value, icon, danger, colors }: { label: string; val
   );
 }
 
-function MovementCard({ movement, colors, onEdit, onDelete }: { movement: WarehouseMovement; colors: ReturnType<typeof useColors>; onEdit: () => void; onDelete: () => void }) {
-  const isReceipt = movement.type === 'receipt';
-  return (
-    <View style={[styles.movementCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-      <View style={styles.movementTop}>
-        <View style={[styles.movementIcon, { backgroundColor: isReceipt ? colors.primary + '18' : colors.destructive + '18' }]}>
-          <Feather name={isReceipt ? 'arrow-down-left' : 'arrow-up-right'} size={18} color={isReceipt ? colors.primary : colors.destructive} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.movementTitle, { color: colors.foreground }]}>{movement.label}</Text>
-          <Text style={[styles.materialMeta, { color: colors.mutedForeground }]}>
-            {movement.date}{movement.supplierName ? ` • ${movement.supplierName}` : ''}{movement.projectName ? ` • ${movement.projectName}` : ''}
-          </Text>
-        </View>
-        <Text style={[styles.movementAmount, { color: isReceipt ? colors.primary : colors.destructive }]}>
-          {isReceipt ? '+' : '-'}{formatAmount(movement.amount)}
-        </Text>
-      </View>
-      <View style={styles.movementActions}>
-        <Pressable onPress={onEdit} style={[styles.movementAction, { borderColor: colors.primary + '55', backgroundColor: colors.primary + '10' }]}>
-          <Feather name="edit-2" size={14} color={colors.primary} />
-          <Text style={[styles.movementActionText, { color: colors.primary }]}>تعديل</Text>
-        </Pressable>
-        <Pressable onPress={onDelete} style={[styles.movementAction, { borderColor: colors.destructive + '55', backgroundColor: colors.destructive + '10' }]}>
-          <Feather name="trash-2" size={14} color={colors.destructive} />
-          <Text style={[styles.movementActionText, { color: colors.destructive }]}>حذف</Text>
-        </Pressable>
-      </View>
-      <View style={[styles.movementItems, { borderTopColor: colors.border }]}>
-        {movement.items.slice(0, 3).map((item, index) => (
-          <Text key={`${movement.id}-${index}`} style={[styles.movementItem, { color: colors.mutedForeground }]}>
-            {item.itemName} · {item.quantity} × {item.unitPrice.toFixed(3)} = {formatAmount(item.totalAmount)}
-          </Text>
-        ))}
-        {movement.itemCount > 3 && <Text style={[styles.movementItem, { color: colors.primary }]}>+ {movement.itemCount - 3} بنود أخرى</Text>}
-      </View>
-    </View>
-  );
-}
-
 function BalanceStat({ label, value, colors }: { label: string; value: number; colors: ReturnType<typeof useColors> }) {
   return (
     <View style={styles.balanceStat}>
@@ -835,6 +846,13 @@ const styles = StyleSheet.create({
   amountCard: { flex: 1, minHeight: 96, borderWidth: 1, borderRadius: 15, padding: 9, alignItems: 'center', justifyContent: 'center', gap: 2 },
   amountValue: { fontFamily: 'Cairo_700Bold', fontSize: 13, textAlign: 'center' },
   amountLabel: { fontFamily: 'Cairo_400Regular', fontSize: 10, textAlign: 'center' },
+  homeGrid: { flexDirection: 'row', gap: 10, marginTop: 18 },
+  homeButton: { flex: 1, minHeight: 130, borderRadius: 18, padding: 14, alignItems: 'flex-end', justifyContent: 'space-between' },
+  homeLabel: { fontFamily: 'Cairo_700Bold', fontSize: 20, textAlign: 'right' },
+  homeHint: { fontFamily: 'Cairo_400Regular', fontSize: 11, textAlign: 'right', opacity: 0.85 },
+  sectionBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18, marginBottom: 4 },
+  outlineButtonSmall: { minHeight: 36, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  hideLink: { alignItems: 'center', paddingVertical: 10 },
   segmented: { flexDirection: 'row', borderWidth: 1, borderRadius: 14, padding: 4, marginTop: 16, gap: 4 },
   segment: { flex: 1, minHeight: 44, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   segmentText: { fontFamily: 'Cairo_700Bold', fontSize: 14 },

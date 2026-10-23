@@ -3398,13 +3398,14 @@ export const exportReportBodyMonthRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])$'
 
 
 export const ExportReportBody = zod.object({
-  "reportType": zod.enum(['supervisor', 'accountant', 'employee_salary', 'project', 'project_costs', 'owner_costs', 'craftsman', 'logs']),
+  "reportType": zod.enum(['supervisor', 'accountant', 'employee_salary', 'project', 'project_costs', 'owner_costs', 'craftsman', 'logs', 'warehouse_receipts', 'warehouse_issues']),
   "format": zod.enum(['xlsx', 'pdf']),
   "from": zod.string().optional(),
   "to": zod.string().optional(),
   "projectId": zod.int().optional(),
   "craftsmanId": zod.int().optional(),
   "userId": zod.int().optional(),
+  "materialSearch": zod.string().optional(),
   "month": zod.string().regex(exportReportBodyMonthRegExp).optional()
 })
 

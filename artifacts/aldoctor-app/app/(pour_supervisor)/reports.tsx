@@ -15,6 +15,7 @@ import { format, parseISO } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface PourEntryItem {
   id: number;
@@ -24,11 +25,14 @@ interface PourEntryItem {
   cost: number;
   description: string;
   status: string;
+  createdBy: number;
+  createdByName: string;
   workers?: Array<{ id: number }>;
 }
 
 export default function PourReportsScreen() {
   const colors = useColors();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const { from: routeFrom, to: routeTo, apply: autoApply } = useLocalSearchParams<{
     from?: string;
@@ -309,29 +313,33 @@ export default function PourReportsScreen() {
               <Text style={[styles.transactionSubtitle, { color: colors.mutedForeground }]}>
                 {format(new Date(item.date), 'dd MMM yyyy', { locale: ar })} • {item.projectName}
               </Text>
+              <Text style={[styles.transactionSubtitle, { color: colors.mutedForeground, marginTop: 2 }]}>
+                سجّلها: {item.createdByName}
+              </Text>
               <View style={{ marginTop: 6, alignSelf: 'flex-start' }}>
                 <Text style={{ fontFamily: 'Cairo_600SemiBold', fontSize: 11, color: item.status === 'submitted' ? '#10B981' : colors.mutedForeground, backgroundColor: item.status === 'submitted' ? '#10B9811A' : colors.muted, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 }}>
                   {item.status === 'submitted' ? 'معتمد' : 'مسودة'}
                 </Text>
               </View>
 
-              {/* Edit / Delete buttons */}
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                <Pressable
-                  style={[styles.actionBtn, { backgroundColor: colors.primary + '15', borderColor: colors.primary + '40' }]}
-                  onPress={() => openEditModal(item)}
-                >
-                  <Feather name="edit-2" size={13} color={colors.primary} />
-                  <Text style={[styles.actionBtnText, { color: colors.primary }]}>تعديل</Text>
-                </Pressable>
-                <Pressable
-                  style={[styles.actionBtn, { backgroundColor: colors.destructive + '15', borderColor: colors.destructive + '40' }]}
-                  onPress={() => handleDelete(item)}
-                >
-                  <Feather name="trash-2" size={13} color={colors.destructive} />
-                  <Text style={[styles.actionBtnText, { color: colors.destructive }]}>حذف</Text>
-                </Pressable>
-              </View>
+              {item.createdBy === user?.id && (
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                  <Pressable
+                    style={[styles.actionBtn, { backgroundColor: colors.primary + '15', borderColor: colors.primary + '40' }]}
+                    onPress={() => openEditModal(item)}
+                  >
+                    <Feather name="edit-2" size={13} color={colors.primary} />
+                    <Text style={[styles.actionBtnText, { color: colors.primary }]}>تعديل</Text>
+                  </Pressable>
+                  <Pressable
+                    style={[styles.actionBtn, { backgroundColor: colors.destructive + '15', borderColor: colors.destructive + '40' }]}
+                    onPress={() => handleDelete(item)}
+                  >
+                    <Feather name="trash-2" size={13} color={colors.destructive} />
+                    <Text style={[styles.actionBtnText, { color: colors.destructive }]}>حذف</Text>
+                  </Pressable>
+                </View>
+              )}
             </View>
           </View>
         )}

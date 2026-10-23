@@ -37,6 +37,7 @@ import {
 import { toApiPayment as toApiSupplierPayment } from "./suppliers";
 import { projectExpenseTotals, projectTotals, toApiProject } from "./projects";
 import { toApiLog } from "./logs";
+import { getWarehouseMovements } from "./warehouse";
 
 const router: IRouter = Router();
 const EXPORT_DIR = path.join(os.tmpdir(), "aldoctor-exports");
@@ -58,7 +59,10 @@ router.get(
   async (req: AuthedRequest, res: Response): Promise<void> => {
     const filters = parseFilters(req);
     if (!filters.userId || req.user!.role !== "manager") filters.userId = req.user!.id;
-    res.json(await buildSupervisorReport(filters));
+    res.json(await buildSupervisorReport({
+      ...filters,
+      sharePourEntries: req.user!.role === "formwork_supervisor" || req.user!.role === "pour_supervisor",
+    }));
   },
 );
 
@@ -312,6 +316,8 @@ router.post(
       project_costs: ["manager", "owner"],
       owner_costs: ["owner"],
       logs: ["manager"],
+      warehouse_receipts: ["manager", "warehouse_keeper"],
+      warehouse_issues: ["manager", "warehouse_keeper"],
     };
     if (!allowed[d.reportType]?.includes(role)) {
       res.status(403).json({ message: "لا تملك صلاحية لهذا التقرير" });
@@ -333,9 +339,35 @@ router.post(
     const tables: ReportTable[] = [];
     const range = [d.from, d.to].filter(Boolean).join(" - ");
 
-    if (d.reportType === "supervisor") {
+    if (d.reportType === "warehouse_receipts" || d.reportType === "warehouse_issues") {
+      const type = d.reportType === "warehouse_receipts" ? "receipt" : "issue";
+      const search = (d.materialSearch ?? "").trim().toLocaleLowerCase();
+      const { movements } = await getWarehouseMovements(db);
+      const rows = movements.filter((movement) =>
+        movement.type === type
+        && (!d.from || movement.date >= d.from)
+        && (!d.to || movement.date <= d.to)
+        && (type === "receipt" || !d.projectId || movement.projectId === d.projectId)
+      ).flatMap((movement) => movement.items
+        .filter((item) => !search || item.itemName.toLocaleLowerCase().includes(search))
+        .map((item) => [
+          movement.date,
+          type === "issue" ? movement.projectName ?? "" : movement.supplierName ?? "",
+          item.itemName, item.quantity, item.unitPrice, item.totalAmount,
+        ]));
+      tables.push({
+        title: type === "receipt" ? "مدخلات المستودع" : "مخرجات المستودع",
+        headers: ["التاريخ", type === "issue" ? "المشروع" : "المورد", "الصنف", "الكمية", "السعر الإفرادي", "المجموع"],
+        numericColumns: [3, 4, 5],
+        rows,
+        summary: [["الإجمالي", fmt(rows.reduce((total, row) => total + Number(row[5]), 0))]],
+      });
+    } else if (d.reportType === "supervisor") {
       if (!filters.userId || req.user!.role !== "manager") filters.userId = req.user!.id;
-      const r = (await buildSupervisorReport(filters, names)) as {
+      const r = (await buildSupervisorReport({
+        ...filters,
+        sharePourEntries: role !== "manager",
+      }, names)) as {
         formworkEntries: Record<string, unknown>[];
         pourEntries: Record<string, unknown>[];
         totalWork: number;

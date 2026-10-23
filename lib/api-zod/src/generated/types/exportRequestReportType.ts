@@ -18,4 +18,6 @@ export const ExportRequestReportType = {
   owner_costs: 'owner_costs',
   craftsman: 'craftsman',
   logs: 'logs',
+  warehouse_receipts: 'warehouse_receipts',
+  warehouse_issues: 'warehouse_issues',
 } as const;

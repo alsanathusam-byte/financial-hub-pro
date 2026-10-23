@@ -109,7 +109,7 @@ async function getMaterialSummaries(client: any): Promise<MaterialSummary[]> {
   );
 }
 
-async function getWarehouseMovements(client: any): Promise<{
+export async function getWarehouseMovements(client: any): Promise<{
   movements: WarehouseMovement[];
   totalReceivedAmount: number;
   totalIssuedAmount: number;

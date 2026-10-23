@@ -23,6 +23,7 @@ export interface ReportFilters {
   to?: string;
   projectId?: number;
   userId?: number;
+  sharePourEntries?: boolean;
 }
 
 type Names = Awaited<ReturnType<typeof lookupNames>>;
@@ -52,7 +53,9 @@ export async function buildSupervisorReport(
   }
   if (filters.userId) {
     fwConds.push(eq(formworkEntriesTable.createdBy, filters.userId));
-    pourConds.push(eq(pourEntriesTable.createdBy, filters.userId));
+    if (!filters.sharePourEntries) {
+      pourConds.push(eq(pourEntriesTable.createdBy, filters.userId));
+    }
   }
   const fwRows = await db
     .select()

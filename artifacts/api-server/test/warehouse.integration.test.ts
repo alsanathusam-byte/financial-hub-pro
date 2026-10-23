@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import ExcelJS from "exceljs";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
@@ -111,6 +112,64 @@ describe("warehouse movement editing and deletion", () => {
     assert.equal(createdIssue.status, 201);
     issueId = createdIssue.body.id;
     issueCostId = createdIssue.body.costId;
+
+    // Export actual stored lines, respecting material and destination filters.
+    for (const reportType of ["warehouse_receipts", "warehouse_issues"]) {
+      for (const format of ["xlsx", "pdf"]) {
+        const exported = await request("/api/reports/export", {
+          method: "POST",
+          body: JSON.stringify({ reportType, format, materialSearch: materialName, projectId }),
+        });
+        assert.equal(exported.status, 200);
+        const download = await fetch(exported.body.url);
+        assert.equal(download.status, 200);
+        const bytes = Buffer.from(await download.arrayBuffer());
+        if (format === "pdf") {
+          assert.equal(bytes.subarray(0, 4).toString(), "%PDF");
+        } else {
+          const workbook = new ExcelJS.Workbook();
+          await workbook.xlsx.load(bytes as any);
+          const rows: any[][] = [];
+          workbook.worksheets[0]!.eachRow((row) => rows.push(row.values as any[]));
+          const materialRows = rows.filter((row) => row.includes(materialName));
+          assert.equal(materialRows.length, 1);
+          assert(materialRows[0]!.includes(reportType === "warehouse_receipts" ? 10 : 6));
+          assert(materialRows[0]!.includes(reportType === "warehouse_receipts" ? 20 : 12));
+        }
+      }
+    }
+    const emptyExport = await request("/api/reports/export", {
+      method: "POST",
+      body: JSON.stringify({ reportType: "warehouse_issues", format: "xlsx", materialSearch: materialName, projectId: -1 }),
+    });
+    assert.equal(emptyExport.status, 200);
+    const emptyWorkbook = new ExcelJS.Workbook();
+    await emptyWorkbook.xlsx.load(Buffer.from(await (await fetch(emptyExport.body.url)).arrayBuffer()) as any);
+    emptyWorkbook.worksheets[0]!.eachRow((row) => {
+      assert(!(row.values as any[]).includes(materialName));
+    });
+
+    const restock = await request("/api/warehouse/receipts", {
+      method: "POST",
+      body: JSON.stringify({
+        date: "2026-09-22", confirmed: true,
+        items: [{ itemName: materialName, quantity: 5, unitPrice: 2 }],
+      }),
+    });
+    assert.equal(restock.status, 201);
+    try {
+      const balance = await request("/api/warehouse/summary");
+      const matches = balance.body.materials.filter((material: any) => material.name === materialName);
+      assert.equal(matches.length, 1);
+      assert.equal(matches[0].id, materialId);
+      assert.equal(matches[0].totalReceived, 15);
+      assert.equal(matches[0].available, 9);
+      const original = await db.select().from(warehouseReceiptItemsTable)
+        .where(eq(warehouseReceiptItemsTable.receiptId, receiptId));
+      assert.equal(Number(original[0]!.quantity), 10);
+    } finally {
+      assert.equal((await request(`/api/warehouse/receipts/${restock.body.id}`, { method: "DELETE" })).status, 200);
+    }
 
     const rejectedReceiptEdit = await request(`/api/warehouse/receipts/${receiptId}`, {
       method: "PATCH",

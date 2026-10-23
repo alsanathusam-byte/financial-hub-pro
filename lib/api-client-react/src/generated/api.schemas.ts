@@ -1164,6 +1164,8 @@ export const ExportRequestReportType = {
   owner_costs: 'owner_costs',
   craftsman: 'craftsman',
   logs: 'logs',
+  warehouse_receipts: 'warehouse_receipts',
+  warehouse_issues: 'warehouse_issues',
 } as const;
 
 export type ExportRequestFormat = typeof ExportRequestFormat[keyof typeof ExportRequestFormat];
@@ -1182,6 +1184,7 @@ export interface ExportRequest {
   projectId?: number;
   craftsmanId?: number;
   userId?: number;
+  materialSearch?: string;
   /** @pattern ^\d{4}-(0[1-9]|1[0-2])$ */
   month?: string;
 }

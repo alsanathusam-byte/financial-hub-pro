@@ -2889,7 +2889,7 @@ components:
       properties:
         reportType:
           type: string
-          enum: [supervisor, accountant, employee_salary, project, project_costs, owner_costs, craftsman, logs]
+          enum: [supervisor, accountant, employee_salary, project, project_costs, owner_costs, craftsman, logs, warehouse_receipts, warehouse_issues]
         format:
           type: string
           enum: [xlsx, pdf]
@@ -2898,6 +2898,7 @@ components:
         projectId: { type: integer }
         craftsmanId: { type: integer }
         userId: { type: integer }
+        materialSearch: { type: string }
         month:
           type: string
           pattern: '^\d{4}-(0[1-9]|1[0-2])$'
