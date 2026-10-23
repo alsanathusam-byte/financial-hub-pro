@@ -5,6 +5,7 @@ import { createServer, type Server } from "node:http";
 import { after, before, describe, test } from "node:test";
 import { and, eq, inArray } from "drizzle-orm";
 import app from "../src/app.ts";
+import { deleteObject, getStoredObjectKey } from "../src/lib/storage.ts";
 import {
   costsTable,
   db,
@@ -35,6 +36,7 @@ let otherSupplierUserId = 0;
 let projectId = 0;
 let unassignedProjectId = 0;
 let invoiceId = 0;
+let uploadedPhotoKey: string | null = null;
 
 async function request(token: string, path: string, init: RequestInit = {}): Promise<{
   status: number;
@@ -105,6 +107,7 @@ describe("supplier invoice portal and approval", () => {
       server.close();
       await once(server, "close");
     }
+    if (uploadedPhotoKey) await deleteObject(uploadedPhotoKey);
     if (invoiceId) {
       const negotiationRows = await db.select({ id: supplierInvoiceNegotiationsTable.id })
         .from(supplierInvoiceNegotiationsTable)
@@ -157,6 +160,23 @@ describe("supplier invoice portal and approval", () => {
     assert.equal(accountRead.status, 200);
     assert.equal(record(record(accountRead.body).account).username, record(accountSave.body).username);
 
+    const imageBytes = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jLqkAAAAASUVORK5CYII=",
+      "base64",
+    );
+    const uploaded = await request(supplierToken, "/api/uploads/invoice", {
+      method: "POST",
+      body: JSON.stringify({ imageBase64: imageBytes.toString("base64"), mimeType: "image/png" }),
+    });
+    assert.equal(uploaded.status, 201);
+    const photoUrl = record(uploaded.body).url as string;
+    assert.equal(typeof photoUrl, "string");
+    uploadedPhotoKey = getStoredObjectKey(photoUrl);
+    assert(uploadedPhotoKey);
+    const storedPhoto = await fetch(photoUrl);
+    assert.equal(storedPhoto.status, 200);
+    assert.deepEqual(Buffer.from(await storedPhoto.arrayBuffer()), imageBytes);
+
     const otherUsername = `other-supplier-user-${randomUUID()}`;
     const [otherUser] = await db.insert(usersTable).values({
       username: otherUsername,
@@ -191,7 +211,7 @@ describe("supplier invoice portal and approval", () => {
         projectId,
         date: "2026-10-02",
         description: "Cement and steel delivery",
-        invoicePhotoUrls: [],
+        invoicePhotoUrls: [photoUrl],
         invoiceGroups: [{
           invoiceTotal: 80,
           items: [
@@ -303,6 +323,7 @@ describe("supplier invoice portal and approval", () => {
 
     const detail = await request(supplierToken, `/api/supplier-invoices/${invoiceId}`);
     assert.equal(detail.status, 200);
+    assert.deepEqual(record(detail.body).invoicePhotoUrls, [photoUrl]);
     assert.equal(list(record(detail.body).negotiations[0].messages).length, 3);
     assert.equal(list(record(detail.body).negotiations[1].messages).length, 2);
 
@@ -312,6 +333,17 @@ describe("supplier invoice portal and approval", () => {
     assert.equal(approved.status, "approved");
     assert.equal(approved.amount, 70);
     assert.equal(approved.invoiceGroups[0].invoiceTotal, 80);
+    const reopenedApprovedInvoice = await request(supplierToken, `/api/supplier-invoices/${invoiceId}`);
+    assert.equal(reopenedApprovedInvoice.status, 200);
+    assert.deepEqual(record(reopenedApprovedInvoice.body).invoicePhotoUrls, [photoUrl]);
+    assert.equal(
+      list(record(reopenedApprovedInvoice.body).negotiations[0].messages).length,
+      3,
+    );
+    assert.equal(
+      record(reopenedApprovedInvoice.body).negotiations[0].agreedUnitPrice,
+      22,
+    );
     assert.equal(approved.invoiceGroups[0].items[0].unitPrice, 25);
     assert.equal(approved.invoiceGroups[0].items[0].printedTotal, 50);
     assert.equal(approved.invoiceGroups[0].items[0].totalPrice, 50);

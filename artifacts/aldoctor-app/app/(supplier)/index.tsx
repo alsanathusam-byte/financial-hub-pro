@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Linking,
   Modal,
   Pressable,
   StyleSheet,
@@ -79,34 +80,48 @@ export default function SupplierPortalScreen() {
   };
 
   const pickImages = async (camera = false) => {
-    const permission = camera
-      ? await ImagePicker.requestCameraPermissionsAsync()
-      : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert('الإذن مطلوب', camera ? 'اسمح باستخدام الكاميرا لتصوير الفاتورة.' : 'اسمح باختيار صورة الفاتورة.');
+    let permission: ImagePicker.PermissionResponse;
+    try {
+      permission = camera
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر طلب إذن الصور. يمكنك متابعة إدخال الفاتورة دون صورة.');
       return;
     }
-    const result = camera
-      ? await ImagePicker.launchCameraAsync({
-          mediaTypes: ImagePicker.MediaTypeOptions.Images,
-          allowsEditing: true,
-          quality: 1,
-        })
-      : await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ImagePicker.MediaTypeOptions.Images,
-          allowsEditing: false,
-          allowsMultipleSelection: true,
-          selectionLimit: Math.max(1, MAX_INVOICE_IMAGES - images.length),
-          quality: 1,
-          preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
-        });
-    if (result.canceled) return;
+    if (!permission.granted) {
+      const capability = camera ? 'الكاميرا' : 'الصور';
+      Alert.alert(
+        `إذن ${capability} غير متاح`,
+        `يمكنك متابعة الفاتورة الحالية دون صورة. ولإرفاق صورة، فعّل إذن ${capability} من إعدادات التطبيق.`,
+        [
+          { text: 'متابعة دون صورة', style: 'cancel' },
+          { text: 'فتح الإعدادات', onPress: () => { void Linking.openSettings(); } },
+        ],
+      );
+      return;
+    }
     try {
+      const result = camera
+        ? await ImagePicker.launchCameraAsync({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            allowsEditing: true,
+            quality: 1,
+          })
+        : await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            allowsEditing: false,
+            allowsMultipleSelection: true,
+            selectionLimit: Math.max(1, MAX_INVOICE_IMAGES - images.length),
+            quality: 1,
+            preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+          });
+      if (result.canceled) return;
       const remaining = MAX_INVOICE_IMAGES - images.length;
       const prepared = await Promise.all(result.assets.slice(0, remaining).map((asset) => prepareInvoiceImage(asset.uri)));
       setImages((current) => [...current, ...prepared].slice(0, MAX_INVOICE_IMAGES));
     } catch (err) {
-      Alert.alert('تعذر تجهيز الصورة', err instanceof Error ? err.message : 'حاول اختيار صورة أخرى.');
+      setError(err instanceof Error ? `تعذر إرفاق الصورة: ${err.message}` : 'تعذر إرفاق الصورة. بيانات الفاتورة الحالية ما زالت محفوظة.');
     }
   };
 

@@ -23,6 +23,14 @@
       ],
       "expo-font",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "نحتاج إلى الوصول إلى صورك لإرفاق صورة الفاتورة.",
+          "cameraPermission": "نحتاج إلى استخدام الكاميرا لالتقاط صورة الفاتورة.",
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-audio",
         {
           "microphonePermission": "السماح للتطبيق بتسجيل الملاحظات الصوتية"
