@@ -145,6 +145,18 @@ export default function SupplierInvoiceReviewScreen() {
           </View>
           <Text style={[styles.invoiceMeta, { color: colors.mutedForeground }]}>{invoice.date}</Text>
           <Text style={[styles.amount, { color: colors.primary }]}>{formatJOD(invoice.amount)}</Text>
+          {invoice.status === 'pending' && invoice.managerActionCount > 0 && (
+            <Text style={[styles.note, { color: colors.accent }]}>
+              {invoice.negotiations.some((entry) => entry.status === 'awaiting_manager')
+                ? 'عرض سعر بديل من المورد ينتظر قرارك.'
+                : 'الفاتورة جاهزة للمراجعة والاعتماد.'}
+            </Text>
+          )}
+          {invoice.status === 'pending' && invoice.supplierActionCount > 0 && (
+            <Text style={[styles.note, { color: colors.mutedForeground }]}>
+              {invoice.supplierActionCount} طلب سعر بانتظار رد المورد.
+            </Text>
+          )}
           <Text style={[styles.note, { color: colors.mutedForeground }]}>
             {invoice.status === 'approved'
               ? `أُضيفت إلى مصاريف المشروع (رقم السجل ${invoice.costId ?? '—'}).`

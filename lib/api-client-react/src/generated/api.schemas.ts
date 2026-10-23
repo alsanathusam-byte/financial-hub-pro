@@ -696,6 +696,10 @@ export interface Supplier {
   purchaseTotal: number;
   paidTotal: number;
   balance: number;
+  /** @minimum 0 */
+  pendingInvoiceCount: number;
+  /** @minimum 0 */
+  managerActionCount: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -791,6 +795,10 @@ export interface SupplierInvoiceSummary {
   costId: number | null;
   createdBy: number;
   createdAt: string;
+  /** @minimum 0 */
+  managerActionCount: number;
+  /** @minimum 0 */
+  supplierActionCount: number;
 }
 
 export interface SupplierInvoiceItemInput {

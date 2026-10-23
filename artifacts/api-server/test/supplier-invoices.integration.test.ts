@@ -206,6 +206,8 @@ describe("supplier invoice portal and approval", () => {
     invoiceId = submittedInvoice.id;
     assert.equal(submittedInvoice.status, "pending");
     assert.equal(submittedInvoice.amount, 80);
+    assert.equal(submittedInvoice.managerActionCount, 1);
+    assert.equal(submittedInvoice.supplierActionCount, 0);
 
     const supplierInvoiceList = await request(supplierToken, "/api/supplier-portal/invoices");
     assert.equal(supplierInvoiceList.status, 200);
@@ -219,6 +221,8 @@ describe("supplier invoice portal and approval", () => {
     const managerSupplierDetail = await request(managerToken, `/api/suppliers/${supplierId}`);
     assert.equal(managerSupplierDetail.status, 200);
     assert.deepEqual(list(record(managerSupplierDetail.body).pendingInvoices).map((invoice) => invoice.id), [invoiceId]);
+    assert.equal(record(managerSupplierDetail.body).pendingInvoiceCount, 1);
+    assert.equal(record(managerSupplierDetail.body).managerActionCount, 1);
     assert.equal(record(managerSupplierDetail.body).purchaseTotal, 0);
     const pendingCosts = await request(managerToken, `/api/costs?projectId=${projectId}`);
     assert.equal(pendingCosts.status, 200);
@@ -249,6 +253,8 @@ describe("supplier invoice portal and approval", () => {
       }),
     });
     assert.equal(managerPriceRequest.status, 200);
+    assert.equal(record(managerPriceRequest.body).managerActionCount, 0);
+    assert.equal(record(managerPriceRequest.body).supplierActionCount, 1);
     const firstNegotiationId = record(managerPriceRequest.body).negotiations[0].id;
 
     const supplierCounteroffer = await request(supplierToken, `/api/supplier-invoice-negotiations/${firstNegotiationId}/respond`, {
@@ -261,6 +267,8 @@ describe("supplier invoice portal and approval", () => {
     });
     assert.equal(supplierCounteroffer.status, 200);
     assert.equal(record(supplierCounteroffer.body).negotiations[0].status, "awaiting_manager");
+    assert.equal(record(supplierCounteroffer.body).managerActionCount, 1);
+    assert.equal(record(supplierCounteroffer.body).supplierActionCount, 0);
 
     const managerAcceptsCounter = await request(managerToken, `/api/supplier-invoice-negotiations/${firstNegotiationId}/accept-counteroffer`, {
       method: "POST",
@@ -268,6 +276,7 @@ describe("supplier invoice portal and approval", () => {
     });
     assert.equal(managerAcceptsCounter.status, 200);
     assert.equal(record(managerAcceptsCounter.body).negotiations[0].agreedUnitPrice, 22);
+    assert.equal(record(managerAcceptsCounter.body).managerActionCount, 1);
 
     const secondPriceRequest = await request(managerToken, `/api/supplier-invoices/${invoiceId}/negotiations`, {
       method: "POST",
@@ -289,6 +298,8 @@ describe("supplier invoice portal and approval", () => {
     });
     assert.equal(supplierAcceptsRequest.status, 200);
     assert.equal(record(supplierAcceptsRequest.body).negotiations.find((entry: any) => entry.itemIndex === 1).agreedUnitPrice, 13);
+    assert.equal(record(supplierAcceptsRequest.body).managerActionCount, 1);
+    assert.equal(record(supplierAcceptsRequest.body).supplierActionCount, 0);
 
     const detail = await request(supplierToken, `/api/supplier-invoices/${invoiceId}`);
     assert.equal(detail.status, 200);

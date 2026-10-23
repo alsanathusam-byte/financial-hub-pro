@@ -2342,9 +2342,11 @@ components:
         purchaseTotal: { type: number }
         paidTotal: { type: number }
         balance: { type: number }
+        pendingInvoiceCount: { type: integer, minimum: 0 }
+        managerActionCount: { type: integer, minimum: 0 }
         createdAt: { type: string }
         updatedAt: { type: string }
-      required: [id, name, active, purchaseTotal, paidTotal, balance, createdAt, updatedAt]
+      required: [id, name, active, purchaseTotal, paidTotal, balance, pendingInvoiceCount, managerActionCount, createdAt, updatedAt]
     SupplierInput:
       type: object
       properties:
@@ -2446,7 +2448,9 @@ components:
         costId: { type: integer, nullable: true }
         createdBy: { type: integer }
         createdAt: { type: string }
-      required: [id, supplierId, supplierName, projectId, projectName, date, description, amount, status, costId, createdBy, createdAt]
+        managerActionCount: { type: integer, minimum: 0 }
+        supplierActionCount: { type: integer, minimum: 0 }
+      required: [id, supplierId, supplierName, projectId, projectName, date, description, amount, status, costId, createdBy, createdAt, managerActionCount, supplierActionCount]
     SupplierInvoiceItemInput:
       type: object
       properties:

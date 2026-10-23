@@ -21,6 +21,8 @@ export default function SuppliersScreen() {
   const createMutation = useCreateSupplier();
   const updateMutation = useUpdateSupplier();
   const deleteMutation = useDeleteSupplier();
+  const managerActions = (suppliers ?? []).reduce((sum, supplier) => sum + supplier.managerActionCount, 0);
+  const waitingInvoices = (suppliers ?? []).reduce((sum, supplier) => sum + supplier.pendingInvoiceCount, 0);
 
   const [editing, setEditing] = useState<Supplier | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
@@ -132,6 +134,13 @@ export default function SuppliersScreen() {
         <Text style={[styles.meta, { color: colors.mutedForeground }]}>
           {item.phone || item.email || 'لا توجد بيانات تواصل'}
         </Text>
+        {item.pendingInvoiceCount > 0 && (
+          <Text style={[styles.invoiceNotice, { color: item.managerActionCount ? colors.accent : colors.mutedForeground }]}>
+            {item.managerActionCount
+              ? `${item.managerActionCount} فاتورة أو عرض سعر بانتظار قرارك`
+              : `${item.pendingInvoiceCount} فاتورة بانتظار رد المورد`}
+          </Text>
+        )}
         <View style={styles.amountRow}>
           <Text style={[styles.amount, { color: colors.primary }]}>المشتريات {formatJOD(item.purchaseTotal)}</Text>
           <Text style={[styles.amount, { color: item.balance > 0 ? colors.destructive : colors.primary }]}>
@@ -162,10 +171,22 @@ export default function SuppliersScreen() {
         contentContainerStyle={styles.list}
         refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} colors={[colors.primary]} />}
         ListHeaderComponent={
-          <Pressable style={[styles.addBtn, { backgroundColor: colors.primary, shadowColor: colors.primary }]} onPress={openCreate}>
-            <Feather name="plus" size={20} color={colors.primaryForeground} />
-            <Text style={[styles.addBtnText, { color: colors.primaryForeground }]}>إضافة مورد</Text>
-          </Pressable>
+          <View>
+            {waitingInvoices > 0 && (
+              <View style={[styles.actionSummary, { backgroundColor: colors.accent + '18', borderColor: colors.accent }]}>
+                <Feather name="bell" size={19} color={colors.accent} />
+                <Text style={[styles.actionSummaryText, { color: colors.foreground }]}>
+                  {managerActions > 0
+                    ? `${managerActions} قرار مطلوب في ${waitingInvoices} فاتورة معلّقة`
+                    : `${waitingInvoices} فاتورة معلّقة بانتظار رد المورد`}
+                </Text>
+              </View>
+            )}
+            <Pressable style={[styles.addBtn, { backgroundColor: colors.primary, shadowColor: colors.primary }]} onPress={openCreate}>
+              <Feather name="plus" size={20} color={colors.primaryForeground} />
+              <Text style={[styles.addBtnText, { color: colors.primaryForeground }]}>إضافة مورد</Text>
+            </Pressable>
+          </View>
         }
         ListEmptyComponent={isLoading ? (
           <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 60 }} />
@@ -241,6 +262,9 @@ const styles = StyleSheet.create({
   name: { fontFamily: 'Cairo_700Bold', fontSize: 16, flex: 1, textAlign: 'right' },
   status: { fontFamily: 'Cairo_600SemiBold', fontSize: 10, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8 },
   meta: { fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'right', marginTop: 3 },
+  invoiceNotice: { fontFamily: 'Cairo_700Bold', fontSize: 11, textAlign: 'right', marginTop: 4 },
+  actionSummary: { minHeight: 54, borderWidth: 1, borderRadius: 12, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 12 },
+  actionSummaryText: { fontFamily: 'Cairo_700Bold', fontSize: 13, flex: 1, textAlign: 'right' },
   amountRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 7 },
   amount: { fontFamily: 'Cairo_600SemiBold', fontSize: 11 },
   actions: { gap: 6 },

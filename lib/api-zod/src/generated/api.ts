@@ -707,6 +707,12 @@ export const DeleteCraftsmanResponse = zod.object({
 /**
  * @summary List suppliers (manager and accountant)
  */
+export const listSuppliersResponsePendingInvoiceCountMin = 0;
+
+export const listSuppliersResponseManagerActionCountMin = 0;
+
+
+
 export const ListSuppliersResponseItem = zod.object({
   "id": zod.int(),
   "name": zod.string(),
@@ -717,6 +723,8 @@ export const ListSuppliersResponseItem = zod.object({
   "purchaseTotal": zod.number(),
   "paidTotal": zod.number(),
   "balance": zod.number(),
+  "pendingInvoiceCount": zod.int().min(listSuppliersResponsePendingInvoiceCountMin),
+  "managerActionCount": zod.int().min(listSuppliersResponseManagerActionCountMin),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
 })
@@ -736,6 +744,12 @@ export const CreateSupplierBody = zod.object({
   "notes": zod.string().optional()
 })
 
+export const createSupplierResponsePendingInvoiceCountMin = 0;
+
+export const createSupplierResponseManagerActionCountMin = 0;
+
+
+
 export const CreateSupplierResponse = zod.object({
   "id": zod.int(),
   "name": zod.string(),
@@ -746,6 +760,8 @@ export const CreateSupplierResponse = zod.object({
   "purchaseTotal": zod.number(),
   "paidTotal": zod.number(),
   "balance": zod.number(),
+  "pendingInvoiceCount": zod.int().min(createSupplierResponsePendingInvoiceCountMin),
+  "managerActionCount": zod.int().min(createSupplierResponseManagerActionCountMin),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
 })
@@ -765,6 +781,16 @@ export const GetSupplierQueryParams = zod.object({
   "projectId": zod.coerce.number().int().min(1).optional()
 })
 
+export const getSupplierResponseOnePendingInvoiceCountMin = 0;
+
+export const getSupplierResponseOneManagerActionCountMin = 0;
+
+export const getSupplierResponseTwoPendingInvoicesItemManagerActionCountMin = 0;
+
+export const getSupplierResponseTwoPendingInvoicesItemSupplierActionCountMin = 0;
+
+
+
 export const GetSupplierResponse = zod.object({
   "id": zod.int(),
   "name": zod.string(),
@@ -775,6 +801,8 @@ export const GetSupplierResponse = zod.object({
   "purchaseTotal": zod.number(),
   "paidTotal": zod.number(),
   "balance": zod.number(),
+  "pendingInvoiceCount": zod.int().min(getSupplierResponseOnePendingInvoiceCountMin),
+  "managerActionCount": zod.int().min(getSupplierResponseOneManagerActionCountMin),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
 }).and(zod.object({
@@ -852,7 +880,9 @@ export const GetSupplierResponse = zod.object({
   "status": zod.enum(['pending', 'approved']),
   "costId": zod.int().nullable(),
   "createdBy": zod.int(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "managerActionCount": zod.int().min(getSupplierResponseTwoPendingInvoicesItemManagerActionCountMin),
+  "supplierActionCount": zod.int().min(getSupplierResponseTwoPendingInvoicesItemSupplierActionCountMin)
 }))
 }))
 
@@ -875,6 +905,12 @@ export const UpdateSupplierBody = zod.object({
   "active": zod.boolean().optional()
 })
 
+export const updateSupplierResponsePendingInvoiceCountMin = 0;
+
+export const updateSupplierResponseManagerActionCountMin = 0;
+
+
+
 export const UpdateSupplierResponse = zod.object({
   "id": zod.int(),
   "name": zod.string(),
@@ -885,6 +921,8 @@ export const UpdateSupplierResponse = zod.object({
   "purchaseTotal": zod.number(),
   "paidTotal": zod.number(),
   "balance": zod.number(),
+  "pendingInvoiceCount": zod.int().min(updateSupplierResponsePendingInvoiceCountMin),
+  "managerActionCount": zod.int().min(updateSupplierResponseManagerActionCountMin),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
 })
@@ -961,6 +999,12 @@ export const ListSupplierPortalProjectsResponse = zod.array(ListSupplierPortalPr
 /**
  * @summary List invoices submitted by the current supplier
  */
+export const listSupplierPortalInvoicesResponseManagerActionCountMin = 0;
+
+export const listSupplierPortalInvoicesResponseSupplierActionCountMin = 0;
+
+
+
 export const ListSupplierPortalInvoicesResponseItem = zod.object({
   "id": zod.int(),
   "supplierId": zod.int(),
@@ -973,7 +1017,9 @@ export const ListSupplierPortalInvoicesResponseItem = zod.object({
   "status": zod.enum(['pending', 'approved']),
   "costId": zod.int().nullable(),
   "createdBy": zod.int(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "managerActionCount": zod.int().min(listSupplierPortalInvoicesResponseManagerActionCountMin),
+  "supplierActionCount": zod.int().min(listSupplierPortalInvoicesResponseSupplierActionCountMin)
 })
 export const ListSupplierPortalInvoicesResponse = zod.array(ListSupplierPortalInvoicesResponseItem)
 
@@ -1014,6 +1060,12 @@ export const CreateSupplierPortalInvoiceBody = zod.object({
 })).min(1).max(createSupplierPortalInvoiceBodyInvoiceGroupsMax)
 })
 
+export const createSupplierPortalInvoiceResponseOneManagerActionCountMin = 0;
+
+export const createSupplierPortalInvoiceResponseOneSupplierActionCountMin = 0;
+
+
+
 export const CreateSupplierPortalInvoiceResponse = zod.object({
   "id": zod.int(),
   "supplierId": zod.int(),
@@ -1026,7 +1078,9 @@ export const CreateSupplierPortalInvoiceResponse = zod.object({
   "status": zod.enum(['pending', 'approved']),
   "costId": zod.int().nullable(),
   "createdBy": zod.int(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "managerActionCount": zod.int().min(createSupplierPortalInvoiceResponseOneManagerActionCountMin),
+  "supplierActionCount": zod.int().min(createSupplierPortalInvoiceResponseOneSupplierActionCountMin)
 }).and(zod.object({
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
@@ -1073,6 +1127,12 @@ export const GetSupplierInvoiceParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+export const getSupplierInvoiceResponseOneManagerActionCountMin = 0;
+
+export const getSupplierInvoiceResponseOneSupplierActionCountMin = 0;
+
+
+
 export const GetSupplierInvoiceResponse = zod.object({
   "id": zod.int(),
   "supplierId": zod.int(),
@@ -1085,7 +1145,9 @@ export const GetSupplierInvoiceResponse = zod.object({
   "status": zod.enum(['pending', 'approved']),
   "costId": zod.int().nullable(),
   "createdBy": zod.int(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "managerActionCount": zod.int().min(getSupplierInvoiceResponseOneManagerActionCountMin),
+  "supplierActionCount": zod.int().min(getSupplierInvoiceResponseOneSupplierActionCountMin)
 }).and(zod.object({
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
@@ -1132,6 +1194,12 @@ export const ApproveSupplierInvoiceParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+export const approveSupplierInvoiceResponseOneManagerActionCountMin = 0;
+
+export const approveSupplierInvoiceResponseOneSupplierActionCountMin = 0;
+
+
+
 export const ApproveSupplierInvoiceResponse = zod.object({
   "id": zod.int(),
   "supplierId": zod.int(),
@@ -1144,7 +1212,9 @@ export const ApproveSupplierInvoiceResponse = zod.object({
   "status": zod.enum(['pending', 'approved']),
   "costId": zod.int().nullable(),
   "createdBy": zod.int(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "managerActionCount": zod.int().min(approveSupplierInvoiceResponseOneManagerActionCountMin),
+  "supplierActionCount": zod.int().min(approveSupplierInvoiceResponseOneSupplierActionCountMin)
 }).and(zod.object({
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
@@ -1208,6 +1278,12 @@ export const RequestSupplierInvoicePriceChangeBody = zod.object({
   "message": zod.string().min(1).max(requestSupplierInvoicePriceChangeBodyMessageMax)
 })
 
+export const requestSupplierInvoicePriceChangeResponseOneManagerActionCountMin = 0;
+
+export const requestSupplierInvoicePriceChangeResponseOneSupplierActionCountMin = 0;
+
+
+
 export const RequestSupplierInvoicePriceChangeResponse = zod.object({
   "id": zod.int(),
   "supplierId": zod.int(),
@@ -1220,7 +1296,9 @@ export const RequestSupplierInvoicePriceChangeResponse = zod.object({
   "status": zod.enum(['pending', 'approved']),
   "costId": zod.int().nullable(),
   "createdBy": zod.int(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "managerActionCount": zod.int().min(requestSupplierInvoicePriceChangeResponseOneManagerActionCountMin),
+  "supplierActionCount": zod.int().min(requestSupplierInvoicePriceChangeResponseOneSupplierActionCountMin)
 }).and(zod.object({
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
@@ -1279,6 +1357,12 @@ export const RespondToSupplierInvoicePriceChangeBody = zod.object({
   "message": zod.string().min(1).max(respondToSupplierInvoicePriceChangeBodyMessageMax)
 })
 
+export const respondToSupplierInvoicePriceChangeResponseOneManagerActionCountMin = 0;
+
+export const respondToSupplierInvoicePriceChangeResponseOneSupplierActionCountMin = 0;
+
+
+
 export const RespondToSupplierInvoicePriceChangeResponse = zod.object({
   "id": zod.int(),
   "supplierId": zod.int(),
@@ -1291,7 +1375,9 @@ export const RespondToSupplierInvoicePriceChangeResponse = zod.object({
   "status": zod.enum(['pending', 'approved']),
   "costId": zod.int().nullable(),
   "createdBy": zod.int(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "managerActionCount": zod.int().min(respondToSupplierInvoicePriceChangeResponseOneManagerActionCountMin),
+  "supplierActionCount": zod.int().min(respondToSupplierInvoicePriceChangeResponseOneSupplierActionCountMin)
 }).and(zod.object({
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
@@ -1346,6 +1432,12 @@ export const AcceptSupplierInvoiceCounterofferBody = zod.object({
   "message": zod.string().max(acceptSupplierInvoiceCounterofferBodyMessageMax).optional()
 })
 
+export const acceptSupplierInvoiceCounterofferResponseOneManagerActionCountMin = 0;
+
+export const acceptSupplierInvoiceCounterofferResponseOneSupplierActionCountMin = 0;
+
+
+
 export const AcceptSupplierInvoiceCounterofferResponse = zod.object({
   "id": zod.int(),
   "supplierId": zod.int(),
@@ -1358,7 +1450,9 @@ export const AcceptSupplierInvoiceCounterofferResponse = zod.object({
   "status": zod.enum(['pending', 'approved']),
   "costId": zod.int().nullable(),
   "createdBy": zod.int(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "managerActionCount": zod.int().min(acceptSupplierInvoiceCounterofferResponseOneManagerActionCountMin),
+  "supplierActionCount": zod.int().min(acceptSupplierInvoiceCounterofferResponseOneSupplierActionCountMin)
 }).and(zod.object({
   "invoiceGroups": zod.array(zod.object({
   "invoiceIndex": zod.int(),
@@ -1405,6 +1499,12 @@ export const ListProjectSupplierInvoicesParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+export const listProjectSupplierInvoicesResponseManagerActionCountMin = 0;
+
+export const listProjectSupplierInvoicesResponseSupplierActionCountMin = 0;
+
+
+
 export const ListProjectSupplierInvoicesResponseItem = zod.object({
   "id": zod.int(),
   "supplierId": zod.int(),
@@ -1417,7 +1517,9 @@ export const ListProjectSupplierInvoicesResponseItem = zod.object({
   "status": zod.enum(['pending', 'approved']),
   "costId": zod.int().nullable(),
   "createdBy": zod.int(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "managerActionCount": zod.int().min(listProjectSupplierInvoicesResponseManagerActionCountMin),
+  "supplierActionCount": zod.int().min(listProjectSupplierInvoicesResponseSupplierActionCountMin)
 })
 export const ListProjectSupplierInvoicesResponse = zod.array(ListProjectSupplierInvoicesResponseItem)
 

@@ -19,6 +19,7 @@ import { requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
 import { addLog } from "../lib/audit";
 import { lookupNames } from "./entries";
 import { signedCostAmount, toApiCost } from "./finance";
+import { getSupplierInvoiceActionCounts } from "../lib/supplier-invoice-actions";
 
 type SupplierTotals = {
   purchaseTotal: number;
@@ -32,6 +33,7 @@ function supplierBalance(totals: SupplierTotals): number {
 function toApiSupplier(
   supplier: typeof suppliersTable.$inferSelect,
   totals: SupplierTotals,
+  invoiceCounts = { pendingInvoiceCount: 0, managerActionCount: 0 },
 ): Record<string, unknown> {
   return {
     id: supplier.id,
@@ -43,6 +45,7 @@ function toApiSupplier(
     purchaseTotal: totals.purchaseTotal,
     paidTotal: totals.paidTotal,
     balance: supplierBalance(totals),
+    ...invoiceCounts,
     createdAt: supplier.createdAt.toISOString(),
     updatedAt: supplier.updatedAt.toISOString(),
   };
@@ -107,7 +110,21 @@ const router: IRouter = Router();
 router.use("/suppliers", requireAuth, requireRole("manager", "accountant", "formwork_supervisor"));
 router.get("/suppliers", async (_req: AuthedRequest, res: Response): Promise<void> => {
   const rows = await db.select().from(suppliersTable).orderBy(suppliersTable.name);
-  const result = await Promise.all(rows.map(async (supplier) => toApiSupplier(supplier, await getSupplierTotals(supplier.id))));
+  const pendingInvoices = await db.select().from(supplierInvoiceSubmissionsTable)
+    .where(eq(supplierInvoiceSubmissionsTable.status, "pending"));
+  const actionCounts = await getSupplierInvoiceActionCounts(pendingInvoices);
+  const invoiceCounts = new Map<number, { pendingInvoiceCount: number; managerActionCount: number }>();
+  for (const invoice of pendingInvoices) {
+    const counts = invoiceCounts.get(invoice.supplierId) ?? { pendingInvoiceCount: 0, managerActionCount: 0 };
+    counts.pendingInvoiceCount += 1;
+    counts.managerActionCount += actionCounts.get(invoice.id)?.managerActionCount ?? 0;
+    invoiceCounts.set(invoice.supplierId, counts);
+  }
+  const result = await Promise.all(rows.map(async (supplier) => toApiSupplier(
+    supplier,
+    await getSupplierTotals(supplier.id),
+    invoiceCounts.get(supplier.id),
+  )));
   res.json(result);
 });
 
@@ -176,8 +193,16 @@ router.get("/suppliers/:id", requireRole("manager"), async (req: AuthedRequest, 
     purchaseTotal: costs.reduce((sum, cost) => sum + signedCostAmount(cost), 0),
     paidTotal: payments.reduce((sum, payment) => sum + Number(payment.amount), 0),
   };
+  const actionCounts = await getSupplierInvoiceActionCounts(pendingInvoices);
+  const managerActionCount = pendingInvoices.reduce(
+    (sum, invoice) => sum + (actionCounts.get(invoice.id)?.managerActionCount ?? 0),
+    0,
+  );
   res.json({
-    ...toApiSupplier(supplier, totals),
+    ...toApiSupplier(supplier, totals, {
+      pendingInvoiceCount: pendingInvoices.length,
+      managerActionCount,
+    }),
     costs: costs.map((cost) => toApiCost(cost, names)),
     payments: payments.map((payment) => toApiPayment(payment, names, supplier.name)),
     pendingInvoices: pendingInvoices.map((invoice) => ({
@@ -193,6 +218,7 @@ router.get("/suppliers/:id", requireRole("manager"), async (req: AuthedRequest, 
       costId: invoice.costId ?? null,
       createdBy: invoice.createdBy,
       createdAt: invoice.createdAt.toISOString(),
+      ...(actionCounts.get(invoice.id) ?? { managerActionCount: 0, supplierActionCount: 0 }),
     })),
   });
 });

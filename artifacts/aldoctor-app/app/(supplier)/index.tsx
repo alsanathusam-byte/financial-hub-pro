@@ -53,6 +53,7 @@ export default function SupplierPortalScreen() {
   const [images, setImages] = useState<PreparedImage[]>([]);
   const [error, setError] = useState<string | null>(null);
   const saving = createInvoice.isPending || uploadPhoto.isPending;
+  const supplierActions = (invoices ?? []).reduce((sum, invoice) => sum + invoice.supplierActionCount, 0);
 
   const previewTotal = useMemo(() => items.reduce((sum, item) => {
     const quantity = Number(item.quantity);
@@ -213,6 +214,14 @@ export default function SupplierPortalScreen() {
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>فواتيري</Text>
           <Text style={[styles.sectionCount, { color: colors.mutedForeground }]}>{invoices?.length ?? 0}</Text>
         </View>
+        {supplierActions > 0 && (
+          <View style={[styles.actionBanner, { backgroundColor: colors.accent + '18', borderColor: colors.accent }]}>
+            <Feather name="bell" size={18} color={colors.accent} />
+            <Text style={[styles.actionBannerText, { color: colors.foreground }]}>
+              لديك {supplierActions} طلب سعر يحتاج إلى ردك
+            </Text>
+          </View>
+        )}
         {invoicesLoading || projectsLoading ? (
           <ActivityIndicator size="small" color={colors.primary} style={{ marginVertical: 28 }} />
         ) : (projectsError && !projects) || (invoicesError && !invoices) ? (
@@ -249,8 +258,14 @@ export default function SupplierPortalScreen() {
             <View style={{ flex: 1 }}>
               <Text style={[styles.invoiceTitle, { color: colors.foreground }]} numberOfLines={1}>{invoice.description}</Text>
               <Text style={[styles.invoiceMeta, { color: colors.mutedForeground }]}>{invoice.projectName} • {invoice.date}</Text>
-              <Text style={[styles.invoiceStatus, { color: invoice.status === 'approved' ? '#10B981' : '#D97706' }]}>
-                {invoice.status === 'approved' ? 'معتمدة في المصاريف' : 'بانتظار اعتماد المدير'}
+              <Text style={[styles.invoiceStatus, { color: invoice.supplierActionCount > 0 ? colors.accent : invoice.status === 'approved' ? '#10B981' : colors.mutedForeground }]}>
+                {invoice.status === 'approved'
+                  ? 'معتمدة في المصاريف'
+                  : invoice.supplierActionCount > 0
+                    ? `${invoice.supplierActionCount} طلب تعديل سعر — مطلوب ردك`
+                    : invoice.managerActionCount > 0
+                      ? 'بانتظار مراجعة المدير'
+                      : 'بانتظار قرار المدير على السعر البديل'}
               </Text>
             </View>
             <Text style={[styles.amount, { color: colors.primary }]}>{formatJOD(invoice.amount)}</Text>
@@ -420,6 +435,8 @@ const styles = StyleSheet.create({
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
   sectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 17, textAlign: 'right' },
   sectionCount: { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
+  actionBanner: { minHeight: 50, borderWidth: 1, borderRadius: 12, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 8 },
+  actionBannerText: { fontFamily: 'Cairo_700Bold', fontSize: 13, textAlign: 'right', flex: 1 },
   emptyCard: { minHeight: 132, borderWidth: 1, borderRadius: 14, alignItems: 'center', justifyContent: 'center', padding: 18, gap: 8 },
   emptyText: { fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'center' },
   invoiceCard: { borderWidth: 1, borderRadius: 14, minHeight: 83, marginBottom: 9, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },

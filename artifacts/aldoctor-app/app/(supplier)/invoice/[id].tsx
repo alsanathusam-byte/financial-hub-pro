@@ -120,6 +120,16 @@ export default function SupplierInvoiceScreen() {
             </View>
           </View>
           <Text style={[styles.amount, { color: colors.primary }]}>{formatJOD(invoice.amount)}</Text>
+          {invoice.supplierActionCount > 0 && (
+            <Text style={[styles.note, { color: colors.accent }]}>
+              {invoice.supplierActionCount} طلب تعديل سعر ينتظر ردك.
+            </Text>
+          )}
+          {invoice.managerActionCount > 0 && invoice.supplierActionCount === 0 && invoice.status === 'pending' && (
+            <Text style={[styles.note, { color: colors.mutedForeground }]}>
+              الفاتورة أو عرض السعر البديل بانتظار قرار المدير.
+            </Text>
+          )}
           {invoice.status === 'pending' ? (
             <Text style={[styles.note, { color: colors.mutedForeground }]}>لن تدخل الفاتورة في إجمالي المشروع قبل اعتماد المدير.</Text>
           ) : null}

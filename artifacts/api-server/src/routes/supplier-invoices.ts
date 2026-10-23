@@ -22,6 +22,11 @@ import { hashPassword, getUserProjectIds, requireAuth, requireRole, type AuthedR
 import { addLog } from "../lib/audit";
 import { lookupNames } from "./entries";
 import { toApiCost } from "./finance";
+import {
+  emptySupplierInvoiceActionCounts,
+  getSupplierInvoiceActionCounts,
+  type SupplierInvoiceActionCounts,
+} from "../lib/supplier-invoice-actions";
 
 const router: IRouter = Router();
 const MAX_COST_AMOUNT = 999_999_999.999;
@@ -152,6 +157,7 @@ export function toApiSupplierInvoiceSummary(
   row: typeof supplierInvoiceSubmissionsTable.$inferSelect,
   supplierName: string,
   projectName: string,
+  actions: SupplierInvoiceActionCounts = emptySupplierInvoiceActionCounts(),
 ): Record<string, unknown> {
   return {
     id: row.id,
@@ -166,6 +172,7 @@ export function toApiSupplierInvoiceSummary(
     costId: row.costId ?? null,
     createdBy: row.createdBy,
     createdAt: row.createdAt.toISOString(),
+    ...actions,
   };
 }
 
@@ -175,7 +182,7 @@ async function invoiceDetail(id: number): Promise<Record<string, unknown> | null
     .from(supplierInvoiceSubmissionsTable)
     .where(eq(supplierInvoiceSubmissionsTable.id, id));
   if (!row) return null;
-  const [[supplier], [project], negotiationRows] = await Promise.all([
+  const [[supplier], [project], negotiationRows, actionCounts] = await Promise.all([
     db.select({ id: suppliersTable.id, name: suppliersTable.name }).from(suppliersTable)
       .where(eq(suppliersTable.id, row.supplierId)),
     db.select({ id: projectsTable.id, name: projectsTable.name }).from(projectsTable)
@@ -183,6 +190,7 @@ async function invoiceDetail(id: number): Promise<Record<string, unknown> | null
     db.select().from(supplierInvoiceNegotiationsTable)
       .where(eq(supplierInvoiceNegotiationsTable.submissionId, id))
       .orderBy(asc(supplierInvoiceNegotiationsTable.groupIndex), asc(supplierInvoiceNegotiationsTable.itemIndex)),
+    getSupplierInvoiceActionCounts([row]),
   ]);
   const negotiationIds = negotiationRows.map((negotiation) => negotiation.id);
   const messages = negotiationIds.length
@@ -203,7 +211,12 @@ async function invoiceDetail(id: number): Promise<Record<string, unknown> | null
     messagesByNegotiation.set(message.negotiationId, current);
   }
   return {
-    ...toApiSupplierInvoiceSummary(row, supplier?.name ?? "", project?.name ?? ""),
+    ...toApiSupplierInvoiceSummary(
+      row,
+      supplier?.name ?? "",
+      project?.name ?? "",
+      actionCounts.get(row.id),
+    ),
     invoiceGroups: parseJson<StoredInvoiceGroup[]>(row.invoiceGroups, []),
     invoicePhotoUrls: parseJson<string[]>(row.invoicePhotoUrls, []),
     negotiations: negotiationRows.map((negotiation) => ({
@@ -428,7 +441,13 @@ router.get(
           .where(inArray(projectsTable.id, projectIds))
       : [];
     const projectNames = new Map(projects.map((project) => [project.id, project.name]));
-    res.json(rows.map((row) => toApiSupplierInvoiceSummary(row, supplier.name, projectNames.get(row.projectId) ?? "")));
+    const actionCounts = await getSupplierInvoiceActionCounts(rows);
+    res.json(rows.map((row) => toApiSupplierInvoiceSummary(
+      row,
+      supplier.name,
+      projectNames.get(row.projectId) ?? "",
+      actionCounts.get(row.id),
+    )));
   },
 );
 
@@ -838,10 +857,12 @@ router.get(
           .where(inArray(suppliersTable.id, supplierIds))
       : [];
     const supplierNames = new Map(suppliers.map((supplier) => [supplier.id, supplier.name]));
+    const actionCounts = await getSupplierInvoiceActionCounts(rows);
     res.json(rows.map((row) => toApiSupplierInvoiceSummary(
       row,
       supplierNames.get(row.supplierId) ?? "",
       project.name,
+      actionCounts.get(row.id),
     )));
   },
 );

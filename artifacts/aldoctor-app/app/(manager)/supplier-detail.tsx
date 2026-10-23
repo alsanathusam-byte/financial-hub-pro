@@ -147,6 +147,14 @@ export default function SupplierDetailScreen() {
             فواتير بانتظار الاعتماد ({supplier.pendingInvoices?.length ?? 0})
           </Text>
         </View>
+        {(supplier.pendingInvoices ?? []).some((invoice) => invoice.managerActionCount > 0) && (
+          <View style={[styles.invoiceActionBanner, { backgroundColor: colors.accent + '18', borderColor: colors.accent }]}>
+            <Feather name="alert-circle" size={18} color={colors.accent} />
+            <Text style={[styles.rowTitle, { color: colors.foreground, flex: 1 }]}>
+              {supplier.managerActionCount} فاتورة أو عرض سعر يحتاج إلى قرارك
+            </Text>
+          </View>
+        )}
         {(supplier.pendingInvoices ?? []).length === 0 ? (
           <Text style={[styles.muted, { color: colors.mutedForeground }]}>لا توجد فواتير معلّقة لهذا المورد.</Text>
         ) : supplier.pendingInvoices.map((invoice) => (
@@ -162,6 +170,13 @@ export default function SupplierDetailScreen() {
               <Text style={[styles.rowTitle, { color: colors.foreground }]} numberOfLines={2}>{invoice.description}</Text>
               <Text style={[styles.rowMeta, { color: colors.mutedForeground }]}>
                 {invoice.projectName} • {formatDate(invoice.date)} • لا تدخل في الإجمالي بعد
+              </Text>
+              <Text style={[styles.rowMeta, { color: invoice.managerActionCount > 0 ? colors.accent : colors.mutedForeground }]}>
+                {invoice.managerActionCount > 0
+                  ? invoice.supplierActionCount > 0
+                    ? `${invoice.managerActionCount} قرار مدير، ${invoice.supplierActionCount} رد مورد`
+                    : `${invoice.managerActionCount} قرار بانتظارك`
+                  : `${invoice.supplierActionCount} طلب سعر بانتظار رد المورد`}
               </Text>
             </View>
             <Text style={[styles.costAmount, { color: colors.accent }]}>{formatJOD(invoice.amount)}</Text>
@@ -255,6 +270,7 @@ const styles = StyleSheet.create({
   filterCard: { borderWidth: 1, borderRadius: 14, padding: 12, marginBottom: 18 },
   filterHint: { fontFamily: 'Cairo_400Regular', fontSize: 11, textAlign: 'right', marginTop: -5 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 9 },
+  invoiceActionBanner: { minHeight: 50, borderWidth: 1, borderRadius: 11, padding: 12, flexDirection: 'row', gap: 8, alignItems: 'center', marginBottom: 8 },
   sectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 17 },
   smallAdd: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
   smallAddText: { fontFamily: 'Cairo_700Bold', fontSize: 12 },

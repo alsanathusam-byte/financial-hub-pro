@@ -20,4 +20,8 @@ export interface SupplierInvoiceSummary {
   costId: number | null;
   createdBy: number;
   createdAt: string;
+  /** @minimum 0 */
+  managerActionCount: number;
+  /** @minimum 0 */
+  supplierActionCount: number;
 }
