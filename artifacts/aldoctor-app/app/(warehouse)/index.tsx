@@ -39,6 +39,9 @@ import { LoadingState, ErrorState } from '@/components/ScreenState';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { prepareInvoiceImage } from '@/lib/invoiceImage';
 import { MaterialPicker, WarehouseHistory } from '@/components/warehouse/WarehouseHistory';
+import { WarehouseBalances } from '@/components/warehouse/WarehouseBalances';
+import { SimilarMaterialDecision, SimilarMaterialLine, SimilarMaterialReview } from '@/components/warehouse/SimilarMaterialReview';
+import { useAuth } from '@/contexts/AuthContext';
 
 type ReceiptLine = {
   itemName: string;
@@ -92,8 +95,42 @@ function lineMismatch(line: ReceiptLine): boolean {
   return calculated !== null && printed !== null && Math.abs(calculated - printed) > 0.01;
 }
 
+function normalizeMaterialSearch(value: string): string {
+  return value.trim().toLocaleLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+function materialSimilarity(left: string, right: string): number {
+  const a = normalizeMaterialSearch(left);
+  const b = normalizeMaterialSearch(right);
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  const previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    let diagonal = previous[0]!;
+    previous[0] = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const above = previous[j]!;
+      previous[j] = Math.min(previous[j]! + 1, previous[j - 1]! + 1, diagonal + (a[i - 1] === b[j - 1] ? 0 : 1));
+      diagonal = above;
+    }
+  }
+  const editScore = 1 - previous[b.length]! / Math.max(a.length, b.length);
+  const leftTokens = new Set(a.split(' '));
+  const rightTokens = new Set(b.split(' '));
+  const common = [...leftTokens].filter((token) => token.length > 2 && rightTokens.has(token)).length;
+  const tokenScore = common > 0 ? common / Math.max(leftTokens.size, rightTokens.size) : 0;
+  return Math.max(editScore, tokenScore);
+}
+
 export default function WarehouseScreen() {
   const colors = useColors();
+  const { user } = useAuth();
+  const canChangeMaterialPrice = user?.role === 'manager';
   const queryClient = useQueryClient();
   const { data: summary, isLoading, isError, error, refetch, isRefetching } = useGetWarehouseSummary();
   const { data: projects } = useListProjects();
@@ -119,6 +156,8 @@ export default function WarehouseScreen() {
   const [receiptImage, setReceiptImage] = useState<{ uri: string; base64: string; type: string } | null>(null);
   const [analysisSnapshot, setAnalysisSnapshot] = useState<string | null>(null);
   const [receiptError, setReceiptError] = useState<string | null>(null);
+  const [similarReviewOpen, setSimilarReviewOpen] = useState(false);
+  const [similarDecisions, setSimilarDecisions] = useState<Record<number, SimilarMaterialDecision>>({});
 
   const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null);
   const [issueLines, setIssueLines] = useState<IssueLine[]>([]);
@@ -127,6 +166,29 @@ export default function WarehouseScreen() {
 
   const materials = summary?.materials ?? [];
   const movements = summary?.movements ?? [];
+  const similarMaterialLines = useMemo<SimilarMaterialLine[]>(() => receiptLines.flatMap((line, index) => {
+    const name = line.itemName.trim();
+    const price = numberOrNull(line.unitPrice);
+    if (!name || price === null || price < 0) return [];
+    const exactName = normalizeMaterialSearch(name);
+    const candidates = materials
+      .map((material) => ({ material, score: materialSimilarity(name, material.name) }))
+      .filter(({ material, score }) => {
+        const exact = normalizeMaterialSearch(material.name) === exactName;
+        const priceDiffers = Math.abs(material.unitPrice - price) > 0.001;
+        return exact || (!exact && score >= 0.66);
+      })
+      .sort((left, right) => right.score - left.score)
+      .slice(0, 3)
+      .map(({ material }) => material);
+    return candidates.length ? [{
+      index,
+      itemName: name,
+      unitPrice: price,
+      candidates,
+      forceMerge: normalizeMaterialSearch(candidates[0]!.name) === exactName,
+    }] : [];
+  }), [receiptLines, materials]);
   const activeProjects = (projects ?? []).filter((project) => project.status === 'active');
   const projectOptions = useMemo(() => {
     const map = new Map<number, string>();
@@ -201,6 +263,7 @@ export default function WarehouseScreen() {
         return;
       }
       setReceiptLines(nextLines);
+      setSimilarDecisions({});
       setAnalysisSnapshot(JSON.stringify(result.invoiceGroups ?? result.items ?? []));
     } catch {
       setReceiptError('فشل تحليل الفاتورة. حاول بصورة أوضح.');
@@ -229,6 +292,10 @@ export default function WarehouseScreen() {
       );
       return;
     }
+    if (similarMaterialLines.some((line) => !similarDecisions[line.index])) {
+      setSimilarReviewOpen(true);
+      return;
+    }
 
     let invoicePhotoUrl: string | undefined;
     if (receiptImage) {
@@ -246,10 +313,14 @@ export default function WarehouseScreen() {
       const calculated = lineTotal(line)!;
       const printed = printedTotal(line);
       const difference = printed === null ? null : printed - calculated;
+      const index = receiptLines.indexOf(line);
+      const decision = similarDecisions[index];
       return {
         itemName: line.itemName.trim(),
         quantity: Number(line.quantity),
         unitPrice: Number(line.unitPrice),
+        ...(decision?.materialId ? { mergeIntoMaterialId: decision.materialId } : {}),
+        updateMaterialPrice: decision?.updateMaterialPrice === true,
         printedTotal: printed,
         calculatedTotal: calculated,
         difference,
@@ -277,6 +348,8 @@ export default function WarehouseScreen() {
           setReceiptImage(null);
           setAnalysisSnapshot(null);
           setReceiptError(null);
+          setSimilarDecisions({});
+          setSimilarReviewOpen(false);
           setShowReceiptForm(false);
           invalidateWarehouse();
           Alert.alert('تم الحفظ', 'تمت إضافة المواد إلى رصيد المستودع.');
@@ -293,10 +366,32 @@ export default function WarehouseScreen() {
 
   const addRestockLine = (material: WarehouseMaterial) => {
     const line: ReceiptLine = { itemName: material.name, quantity: '', unitPrice: String(material.unitPrice), printedTotal: '' };
-    setReceiptLines((current) => {
-      const blank = current.filter((item) => !item.itemName.trim() && !item.quantity && !item.unitPrice && !item.printedTotal);
-      return current.length === 1 && blank.length === 1 ? [line] : [...current, line];
+    const blankDraft = receiptLines.length === 1
+      && !receiptLines[0]!.itemName.trim()
+      && !receiptLines[0]!.quantity
+      && !receiptLines[0]!.unitPrice
+      && !receiptLines[0]!.printedTotal;
+    const lineIndex = blankDraft ? 0 : receiptLines.length;
+    setReceiptLines((current) => blankDraft ? [line] : [...current, line]);
+    setSimilarDecisions((current) => ({
+      ...current,
+      [lineIndex]: { materialId: material.id, updateMaterialPrice: false },
+    }));
+  };
+
+  const updateReceiptLine = (index: number, key: keyof ReceiptLine, value: string) => {
+    setReceiptLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, [key]: value } : line));
+    setSimilarDecisions((current) => {
+      const next = { ...current };
+      delete next[index];
+      return next;
     });
+  };
+
+  const restockFromBalance = (material: WarehouseMaterial) => {
+    setSection('inputs');
+    addRestockLine(material);
+    setShowReceiptForm(true);
   };
 
   const cancelReceipt = () => {
@@ -306,6 +401,8 @@ export default function WarehouseScreen() {
     setReceiptImage(null);
     setAnalysisSnapshot(null);
     setReceiptError(null);
+    setSimilarDecisions({});
+    setSimilarReviewOpen(false);
     setReceiptType('invoice');
     setShowReceiptForm(false);
   };
@@ -361,10 +458,6 @@ export default function WarehouseScreen() {
         onError: (error: any) => setIssueError(error.message || 'فشل تسجيل الصرف.'),
       },
     );
-  };
-
-  const updateReceiptLine = (index: number, key: keyof ReceiptLine, value: string) => {
-    setReceiptLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, [key]: value } : line));
   };
 
   const beginEditMovement = (movement: WarehouseMovement) => {
@@ -581,7 +674,13 @@ export default function WarehouseScreen() {
                 <View style={styles.lineHeader}>
                   <Text style={[styles.lineTitle, { color: mismatch ? colors.destructive : colors.primary }]}>البند {index + 1}{mismatch ? ' — يحتاج مراجعة' : ''}</Text>
                   {receiptLines.length > 1 && (
-                    <Pressable onPress={() => setReceiptLines((current) => current.filter((_, itemIndex) => itemIndex !== index))} style={styles.iconButton}>
+                    <Pressable
+                      onPress={() => {
+                        setReceiptLines((current) => current.filter((_, itemIndex) => itemIndex !== index));
+                        setSimilarDecisions({});
+                      }}
+                      style={styles.iconButton}
+                    >
                       <Feather name="trash-2" size={17} color={colors.destructive} />
                     </Pressable>
                   )}
@@ -674,30 +773,19 @@ export default function WarehouseScreen() {
         <WarehouseHistory mode="issue" movements={movements} projectOptions={projectOptions} onEdit={beginEditMovement} onDelete={deleteMovement} />
       )}
 
-      <View style={styles.summaryHeader}>
-        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>أرصدة المواد</Text>
-        <Text style={[styles.helper, { color: colors.mutedForeground }]}>التنبيه عند المتبقي 10% أو أقل من إجمالي التوريد</Text>
-      </View>
-      {materials.map((material) => (
-        <View key={material.id} style={[styles.balanceCard, { backgroundColor: colors.card, borderColor: material.lowStock ? colors.destructive : colors.border }]}>
-          <View style={styles.balanceTop}>
-            <View style={[styles.materialIcon, { backgroundColor: material.lowStock ? colors.destructive + '18' : colors.secondary }]}>
-              <Feather name={material.lowStock ? 'alert-triangle' : 'package'} size={18} color={material.lowStock ? colors.destructive : colors.primary} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.materialName, { color: colors.foreground }]}>{material.name}</Text>
-              <Text style={[styles.materialMeta, { color: colors.mutedForeground }]}>السعر الحالي {formatAmount(material.unitPrice)}</Text>
-            </View>
-            <Text style={[styles.available, { color: material.lowStock ? colors.destructive : colors.primary }]}>{material.available}</Text>
-          </View>
-          <View style={styles.balanceStats}>
-            <BalanceStat label="المورد" value={material.totalReceived} colors={colors} />
-            <BalanceStat label="المسحوب" value={material.totalIssued} colors={colors} />
-            <BalanceStat label="حد التنبيه" value={material.threshold} colors={colors} />
-          </View>
-        </View>
-      ))}
-      {materials.length === 0 && <Text style={[styles.empty, { color: colors.mutedForeground }]}>لا توجد مواد في المستودع بعد.</Text>}
+      <WarehouseBalances materials={materials} onRestock={restockFromBalance} />
+      <SimilarMaterialReview
+        visible={similarReviewOpen}
+        lines={similarMaterialLines}
+        decisions={similarDecisions}
+        canChangePrice={canChangeMaterialPrice}
+        onDecision={(lineIndex, decision) => setSimilarDecisions((current) => ({ ...current, [lineIndex]: decision }))}
+        onClose={() => setSimilarReviewOpen(false)}
+        onConfirm={() => {
+          setSimilarReviewOpen(false);
+          void saveReceipt(true);
+        }}
+      />
       <Modal visible={editingMovement !== null} transparent animationType="slide" onRequestClose={() => setEditingMovement(null)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
@@ -825,15 +913,6 @@ function AmountCard({ label, value, icon, danger, colors }: { label: string; val
       <Feather name={icon} size={19} color={danger ? colors.destructive : colors.primary} />
       <Text style={[styles.amountValue, { color: danger ? colors.destructive : colors.foreground }]}>{formatAmount(value)}</Text>
       <Text style={[styles.amountLabel, { color: colors.mutedForeground }]}>{label}</Text>
-    </View>
-  );
-}
-
-function BalanceStat({ label, value, colors }: { label: string; value: number; colors: ReturnType<typeof useColors> }) {
-  return (
-    <View style={styles.balanceStat}>
-      <Text style={[styles.balanceStatValue, { color: colors.foreground }]}>{value}</Text>
-      <Text style={[styles.balanceStatLabel, { color: colors.mutedForeground }]}>{label}</Text>
     </View>
   );
 }

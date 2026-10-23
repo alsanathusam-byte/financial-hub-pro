@@ -2201,6 +2201,8 @@ components:
         itemName: { type: string, minLength: 1 }
         quantity: { type: number, exclusiveMinimum: 0 }
         unitPrice: { type: number, minimum: 0 }
+        mergeIntoMaterialId: { type: integer, minimum: 1 }
+        updateMaterialPrice: { type: boolean }
         printedTotal: { type: number, minimum: 0, nullable: true }
         calculatedTotal: { type: number, minimum: 0, nullable: true }
         difference: { type: number, nullable: true }

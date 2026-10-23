@@ -364,6 +364,23 @@ router.post("/warehouse/receipts", async (req: AuthedRequest, res: Response): Pr
     res.status(400).json({ message: "اسم المادة مطلوب" });
     return;
   }
+  if (req.user?.role !== "manager" && normalizedItems.some((item) => item.updateMaterialPrice === true)) {
+    res.status(403).json({ message: "اعتماد تغيير سعر المادة متاح للمدير فقط" });
+    return;
+  }
+  const requestedMaterialIds = [...new Set(normalizedItems
+    .map((item) => item.mergeIntoMaterialId)
+    .filter((id): id is number => id !== undefined))];
+  if (requestedMaterialIds.length > 0) {
+    const validMaterials = await db
+      .select({ id: warehouseMaterialsTable.id })
+      .from(warehouseMaterialsTable)
+      .where(and(inArray(warehouseMaterialsTable.id, requestedMaterialIds), eq(warehouseMaterialsTable.active, true)));
+    if (validMaterials.length !== requestedMaterialIds.length) {
+      res.status(400).json({ message: "المادة المحددة للدمج غير موجودة أو غير مفعّلة" });
+      return;
+    }
+  }
   const mismatches = normalizedItems.filter((item) => item.hasMismatch);
   if (mismatches.length > 0 && !data.confirmed) {
     res.status(409).json({
@@ -393,10 +410,18 @@ router.post("/warehouse/receipts", async (req: AuthedRequest, res: Response): Pr
 
     const savedItems: Array<typeof warehouseReceiptItemsTable.$inferSelect> = [];
     for (const item of normalizedItems) {
-      let [material] = await tx
-        .select()
-        .from(warehouseMaterialsTable)
-        .where(eq(warehouseMaterialsTable.normalizedName, item.normalizedName));
+      let [material] = item.mergeIntoMaterialId
+        ? await tx
+          .select()
+          .from(warehouseMaterialsTable)
+          .where(and(eq(warehouseMaterialsTable.id, item.mergeIntoMaterialId), eq(warehouseMaterialsTable.active, true)))
+        : await tx
+          .select()
+          .from(warehouseMaterialsTable)
+          .where(eq(warehouseMaterialsTable.normalizedName, item.normalizedName));
+      if (item.mergeIntoMaterialId && !material) {
+        throw new Error("المادة المحددة للدمج غير موجودة أو غير مفعّلة");
+      }
       if (!material) {
         await tx.insert(warehouseMaterialsTable).values({
           name: item.itemName,
@@ -407,11 +432,10 @@ router.post("/warehouse/receipts", async (req: AuthedRequest, res: Response): Pr
           .select()
           .from(warehouseMaterialsTable)
           .where(eq(warehouseMaterialsTable.normalizedName, item.normalizedName));
-      } else {
+      } else if (item.updateMaterialPrice === true) {
         await tx
           .update(warehouseMaterialsTable)
           .set({
-            name: item.itemName,
             unitPrice: String(item.unitPrice),
             updatedAt: new Date(),
           })
@@ -826,10 +850,20 @@ router.patch("/warehouse/issues/:id", async (req: AuthedRequest, res: Response):
       tx.select().from(warehouseIssueItemsTable),
     ]);
     const materialById = new Map(materials.map((material) => [material.id, material]));
+    const historicalPriceTotals = new Map<number, { quantity: number; totalPrice: number }>();
+    for (const item of allIssueItems.filter((candidate) => candidate.issueId === id)) {
+      const current = historicalPriceTotals.get(item.materialId) ?? { quantity: 0, totalPrice: 0 };
+      current.quantity += Number(item.quantity);
+      current.totalPrice += Number(item.totalPrice);
+      historicalPriceTotals.set(item.materialId, current);
+    }
     const issueRows = [...requested.entries()].map(([materialId, quantity]) => {
       const material = materialById.get(materialId)!;
       const roundedQuantity = round(quantity);
-      const unitPrice = Number(material.unitPrice);
+      const historicalPrice = historicalPriceTotals.get(materialId);
+      const unitPrice = historicalPrice && historicalPrice.quantity > 0
+        ? round(historicalPrice.totalPrice / historicalPrice.quantity)
+        : Number(material.unitPrice);
       return {
         materialId,
         itemName: material.name,

@@ -13,6 +13,9 @@ export interface WarehouseReceiptItemInput {
   quantity: number;
   /** @minimum 0 */
   unitPrice: number;
+  /** @minimum 1 */
+  mergeIntoMaterialId?: number;
+  updateMaterialPrice?: boolean;
   /** @minimum 0 */
   printedTotal?: number | null;
   /** @minimum 0 */

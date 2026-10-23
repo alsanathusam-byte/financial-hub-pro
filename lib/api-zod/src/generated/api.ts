@@ -2216,6 +2216,7 @@ export const createWarehouseReceiptBodyItemsItemQuantityExclusiveMin = 0;
 
 export const createWarehouseReceiptBodyItemsItemUnitPriceMin = 0;
 
+
 export const createWarehouseReceiptBodyItemsItemPrintedTotalMin = 0;
 
 export const createWarehouseReceiptBodyItemsItemCalculatedTotalMin = 0;
@@ -2236,6 +2237,8 @@ export const CreateWarehouseReceiptBody = zod.object({
   "itemName": zod.string().min(1),
   "quantity": zod.number().gt(createWarehouseReceiptBodyItemsItemQuantityExclusiveMin),
   "unitPrice": zod.number().min(createWarehouseReceiptBodyItemsItemUnitPriceMin),
+  "mergeIntoMaterialId": zod.int().min(1).optional(),
+  "updateMaterialPrice": zod.boolean().optional(),
   "printedTotal": zod.number().min(createWarehouseReceiptBodyItemsItemPrintedTotalMin).nullish(),
   "calculatedTotal": zod.number().min(createWarehouseReceiptBodyItemsItemCalculatedTotalMin).nullish(),
   "difference": zod.number().nullish(),
@@ -2279,6 +2282,7 @@ export const updateWarehouseReceiptBodyItemsItemQuantityExclusiveMin = 0;
 
 export const updateWarehouseReceiptBodyItemsItemUnitPriceMin = 0;
 
+
 export const updateWarehouseReceiptBodyItemsItemPrintedTotalMin = 0;
 
 export const updateWarehouseReceiptBodyItemsItemCalculatedTotalMin = 0;
@@ -2299,6 +2303,8 @@ export const UpdateWarehouseReceiptBody = zod.object({
   "itemName": zod.string().min(1),
   "quantity": zod.number().gt(updateWarehouseReceiptBodyItemsItemQuantityExclusiveMin),
   "unitPrice": zod.number().min(updateWarehouseReceiptBodyItemsItemUnitPriceMin),
+  "mergeIntoMaterialId": zod.int().min(1).optional(),
+  "updateMaterialPrice": zod.boolean().optional(),
   "printedTotal": zod.number().min(updateWarehouseReceiptBodyItemsItemPrintedTotalMin).nullish(),
   "calculatedTotal": zod.number().min(updateWarehouseReceiptBodyItemsItemCalculatedTotalMin).nullish(),
   "difference": zod.number().nullish(),

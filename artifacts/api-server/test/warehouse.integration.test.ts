@@ -30,10 +30,13 @@ let materialId: number;
 let receiptId: number;
 let issueId: number;
 let issueCostId: number;
+let keeperId: number;
+let keeperToken: string;
+const restockIds: number[] = [];
 
-async function request(path: string, init: RequestInit = {}) {
+async function request(path: string, init: RequestInit = {}, requestToken = token) {
   const headers = new Headers(init.headers);
-  headers.set("authorization", `Bearer ${token}`);
+  headers.set("authorization", `Bearer ${requestToken}`);
   if (init.body) headers.set("content-type", "application/json");
   const response = await fetch(`${baseUrl}${path}`, { ...init, headers });
   return { status: response.status, body: await response.json() as Record<string, any> };
@@ -49,6 +52,16 @@ describe("warehouse movement editing and deletion", () => {
       active: true,
     }).returning({ id: usersTable.id });
     managerId = manager!.id;
+    const [keeper] = await db.insert(usersTable).values({
+      username: `warehouse-keeper-${randomUUID()}`,
+      passwordHash: "not-used-by-tests",
+      name: "Warehouse integration keeper",
+      role: "warehouse_keeper",
+      active: true,
+    }).returning({ id: usersTable.id });
+    keeperId = keeper!.id;
+    keeperToken = randomUUID();
+    await db.insert(sessionsTable).values({ token: keeperToken, userId: keeperId });
     const [project] = await db.insert(projectsTable).values({
       name: `Warehouse project ${randomUUID()}`,
       status: "active",
@@ -74,12 +87,18 @@ describe("warehouse movement editing and deletion", () => {
     if (receiptId) await db.delete(warehouseReceiptItemsTable).where(eq(warehouseReceiptItemsTable.receiptId, receiptId));
     if (receiptId) await db.delete(warehouseReceiptsTable).where(eq(warehouseReceiptsTable.id, receiptId));
     if (issueCostId) await db.delete(costsTable).where(eq(costsTable.id, issueCostId));
+    for (const id of restockIds) {
+      await db.delete(warehouseReceiptItemsTable).where(eq(warehouseReceiptItemsTable.receiptId, id));
+      await db.delete(warehouseReceiptsTable).where(eq(warehouseReceiptsTable.id, id));
+    }
     if (materialId) await db.delete(warehouseMaterialsTable).where(eq(warehouseMaterialsTable.id, materialId));
     await db.delete(costsTable).where(eq(costsTable.createdBy, managerId));
     await db.delete(logsTable).where(eq(logsTable.userId, managerId));
     await db.delete(sessionsTable).where(eq(sessionsTable.userId, managerId));
+    await db.delete(sessionsTable).where(eq(sessionsTable.userId, keeperId));
     await db.delete(projectsTable).where(eq(projectsTable.id, projectId));
     await db.delete(usersTable).where(eq(usersTable.id, managerId));
+    await db.delete(usersTable).where(eq(usersTable.id, keeperId));
     await pool.end();
   });
 
@@ -157,6 +176,7 @@ describe("warehouse movement editing and deletion", () => {
       }),
     });
     assert.equal(restock.status, 201);
+    restockIds.push(restock.body.id);
     try {
       const balance = await request("/api/warehouse/summary");
       const matches = balance.body.materials.filter((material: any) => material.name === materialName);
@@ -164,11 +184,64 @@ describe("warehouse movement editing and deletion", () => {
       assert.equal(matches[0].id, materialId);
       assert.equal(matches[0].totalReceived, 15);
       assert.equal(matches[0].available, 9);
+      assert.equal(matches[0].unitPrice, 2);
       const original = await db.select().from(warehouseReceiptItemsTable)
         .where(eq(warehouseReceiptItemsTable.receiptId, receiptId));
       assert.equal(Number(original[0]!.quantity), 10);
+      assert.equal(Number(original[0]!.unitPrice), 2);
+
+      const newPriceKept = await request("/api/warehouse/receipts", {
+        method: "POST",
+        body: JSON.stringify({
+          date: "2026-09-22", confirmed: true,
+          items: [{ itemName: materialName, quantity: 3, unitPrice: 3, mergeIntoMaterialId: materialId, updateMaterialPrice: false }],
+        }),
+      });
+      assert.equal(newPriceKept.status, 201);
+      restockIds.push(newPriceKept.body.id);
+      let current = await request("/api/warehouse/summary");
+      let currentMaterial = current.body.materials.find((item: any) => item.id === materialId);
+      assert.equal(currentMaterial.totalReceived, 18);
+      assert.equal(currentMaterial.unitPrice, 2);
+
+      const newPriceAccepted = await request("/api/warehouse/receipts", {
+        method: "POST",
+        body: JSON.stringify({
+          date: "2026-09-22", confirmed: true,
+          items: [{ itemName: `${materialName} similar`, quantity: 2, unitPrice: 4, mergeIntoMaterialId: materialId, updateMaterialPrice: true }],
+        }),
+      });
+      assert.equal(newPriceAccepted.status, 201);
+      restockIds.push(newPriceAccepted.body.id);
+      current = await request("/api/warehouse/summary");
+      currentMaterial = current.body.materials.find((item: any) => item.id === materialId);
+      assert.equal(currentMaterial.totalReceived, 20);
+      assert.equal(currentMaterial.unitPrice, 4);
+      const originalAfterPriceChange = await db.select().from(warehouseReceiptItemsTable)
+        .where(eq(warehouseReceiptItemsTable.receiptId, receiptId));
+      assert.equal(Number(originalAfterPriceChange[0]!.unitPrice), 2);
+
+      const keeperPriceChange = await request("/api/warehouse/receipts", {
+        method: "POST",
+        body: JSON.stringify({
+          date: "2026-09-22", confirmed: true,
+          items: [{ itemName: materialName, quantity: 1, unitPrice: 5, mergeIntoMaterialId: materialId, updateMaterialPrice: true }],
+        }),
+      }, keeperToken);
+      assert.equal(keeperPriceChange.status, 403);
+      const badMaterialId = await request("/api/warehouse/receipts", {
+        method: "POST",
+        body: JSON.stringify({
+          date: "2026-09-22", confirmed: true,
+          items: [{ itemName: materialName, quantity: 1, unitPrice: 5, mergeIntoMaterialId: 999999, updateMaterialPrice: false }],
+        }),
+      });
+      assert.equal(badMaterialId.status, 400);
     } finally {
-      assert.equal((await request(`/api/warehouse/receipts/${restock.body.id}`, { method: "DELETE" })).status, 200);
+      for (const id of restockIds) {
+        assert.equal((await request(`/api/warehouse/receipts/${id}`, { method: "DELETE" })).status, 200);
+      }
+      restockIds.length = 0;
     }
 
     const rejectedReceiptEdit = await request(`/api/warehouse/receipts/${receiptId}`, {
