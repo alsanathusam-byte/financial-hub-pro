@@ -40,8 +40,8 @@ export default function SupplierPortalScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { user, logout } = useAuth();
-  const { data: projects, isLoading: projectsLoading } = useListSupplierPortalProjects();
-  const { data: invoices, isLoading: invoicesLoading } = useListSupplierPortalInvoices();
+  const { data: projects, isLoading: projectsLoading, isError: projectsError, refetch: refetchProjects } = useListSupplierPortalProjects();
+  const { data: invoices, isLoading: invoicesLoading, isError: invoicesError, refetch: refetchInvoices } = useListSupplierPortalInvoices();
   const createInvoice = useCreateSupplierPortalInvoice();
   const uploadPhoto = useUploadInvoicePhoto();
   const [formOpen, setFormOpen] = useState(false);
@@ -215,6 +215,18 @@ export default function SupplierPortalScreen() {
         </View>
         {invoicesLoading || projectsLoading ? (
           <ActivityIndicator size="small" color={colors.primary} style={{ marginVertical: 28 }} />
+        ) : (projectsError && !projects) || (invoicesError && !invoices) ? (
+          <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.destructive }]}>
+            <Feather name="wifi-off" size={24} color={colors.destructive} />
+            <Text style={[styles.emptyText, { color: colors.foreground }]}>تعذر تحميل الفواتير. تحقق من الاتصال.</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => { void refetchProjects(); void refetchInvoices(); }}
+              style={{ minHeight: 44, paddingHorizontal: 20, borderRadius: 10, justifyContent: 'center', backgroundColor: colors.primary, marginTop: 8 }}
+            >
+              <Text style={{ fontFamily: 'Cairo_700Bold', color: colors.primaryForeground }}>إعادة المحاولة</Text>
+            </Pressable>
+          </View>
         ) : !projects?.length ? (
           <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <Feather name="briefcase" size={24} color={colors.mutedForeground} />

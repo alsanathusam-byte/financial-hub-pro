@@ -150,9 +150,17 @@ function truncate(text: string, maxLength = 300): string {
 
 function buildErrorMessage(response: Response, data: unknown): string {
   const prefix = `HTTP ${response.status} ${response.statusText}`;
+  // Proxy/server HTML is not a useful user-facing error (and may contain
+  // internal stack traces). Keep the raw response on ApiError for diagnostics.
+  if (response.status >= 500) {
+    return `تعذر إتمام الطلب بسبب خطأ في الخادم (${response.status}). حدّث القائمة للتأكد من نتيجة العملية قبل إعادة المحاولة.`;
+  }
 
   if (typeof data === "string") {
     const text = data.trim();
+    if (getMediaType(response.headers) === "text/html" || /<(?:!doctype|html|body|pre)\b/i.test(text)) {
+      return `تعذر إتمام الطلب (${response.status}). يرجى المحاولة لاحقًا.`;
+    }
     return text ? `${prefix}: ${truncate(text)}` : prefix;
   }
 

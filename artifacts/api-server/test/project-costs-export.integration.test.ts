@@ -405,6 +405,17 @@ describe("project costs export", () => {
     assert.equal(typeof supplierSummaryRow.getCell(2).value, "number");
   });
 
+  test("owner project exports exclude private work and supplier payment sections", async () => {
+    for (const reportType of ["project", "project_costs"] as const) {
+      const exported = await downloadExport(reportType, "xlsx", ownerAuthToken);
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(exported as any);
+      const text = workbook.worksheets.map((sheet) => JSON.stringify(sheet.getSheetValues())).join("\n");
+      assert.doesNotMatch(text, /إجمالي الطوبار|إجمالي الصب|إجمالي دفعات الموردين/);
+      assert.match(text, /الإجمالي بعد المرابحة/);
+    }
+  });
+
   test("exports owner costs with project context and the shared invoice columns", async () => {
     const [pdf, xlsx] = await Promise.all([
       downloadExport("owner_costs", "pdf", ownerAuthToken),

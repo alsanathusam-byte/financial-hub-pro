@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, RefreshControl, Modal, TextInput, Alert } from 'react-native';
 import { useColors } from '@/hooks/useColors';
+import { LoadingState, ErrorState } from '@/components/ScreenState';
 import {
   useCreateAccountantPayment,
   useDeleteAccountantPayment,
@@ -48,7 +49,7 @@ export default function AccountantHome() {
   const [editDetails, setEditDetails] = useState('');
   const [editError, setEditError] = useState<string | null>(null);
 
-  const { data: report, isLoading, refetch, isRefetching } = useGetAccountantReport();
+  const { data: report, isLoading, isError, error, refetch, isRefetching } = useGetAccountantReport();
   const createAccountantPaymentMutation = useCreateAccountantPayment();
   const updateAccountantPaymentMutation = useUpdateAccountantPayment();
   const deleteAccountantPaymentMutation = useDeleteAccountantPayment();
@@ -258,11 +259,11 @@ export default function AccountantHome() {
     updateSupplierPaymentMutation.isPending;
 
   if (isLoading) {
-    return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
+    return <LoadingState />;
+  }
+
+  if (isError && !report) {
+    return <ErrorState error={error} onRetry={() => { void refetch(); }} />;
   }
 
   return (

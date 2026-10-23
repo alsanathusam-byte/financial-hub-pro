@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator } from 'react-native';
+import React from 'react';
+import { View, Text, StyleSheet, Pressable, ScrollView, RefreshControl } from 'react-native';
+import { LoadingState, ErrorState, EmptyState } from '@/components/ScreenState';
 import { useColors } from '@/hooks/useColors';
 import { useGetSupervisorReport } from '@workspace/api-client-react';
 import { useRouter } from 'expo-router';
@@ -11,27 +12,27 @@ export default function PourHome() {
   const colors = useColors();
   const router = useRouter();
 
-  const { data: report, isLoading, refetch, isRefetching } = useGetSupervisorReport();
+  const { data: report, isLoading, isError, error, refetch, isRefetching } = useGetSupervisorReport();
 
   const formatJOD = (amount: number) => {
     return `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
   };
 
   if (isLoading) {
-    return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
+    return <LoadingState />;
+  }
+
+  if (isError && !report) {
+    return <ErrorState error={error} onRetry={() => { void refetch(); }} />;
   }
 
   return (
     <ScrollView 
       style={[styles.container, { backgroundColor: colors.background }]}
       contentContainerStyle={{ paddingBottom: 24 }}
-      refreshControl={<React.Fragment><ActivityIndicator style={{display:'none'}}/></React.Fragment>}
+      refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} colors={[colors.primary]} tintColor={colors.primary} />}
     >
-      <View style={styles.header}>
+      <View style={[styles.header, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <Text style={[styles.title, { color: colors.foreground }]}>إجمالي المنجز</Text>
         <Text style={[styles.balance, { color: colors.primary }]}>
           {formatJOD(report?.totalWork || 0)}
@@ -56,6 +57,7 @@ export default function PourHome() {
         <Text style={[styles.sectionTitle, { color: colors.foreground }]}>إجراءات سريعة</Text>
         <View style={styles.grid}>
           <Pressable 
+            accessibilityRole="button"
             style={[styles.actionCard, { backgroundColor: colors.card, borderColor: colors.border }]}
             onPress={() => router.push('/(pour_supervisor)/new')}
           >
@@ -66,6 +68,7 @@ export default function PourHome() {
           </Pressable>
 
           <Pressable 
+            accessibilityRole="button"
             style={[styles.actionCard, { backgroundColor: colors.card, borderColor: colors.border }]}
             onPress={() => router.push('/(pour_supervisor)/reports')}
           >
@@ -80,7 +83,7 @@ export default function PourHome() {
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>آخر يوميات الصب</Text>
-          <Pressable onPress={() => router.push('/(pour_supervisor)/reports')}>
+          <Pressable onPress={() => router.push('/(pour_supervisor)/reports')} hitSlop={12} accessibilityRole="link">
             <Text style={{ color: colors.primary, fontFamily: 'Cairo_600SemiBold', fontSize: 14 }}>عرض الكل</Text>
           </Pressable>
         </View>
@@ -132,9 +135,7 @@ export default function PourHome() {
         })()}
 
         {(!report || report.pourEntries.length === 0) && (
-          <View style={styles.emptyState}>
-            <Text style={{ fontFamily: 'Cairo_400Regular', color: colors.mutedForeground }}>لا يوجد يوميات صب مسجلة</Text>
-          </View>
+          <EmptyState icon="calendar" title="لا يوجد يوميات صب مسجلة" hint="ابدأ بإضافة يومية صب جديدة من الإجراءات السريعة." />
         )}
       </View>
     </ScrollView>
@@ -144,18 +145,18 @@ export default function PourHome() {
 const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   container: { flex: 1 },
-  header: { padding: 24, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
+  header: { margin: 16, marginBottom: 0, padding: 20, alignItems: 'center', borderRadius: 18, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#FFFFFF' },
   title: { fontFamily: 'Cairo_600SemiBold', fontSize: 16, marginBottom: 8 },
-  balance: { fontFamily: 'Cairo_700Bold', fontSize: 36, marginBottom: 24 },
+  balance: { fontFamily: 'Cairo_700Bold', fontSize: 32, marginBottom: 18 },
   statsRow: { flexDirection: 'row', width: '100%', justifyContent: 'space-around', alignItems: 'center' },
-  statCol: { alignItems: 'center' },
+  statCol: { alignItems: 'center', flex: 1 },
   statLabel: { fontFamily: 'Cairo_400Regular', fontSize: 13, marginBottom: 4 },
   statValue: { fontFamily: 'Cairo_700Bold', fontSize: 18 },
   divider: { width: 1, height: 40, backgroundColor: '#E2E8F0' },
   actionsContainer: { padding: 16 },
   sectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 18, marginBottom: 16 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
-  actionCard: { flexGrow: 1, flexBasis: '40%', borderWidth: 1, borderRadius: 16, padding: 16, alignItems: 'center' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  actionCard: { flexGrow: 1, flexBasis: '40%', minHeight: 110, borderWidth: 1, borderRadius: 16, padding: 16, alignItems: 'center', justifyContent: 'center' },
   iconContainer: { width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center', marginBottom: 12 },
   actionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
   section: { padding: 16 },

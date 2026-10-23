@@ -4,6 +4,7 @@ import {
   ActivityIndicator, Alert,
 } from 'react-native';
 import { useColors } from '@/hooks/useColors';
+import { LoadingState, ErrorState } from '@/components/ScreenState';
 import {
   useGetSupervisorReport,
   customFetch,
@@ -37,7 +38,7 @@ export default function FormworkHome() {
     return Object.keys(p).length ? p : undefined;
   }, [filterFrom, filterTo]);
 
-  const { data: report, isLoading } = useGetSupervisorReport(reportParams);
+  const { data: report, isLoading, isError, error, refetch } = useGetSupervisorReport(reportParams);
 
   const [expandedDays, setExpandedDays] = useState<Set<string>>(new Set());
   const [deletingDay, setDeletingDay]   = useState<string | null>(null);
@@ -46,18 +47,24 @@ export default function FormworkHome() {
   const handleDeleteDay = (group: { date: string; entries: { id: number }[]; costs: { id: number }[] }) => {
     const label = format(new Date(group.date), 'EEEE dd MMM', { locale: ar });
     Alert.alert(
-      'حذف اليومية كاملة',
-      `هل تريد حذف جميع إدخالات يوم "${label}"؟\nلا يمكن التراجع عن هذا الإجراء.`,
+      'حذف عمال اليومية',
+      `سيتم حذف إدخالات العمال (${group.entries.length}) ليوم "${label}" فقط.\n\nالمصاريف المسجلة في هذا اليوم (${group.costs.length}) لن تُحذف وستبقى محفوظة، ويمكن حذف أي مصروف منها بشكل منفصل.\n\nلا يمكن التراجع عن حذف إدخالات العمال.`,
       [
         { text: 'إلغاء', style: 'cancel' },
         {
-          text: 'حذف',
+          text: 'حذف إدخالات العمال',
           style: 'destructive',
           onPress: async () => {
             setDeletingDay(group.date);
             try {
               await customFetch(`/api/formwork-entries/by-date/${group.date}`, { method: 'DELETE' });
               queryClient.invalidateQueries({ queryKey: getGetSupervisorReportQueryKey() });
+              Alert.alert(
+                'تم الحذف',
+                group.costs.length > 0
+                  ? 'تم حذف إدخالات العمال لهذا اليوم فقط. المصاريف بقيت محفوظة ويمكن حذفها بشكل منفصل.'
+                  : 'تم حذف إدخالات العمال لهذا اليوم.',
+              );
             } catch (e: any) {
               Alert.alert('خطأ', e?.message ?? 'فشل حذف اليومية، حاول مجدداً');
             } finally {
@@ -116,11 +123,11 @@ export default function FormworkHome() {
   }, [report?.formworkEntries, report?.costs]);
 
   if (isLoading) {
-    return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
+    return <LoadingState />;
+  }
+
+  if (isError && !report) {
+    return <ErrorState error={error} onRetry={() => { void refetch(); }} />;
   }
 
   if (!showWorkPortal) {
@@ -301,8 +308,12 @@ export default function FormworkHome() {
                       />
                     </View>
                   </Pressable>
-                  {/* Delete entire day */}
+                  {/* Delete day work entries only (expenses preserved) */}
+                  {group.entries.length > 0 && (
                   <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="حذف إدخالات العمال لهذا اليوم فقط، المصاريف تبقى محفوظة"
+                    hitSlop={8}
                     style={[styles.deleteDayBtn, { backgroundColor: colors.destructive + '12' }]}
                     onPress={() => handleDeleteDay(group)}
                     disabled={deletingDay === group.date}
@@ -312,6 +323,7 @@ export default function FormworkHome() {
                       : <Feather name="trash-2" size={16} color={colors.destructive} />
                     }
                   </Pressable>
+                  )}
                 </View>
 
                 {/* ── Expanded content ── */}

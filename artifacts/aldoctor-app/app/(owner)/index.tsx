@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, Linking, Alert } from 'react-native';
 import { useColors } from '@/hooks/useColors';
+import { LoadingState, ErrorState } from '@/components/ScreenState';
 import { CostEntry, useExportReport, ExportRequestFormat, ExportRequestReportType, useListProjects } from '@workspace/api-client-react';
 import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
@@ -17,7 +18,7 @@ export default function OwnerProjectsScreen() {
   const colors = useColors();
   const { user } = useAuth();
   
-  const { data: projects, isLoading, refetch, isRefetching } = useListProjects();
+  const { data: projects, isLoading, isError, error, refetch, isRefetching } = useListProjects();
   const projectSummaryQueries = useQueries({
     queries: (projects ?? []).map((project) => getGetProjectSummaryQueryOptions(project.id)),
   });
@@ -81,11 +82,11 @@ export default function OwnerProjectsScreen() {
   };
 
   if (isLoading) {
-    return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
+    return <LoadingState />;
+  }
+
+  if (isError && !projects) {
+    return <ErrorState error={error} onRetry={() => { void refetch(); }} />;
   }
 
   return (

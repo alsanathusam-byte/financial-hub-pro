@@ -13,3 +13,4 @@
 - [WhatsApp legacy tables](whatsapp-legacy-tables.md) — removing the feature does not remove historical WhatsApp tables unless data deletion is explicitly approved.
 - [Warehouse ledger boundaries](warehouse-ledger.md) — receipts/issues stay independent; issue-linked project costs are committed atomically outside transfer-cost.
 - [Supplier account uniqueness](supplier-account-uniqueness.md) — keep account creation serialized on the supplier row while the existing schema lacks a safe unique constraint.
+- [Data-preserving updates](data-preserving-updates.md) — broad UI/performance updates must retain all entered records and avoid silently changing financial rules.

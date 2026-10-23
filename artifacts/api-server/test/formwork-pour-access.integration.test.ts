@@ -7,6 +7,7 @@ import { eq } from "drizzle-orm";
 import app from "../src/app.ts";
 import {
   db,
+  costsTable,
   logsTable,
   pool,
   pourEntriesTable,
@@ -100,15 +101,57 @@ describe("formwork supervisor pour access", () => {
     entryId = created.body.id;
     assert.equal(created.body.cost, 42.5);
     assert.deepEqual(created.body.workers, []);
+    const edited = await request(`/api/pour-entries/${entryId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ description: "صب سقف الدور الأول - مراجعة" }),
+    });
+    assert.equal(edited.status, 200);
 
     const listed = await request("/api/pour-entries");
     assert.equal(listed.status, 200);
     assert(Array.isArray(listed.body));
-    assert(listed.body.some((entry) => entry.id === entryId && entry.description === "صب سقف الدور الأول"));
+    assert(listed.body.some((entry) => entry.id === entryId && entry.description === "صب سقف الدور الأول - مراجعة"));
 
     const report = await request("/api/reports/supervisor");
     assert.equal(report.status, 200);
     assert(!Array.isArray(report.body));
     assert(report.body.pourEntries.some((entry: { id: number }) => entry.id === entryId));
+  });
+
+  test("blocks unassigned projects without modifying saved entries", async () => {
+    await db.delete(userProjectsTable).where(eq(userProjectsTable.userId, userId));
+    try {
+      const listed = await request("/api/pour-entries");
+      assert.equal(listed.status, 200);
+      assert(Array.isArray(listed.body));
+      assert(!listed.body.some((entry) => entry.id === entryId));
+      const created = await request("/api/pour-entries", {
+        method: "POST",
+        body: JSON.stringify({ date: "2026-10-20", projectId, numDays: 1, numWorkers: 0,
+          cost: 10, description: "unauthorized", status: "submitted" }),
+      });
+      assert.equal(created.status, 403);
+      assert.equal((await request(`/api/pour-entries/${entryId}`, { method: "DELETE" })).status, 403);
+      const [saved] = await db.select().from(pourEntriesTable).where(eq(pourEntriesTable.id, entryId));
+      assert(saved);
+    } finally {
+      await db.insert(userProjectsTable).values({ userId, projectId });
+    }
+  });
+
+  test("day deletion preserves unrelated invoices created on the same date", async () => {
+    const [cost] = await db.insert(costsTable).values({
+      date: "2026-10-21", projectId, createdBy: userId,
+      amount: "17.5", description: "preserve unrelated invoice", category: "invoice",
+    }).returning();
+    try {
+      const result = await request("/api/formwork-entries/by-date/2026-10-21", { method: "DELETE" });
+      assert.equal(result.status, 200);
+      const [saved] = await db.select().from(costsTable).where(eq(costsTable.id, cost!.id));
+      assert(saved);
+      assert.equal(Number(saved.amount), 17.5);
+    } finally {
+      await db.delete(costsTable).where(eq(costsTable.id, cost!.id));
+    }
   });
 });

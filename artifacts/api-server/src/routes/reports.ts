@@ -497,8 +497,11 @@ router.post(
           ["المتبقي", fmt(r.remaining)],
         ],
       });
-    } else if (d.reportType === "owner_costs" && role === "owner") {
-      const ownerProjectIds = await getUserProjectIds(req.user!.id);
+    } else if (role === "owner" && ["owner_costs", "project", "project_costs"].includes(d.reportType)) {
+      const assignedProjectIds = await getUserProjectIds(req.user!.id);
+      const ownerProjectIds = d.projectId
+        ? assignedProjectIds.filter((id) => id === d.projectId)
+        : assignedProjectIds;
       const projectRows = ownerProjectIds.length
         ? await db
             .select({ id: projectsTable.id, name: projectsTable.name })
@@ -517,6 +520,8 @@ router.post(
             .from(costsTable)
             .where(and(
               inArray(costsTable.projectId, ownerProjectIds),
+              d.from ? gte(costsTable.date, d.from) : undefined,
+              d.to ? lte(costsTable.date, d.to) : undefined,
               formworkSupervisorIds.length
                 ? or(
                     eq(costsTable.movedToCosts, true),

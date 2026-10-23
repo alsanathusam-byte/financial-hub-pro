@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
@@ -20,6 +20,8 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [rememberMe, setRememberMe] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const passwordRef = useRef<TextInput>(null);
 
   useEffect(() => {
     const loadSavedCredentials = async () => {
@@ -100,6 +102,11 @@ export default function LoginScreen() {
             value={username}
             onChangeText={setUsername}
             autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="username"
+            returnKeyType="next"
+            onSubmitEditing={() => passwordRef.current?.focus()}
+            accessibilityLabel="اسم المستخدم"
             editable={!loginMutation.isPending}
             textAlign="right"
           />
@@ -107,23 +114,41 @@ export default function LoginScreen() {
 
         <View style={styles.inputGroup}>
           <Text style={[styles.label, { color: colors.foreground }]}>كلمة المرور</Text>
+          <View>
           <TextInput
+            ref={passwordRef}
             style={[
               styles.input,
-              { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.input },
+              { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.input, paddingLeft: 52 },
             ]}
+            autoComplete="password"
+            returnKeyType="go"
+            onSubmitEditing={handleLogin}
+            accessibilityLabel="كلمة المرور"
             placeholder="أدخل كلمة المرور"
             placeholderTextColor={colors.mutedForeground}
             value={password}
             onChangeText={setPassword}
-            secureTextEntry
+            secureTextEntry={!showPassword}
             editable={!loginMutation.isPending}
             textAlign="right"
           />
+          <Pressable
+            onPress={() => setShowPassword(v => !v)}
+            accessibilityRole="button"
+            accessibilityLabel={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+            hitSlop={8}
+            style={styles.eye}
+          >
+            <Feather name={showPassword ? 'eye-off' : 'eye'} size={20} color={colors.mutedForeground} />
+          </Pressable>
+          </View>
         </View>
 
         <Pressable
           style={styles.rememberMeRow}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: rememberMe }}
           onPress={() => setRememberMe((prev) => !prev)}
           disabled={loginMutation.isPending}
         >
@@ -142,7 +167,7 @@ export default function LoginScreen() {
         </Pressable>
 
         {error && (
-          <View style={[styles.errorContainer, { backgroundColor: colors.destructive + '1A' }]}>
+          <View accessibilityLiveRegion="polite" style={[styles.errorContainer, { backgroundColor: colors.destructive + '1A' }]}>
             <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>
           </View>
         )}
@@ -153,6 +178,8 @@ export default function LoginScreen() {
             { backgroundColor: loginMutation.isPending ? colors.muted : colors.primary },
           ]}
           onPress={handleLogin}
+          accessibilityRole="button"
+          testID="login-submit"
           disabled={loginMutation.isPending}
         >
           {loginMutation.isPending ? (
@@ -232,15 +259,25 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: 'center',
   },
+  eye: {
+    position: 'absolute',
+    left: 4,
+    top: 4,
+    width: 44,
+    height: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   rememberMeRow: {
+    minHeight: 44,
     flexDirection: 'row-reverse',
     alignItems: 'center',
     marginBottom: 16,
     gap: 8,
   },
   checkbox: {
-    width: 20,
-    height: 20,
+    width: 22,
+    height: 22,
     borderWidth: 2,
     borderRadius: 4,
     justifyContent: 'center',

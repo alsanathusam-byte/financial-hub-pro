@@ -35,6 +35,7 @@ import {
   getGetWarehouseSummaryQueryKey,
 } from '@workspace/api-client-react';
 import { useColors } from '@/hooks/useColors';
+import { LoadingState, ErrorState } from '@/components/ScreenState';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { prepareInvoiceImage } from '@/lib/invoiceImage';
 
@@ -92,7 +93,7 @@ function lineMismatch(line: ReceiptLine): boolean {
 export default function WarehouseScreen() {
   const colors = useColors();
   const queryClient = useQueryClient();
-  const { data: summary, isLoading, refetch, isRefetching } = useGetWarehouseSummary();
+  const { data: summary, isLoading, isError, error, refetch, isRefetching } = useGetWarehouseSummary();
   const { data: projects } = useListProjects();
   const analyzeMutation = useAnalyzeInvoicePhoto();
   const uploadMutation = useUploadInvoicePhoto();
@@ -440,11 +441,11 @@ export default function WarehouseScreen() {
   };
 
   if (isLoading) {
-    return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
+    return <LoadingState />;
+  }
+
+  if (isError && !summary) {
+    return <ErrorState error={error} onRetry={() => { void refetch(); }} />;
   }
 
   return (

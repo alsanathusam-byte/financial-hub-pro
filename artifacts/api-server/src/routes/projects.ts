@@ -20,20 +20,27 @@ export async function projectTotals(): Promise<Map<number, number>> {
   const totals = new Map<number, number>();
   const add = (projectId: number, amount: number) =>
     totals.set(projectId, (totals.get(projectId) ?? 0) + amount);
-  const costs = await db
-    .select()
-    .from(costsTable)
-  for (const c of costs) add(c.projectId, signedCostAmount(c));
-  const fw = await db
-    .select()
-    .from(formworkEntriesTable)
-    .where(and(eq(formworkEntriesTable.status, "submitted"), eq(formworkEntriesTable.movedToCosts, false)));
-  for (const e of fw) add(e.projectId, Number(e.days) * Number(e.dailyWage) + Number(e.extraAmount));
-  const pours = await db
+  // Aggregate in PostgreSQL rather than downloading every historical invoice
+  // and attachment description on each dashboard request.
+  const [costs, fw, pours] = await Promise.all([
+    db.select({
+      projectId: costsTable.projectId,
+      total: sql<string>`sum(case when ${costsTable.isReturned} then -${costsTable.amount} else ${costsTable.amount} end)`,
+    }).from(costsTable).groupBy(costsTable.projectId),
+    db.select({
+      projectId: formworkEntriesTable.projectId,
+      total: sql<string>`sum(${formworkEntriesTable.days} * ${formworkEntriesTable.dailyWage} + ${formworkEntriesTable.extraAmount})`,
+    }).from(formworkEntriesTable)
+      .where(and(eq(formworkEntriesTable.status, "submitted"), eq(formworkEntriesTable.movedToCosts, false)))
+      .groupBy(formworkEntriesTable.projectId),
+    db
     .select({ projectId: pourEntriesTable.projectId, total: sum(pourEntriesTable.cost) })
     .from(pourEntriesTable)
     .where(eq(pourEntriesTable.movedToCosts, false))
-    .groupBy(pourEntriesTable.projectId);
+    .groupBy(pourEntriesTable.projectId),
+  ]);
+  for (const c of costs) add(c.projectId, Number(c.total ?? 0));
+  for (const e of fw) add(e.projectId, Number(e.total ?? 0));
   for (const p of pours) add(p.projectId, Number(p.total ?? 0));
   return totals;
 }

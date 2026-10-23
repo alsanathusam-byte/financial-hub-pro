@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, Alert } from 'react-native';
+import { Pressable, Alert, Platform } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useAuth } from '@/contexts/AuthContext';
 import { useColors } from '@/hooks/useColors';
@@ -9,6 +9,12 @@ export function HeaderLogoutButton() {
   const colors = useColors();
 
   const handlePress = () => {
+    if (Platform.OS === 'web') {
+      if (window.confirm('هل تريد تسجيل الخروج من الحساب؟')) {
+        void logout();
+      }
+      return;
+    }
     Alert.alert('تسجيل الخروج', 'هل تريد تسجيل الخروج من الحساب؟', [
       { text: 'إلغاء', style: 'cancel' },
       {
@@ -24,6 +30,8 @@ export function HeaderLogoutButton() {
   return (
     <Pressable
       onPress={handlePress}
+      accessibilityRole="button"
+      accessibilityLabel="تسجيل الخروج"
       hitSlop={8}
       style={{ paddingHorizontal: 12, height: 44, justifyContent: 'center' }}
     >

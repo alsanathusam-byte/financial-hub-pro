@@ -9,6 +9,7 @@ import {
   projectsTable,
   usersTable,
   costsTable,
+  userProjectsTable,
 } from "@workspace/db";
 import {
   CreateFormworkEntryBody,
@@ -16,7 +17,7 @@ import {
   CreatePourEntryBody,
   UpdatePourEntryBody,
 } from "@workspace/api-zod";
-import { requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
+import { getUserProjectIds, requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
 import { addLog } from "../lib/audit";
 
 const router: IRouter = Router();
@@ -187,11 +188,55 @@ function dateFilters(
   if (from) conditions.push(gte(table.date, from));
   if (to) conditions.push(lte(table.date, to));
   if (projectId) conditions.push(eq(table.projectId, projectId));
+  if (req.user!.role !== "manager") {
+    conditions.push(inArray(table.projectId, db.select({ id: userProjectsTable.projectId })
+      .from(userProjectsTable).where(eq(userProjectsTable.userId, req.user!.id))));
+  }
   return conditions;
 }
 
 router.use("/formwork-entries", requireAuth, requireRole("manager", "formwork_supervisor"));
 router.use("/pour-entries", requireAuth, requireRole("manager", "pour_supervisor", "formwork_supervisor"));
+
+// Sharing project work does not grant permission to edit another user's records.
+router.use(["/formwork-entries", "/pour-entries"], async (req: AuthedRequest, res, next) => {
+  if (req.user!.role === "manager" || req.method === "GET") return next();
+  if (req.path.startsWith("/by-date/")) return next(); // This route is scoped to createdBy below.
+  if (req.method === "PATCH" || req.method === "DELETE") {
+    const table = req.baseUrl.endsWith("/pour-entries") ? pourEntriesTable : formworkEntriesTable;
+    const id = Number(req.path.slice(1));
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ message: "معرف غير صالح" });
+      return;
+    }
+    const [entry] = await db.select({ createdBy: table.createdBy, projectId: table.projectId })
+      .from(table).where(eq(table.id, id));
+    if (!entry || entry.createdBy !== req.user!.id) {
+      res.status(403).json({ message: "يمكنك تعديل أو حذف اليوميات التي أدخلتها فقط" });
+      return;
+    }
+    const assigned = await getUserProjectIds(req.user!.id);
+    if (!assigned.includes(entry.projectId)) {
+      res.status(403).json({ message: "المشروع غير مخصص لك" });
+      return;
+    }
+  }
+  if (req.body?.projectId !== undefined) {
+    const projectId = Number(req.body.projectId);
+    if (!Number.isInteger(projectId) || projectId <= 0) {
+      res.status(400).json({ message: "معرف المشروع غير صالح" });
+      return;
+    }
+    const assigned = await getUserProjectIds(req.user!.id);
+    const [project] = await db.select({ status: projectsTable.status })
+      .from(projectsTable).where(eq(projectsTable.id, projectId));
+    if (!assigned.includes(projectId) || !project || project.status === "archived") {
+      res.status(403).json({ message: "اختر مشروعًا نشطًا مخصصًا لك" });
+      return;
+    }
+  }
+  next();
+});
 
 router.get("/formwork-entries", async (req: AuthedRequest, res: Response): Promise<void> => {
   const conditions = dateFilters(req, formworkEntriesTable);
@@ -320,10 +365,8 @@ router.delete("/formwork-entries/by-date/:date", async (req: AuthedRequest, res:
           ),
         )
         .returning({ id: formworkEntriesTable.id });
-      const deletedCosts = await tx
-        .delete(costsTable)
-        .where(and(eq(costsTable.date, date), eq(costsTable.createdBy, userId), eq(costsTable.movedToCosts, false)))
-        .returning({ id: costsTable.id });
+      // A matching author/date does not prove that a cost belongs to this
+      // day sheet. Preserve all costs; delete individual expenses explicitly.
       const [transferredAfterDelete] = await tx
         .select({ id: formworkEntriesTable.id })
         .from(formworkEntriesTable)
@@ -335,7 +378,7 @@ router.delete("/formwork-entries/by-date/:date", async (req: AuthedRequest, res:
           ),
         );
       if (transferredAfterDelete) throw new Error(transferredDayError);
-      return { deletedEntries: deletedEntries.length, deletedCosts: deletedCosts.length };
+      return { deletedEntries: deletedEntries.length, deletedCosts: 0 };
     });
   } catch (error) {
     if (error instanceof Error && error.message === transferredDayError) {

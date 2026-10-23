@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { User, setAuthTokenGetter } from '@workspace/api-client-react';
 import { deleteStoredValue, getStoredValue, setStoredValue } from '@/lib/storage';
+import { useQueryClient } from '@tanstack/react-query';
 
 interface AuthContextData {
   user: User | null;
@@ -14,6 +15,7 @@ interface AuthContextData {
 const AuthContext = createContext<AuthContextData>({} as AuthContextData);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -45,6 +47,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = async (newUser: User, newToken: string) => {
+    // Never reuse another account's cached financial data.
+    await queryClient.cancelQueries();
+    queryClient.clear();
     await setStoredValue('auth_token', newToken);
     await setStoredValue('auth_user', JSON.stringify(newUser));
     setToken(newToken);
@@ -52,6 +57,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
+    await queryClient.cancelQueries();
+    queryClient.clear();
     await deleteStoredValue('auth_token');
     await deleteStoredValue('auth_user');
     await deleteStoredValue('remember_me_credentials');
