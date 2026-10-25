@@ -307,7 +307,7 @@ async function ensureReceiptMaterials(
     } else {
       await tx
         .update(warehouseMaterialsTable)
-        .set({ name: item.itemName, unitPrice: String(item.unitPrice), updatedAt: new Date() })
+        .set({ name: item.itemName, unitPrice: String(item.unitPrice), active: true, updatedAt: new Date() })
         .where(eq(warehouseMaterialsTable.id, material.id));
     }
     if (!material) throw new Error("تعذر إنشاء مادة المستودع");
@@ -337,6 +337,58 @@ router.get("/warehouse/summary", async (_req: AuthedRequest, res: Response): Pro
     differenceAmount: round(movementSummary.totalReceivedAmount - movementSummary.totalIssuedAmount),
   });
 });
+
+router.delete(
+  "/warehouse/materials/:id",
+  requireRole("manager"),
+  async (req: AuthedRequest, res: Response): Promise<void> => {
+    const id = parseInt(String(req.params["id"]), 10);
+    if (!Number.isInteger(id)) {
+      res.status(400).json({ message: "معرف المادة غير صالح" });
+      return;
+    }
+    const result = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(${WAREHOUSE_LOCK})`);
+      const [material] = await tx
+        .select()
+        .from(warehouseMaterialsTable)
+        .where(eq(warehouseMaterialsTable.id, id));
+      if (!material) return { status: "not_found" as const };
+      if (!material.active) return { status: "archived" as const, material };
+      const [receiptItems, issueItems] = await Promise.all([
+        tx.select().from(warehouseReceiptItemsTable).where(eq(warehouseReceiptItemsTable.materialId, id)),
+        tx.select().from(warehouseIssueItemsTable).where(eq(warehouseIssueItemsTable.materialId, id)),
+      ]);
+      const received = receiptItems.reduce((sum, item) => sum + Number(item.quantity), 0);
+      const issued = issueItems.reduce((sum, item) => sum + Number(item.quantity), 0);
+      const available = round(received - issued);
+      if (available > MISMATCH_TOLERANCE) {
+        return { status: "has_stock" as const, materialName: material.name, available };
+      }
+      const [archived] = await tx
+        .update(warehouseMaterialsTable)
+        .set({ active: false, updatedAt: new Date() })
+        .where(eq(warehouseMaterialsTable.id, id))
+        .returning();
+      return { status: "archived" as const, material: archived! };
+    });
+    if (result.status === "not_found") {
+      res.status(404).json({ message: "المادة غير موجودة" });
+      return;
+    }
+    if (result.status === "has_stock") {
+      res.status(409).json({
+        message: `لا يمكن أرشفة المادة ${result.materialName} قبل تصريف الكمية المتبقية`,
+        available: result.available,
+      });
+      return;
+    }
+    if (result.status === "archived" && result.material.active === false) {
+      await addLog(req.user!.id, "update", "warehouse_material", id, `أرشفة مادة مستودع: ${result.material.name}`);
+    }
+    res.json({ ok: true });
+  },
+);
 
 router.post("/warehouse/receipts", async (req: AuthedRequest, res: Response): Promise<void> => {
   const parsed = CreateWarehouseReceiptBody.safeParse(req.body);
@@ -843,47 +895,61 @@ router.patch("/warehouse/issues/:id", async (req: AuthedRequest, res: Response):
     const materials = await tx
       .select()
       .from(warehouseMaterialsTable)
-      .where(and(inArray(warehouseMaterialsTable.id, [...requested.keys()]), eq(warehouseMaterialsTable.active, true)));
+      .where(inArray(warehouseMaterialsTable.id, [...requested.keys()]));
     if (materials.length !== requested.size) return { status: "missing_material" as const };
     const [allReceiptItems, allIssueItems] = await Promise.all([
       tx.select().from(warehouseReceiptItemsTable),
       tx.select().from(warehouseIssueItemsTable),
     ]);
     const materialById = new Map(materials.map((material) => [material.id, material]));
-    const historicalPriceTotals = new Map<number, { quantity: number; totalPrice: number }>();
-    for (const item of allIssueItems.filter((candidate) => candidate.issueId === id)) {
-      const current = historicalPriceTotals.get(item.materialId) ?? { quantity: 0, totalPrice: 0 };
+    const existingIssueItems = allIssueItems.filter((candidate) => candidate.issueId === id);
+    const existingMaterialIds = new Set(existingIssueItems.map((item) => item.materialId));
+    if (materials.some((material) => !material.active && !existingMaterialIds.has(material.id))) {
+      return { status: "missing_material" as const };
+    }
+    const historicalPriceTotals = new Map<number, { quantity: number; totalPrice: number; itemName: string }>();
+    for (const item of existingIssueItems) {
+      const current = historicalPriceTotals.get(item.materialId) ?? { quantity: 0, totalPrice: 0, itemName: "" };
       current.quantity += Number(item.quantity);
       current.totalPrice += Number(item.totalPrice);
+      current.itemName ||= item.itemName;
       historicalPriceTotals.set(item.materialId, current);
     }
     const issueRows = [...requested.entries()].map(([materialId, quantity]) => {
       const material = materialById.get(materialId)!;
       const roundedQuantity = round(quantity);
       const historicalPrice = historicalPriceTotals.get(materialId);
+      if (!material.active && (!historicalPrice || Math.abs(roundedQuantity - historicalPrice.quantity) > MISMATCH_TOLERANCE)) {
+        return null;
+      }
       const unitPrice = historicalPrice && historicalPrice.quantity > 0
         ? round(historicalPrice.totalPrice / historicalPrice.quantity)
         : Number(material.unitPrice);
       return {
         materialId,
-        itemName: material.name,
+        itemName: historicalPrice?.itemName ?? material.name,
         quantity: roundedQuantity,
         unitPrice,
         totalPrice: round(roundedQuantity * unitPrice),
       };
     });
+    if (issueRows.some((item) => item === null)) return { status: "archived_material" as const };
+    const validIssueRows = issueRows as NonNullable<(typeof issueRows)[number]>[];
     const otherIssueItems = allIssueItems.filter((item) => item.issueId !== id);
     const deficit = insufficientStock(
       allReceiptItems,
-      [...otherIssueItems, ...issueRows],
-      new Map(materials.map((material) => [material.id, material.name])),
+      [...otherIssueItems, ...validIssueRows],
+      new Map(materials.map((material) => [
+        material.id,
+        historicalPriceTotals.get(material.id)?.itemName ?? material.name,
+      ])),
     );
     if (deficit) return { status: "insufficient" as const, ...deficit };
 
-    const totalAmount = round(issueRows.reduce((sum, item) => sum + item.totalPrice, 0));
+    const totalAmount = round(validIssueRows.reduce((sum, item) => sum + item.totalPrice, 0));
     const description = [
       "توريد من المستودع",
-      issueRows.map((item) => `${item.itemName} (${item.quantity} × ${item.unitPrice} د.أ)`).join("، "),
+      validIssueRows.map((item) => `${item.itemName} (${item.quantity} × ${item.unitPrice} د.أ)`).join("، "),
       data.notes?.trim() ? `ملاحظات: ${data.notes.trim()}` : null,
     ].filter(Boolean).join(" — ");
     const [issue] = await tx
@@ -894,7 +960,7 @@ router.patch("/warehouse/issues/:id", async (req: AuthedRequest, res: Response):
     if (!issue) throw new Error("تعذر تعديل حركة الصرف");
     await tx.delete(warehouseIssueItemsTable).where(eq(warehouseIssueItemsTable.issueId, id));
     const insertedItems: Array<typeof warehouseIssueItemsTable.$inferSelect> = [];
-    for (const item of issueRows) {
+    for (const item of validIssueRows) {
       const [inserted] = await tx.insert(warehouseIssueItemsTable).values({
         issueId: id,
         materialId: item.materialId,
@@ -914,7 +980,7 @@ router.patch("/warehouse/issues/:id", async (req: AuthedRequest, res: Response):
         amount: String(totalAmount),
         description,
         category: "materials",
-        invoiceItems: JSON.stringify(issueRows),
+        invoiceItems: JSON.stringify(validIssueRows),
         movedToCosts: true,
       })
       .where(eq(costsTable.warehouseIssueId, id))
@@ -929,6 +995,10 @@ router.patch("/warehouse/issues/:id", async (req: AuthedRequest, res: Response):
   }
   if (result.status === "missing_material") {
     res.status(400).json({ message: "إحدى مواد الصرف غير موجودة أو غير نشطة" });
+    return;
+  }
+  if (result.status === "archived_material") {
+    res.status(409).json({ message: "لا يمكن تغيير كمية مادة مؤرشفة؛ أبقِ كمية الصرف السابقة كما هي" });
     return;
   }
   if (result.status === "insufficient") {

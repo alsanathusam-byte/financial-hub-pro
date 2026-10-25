@@ -14,3 +14,9 @@ Changing a material's current unit price must not reprice historical warehouse i
 **Why:** A manager's approved price update applies to future purchases, not costs already incurred and reported by projects.
 
 **How to apply:** Keep line-level prices on historical receipts and issues as snapshots, and verify any edit/reconciliation path cannot recalculate prior costs from the current material catalog.
+
+Removing a material from active warehouse lists must archive it rather than delete its catalog row or its historical movement records. Require zero remaining stock before archival, and keep project issue and cost snapshots independent from later catalog changes or receipt deletion.
+
+**Why:** Warehouse catalog maintenance must not rewrite or disconnect materials and costs already assigned to projects, while inventory balances must remain valid.
+
+**How to apply:** Use soft archival under the warehouse lock, preserve issue-line names and prices during edits, and retain the existing negative-stock guard when deleting receipts.

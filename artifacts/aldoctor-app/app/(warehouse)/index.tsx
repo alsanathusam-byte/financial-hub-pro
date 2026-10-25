@@ -23,6 +23,7 @@ import {
   WarehouseMaterial,
   WarehouseMovement,
   useAnalyzeInvoicePhoto,
+  useArchiveWarehouseMaterial,
   useCreateWarehouseIssue,
   useCreateWarehouseReceipt,
   useDeleteWarehouseIssue,
@@ -138,6 +139,7 @@ export default function WarehouseScreen() {
   const uploadMutation = useUploadInvoicePhoto();
   const receiptMutation = useCreateWarehouseReceipt();
   const issueMutation = useCreateWarehouseIssue();
+  const archiveMaterialMutation = useArchiveWarehouseMaterial();
   const updateReceiptMutation = useUpdateWarehouseReceipt();
   const deleteReceiptMutation = useDeleteWarehouseReceipt();
   const updateIssueMutation = useUpdateWarehouseIssue();
@@ -208,7 +210,8 @@ export default function WarehouseScreen() {
   const receiptHasMismatch = receiptLines.some(lineMismatch);
   const receiptTotal = receiptLines.reduce((total, line) => total + (lineTotal(line) ?? 0), 0);
   const isBusy = analyzeMutation.isPending || uploadMutation.isPending || receiptMutation.isPending || issueMutation.isPending
-    || updateReceiptMutation.isPending || deleteReceiptMutation.isPending || updateIssueMutation.isPending || deleteIssueMutation.isPending;
+    || archiveMaterialMutation.isPending || updateReceiptMutation.isPending || deleteReceiptMutation.isPending
+    || updateIssueMutation.isPending || deleteIssueMutation.isPending;
 
   const invalidateWarehouse = () => {
     queryClient.invalidateQueries({ queryKey: getGetWarehouseSummaryQueryKey() });
@@ -493,7 +496,7 @@ export default function WarehouseScreen() {
       'حذف الحركة',
       movement.type === 'issue'
         ? 'سيحذف هذا الإجراء حركة الصرف وتكلفة المشروع المرتبطة بها.'
-        : 'سيحذف التوريد، ولن يسمح النظام بالحذف إذا أصبح رصيد مادة سالبًا.',
+        : 'سيُحذف سجل التوريد فقط، وستبقى عمليات الصرف وتكاليف المشاريع السابقة كما هي. لن يسمح النظام بالحذف إذا أصبح رصيد مادة سالبًا.',
       [
         { text: 'إلغاء', style: 'cancel' },
         {
@@ -509,6 +512,27 @@ export default function WarehouseScreen() {
               onError: (error: any) => Alert.alert('تعذر الحذف', error?.message || 'فشل حذف الحركة.'),
             });
           },
+        },
+      ],
+    );
+  };
+
+  const archiveMaterial = (material: WarehouseMaterial) => {
+    Alert.alert(
+      'أرشفة المادة',
+      `ستختفي «${material.name}» من قائمة المواد النشطة. ستبقى سجلات التوريد والصرف وتكاليف المشاريع السابقة محفوظة، ولا يمكن الأرشفة مع وجود رصيد متبقٍ.`,
+      [
+        { text: 'إلغاء', style: 'cancel' },
+        {
+          text: 'أرشفة',
+          style: 'destructive',
+          onPress: () => archiveMaterialMutation.mutate({ id: material.id }, {
+            onSuccess: () => {
+              invalidateWarehouse();
+              Alert.alert('تمت الأرشفة', 'أُخفيت المادة من قائمة المواد النشطة مع الاحتفاظ بسجلاتها السابقة.');
+            },
+            onError: (error: any) => Alert.alert('تعذرت الأرشفة', error?.message || 'فشلت أرشفة المادة.'),
+          }),
         },
       ],
     );
@@ -773,7 +797,11 @@ export default function WarehouseScreen() {
         <WarehouseHistory mode="issue" movements={movements} projectOptions={projectOptions} onEdit={beginEditMovement} onDelete={deleteMovement} />
       )}
 
-      <WarehouseBalances materials={materials} onRestock={restockFromBalance} />
+      <WarehouseBalances
+        materials={materials}
+        onRestock={restockFromBalance}
+        onArchive={canChangeMaterialPrice ? archiveMaterial : undefined}
+      />
       <SimilarMaterialReview
         visible={similarReviewOpen}
         lines={similarMaterialLines}

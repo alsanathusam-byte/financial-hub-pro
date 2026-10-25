@@ -2209,6 +2209,18 @@ export const GetWarehouseSummaryResponse = zod.object({
 
 
 /**
+ * @summary Archive a warehouse material when no stock remains
+ */
+export const ArchiveWarehouseMaterialParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const ArchiveWarehouseMaterialResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+/**
  * @summary Receive materials into the warehouse
  */
 

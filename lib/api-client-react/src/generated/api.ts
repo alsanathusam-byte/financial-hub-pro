@@ -4319,6 +4319,77 @@ export function useGetWarehouseSummary<TData = Awaited<ReturnType<typeof getWare
 
 
 
+export const getArchiveWarehouseMaterialUrl = (id: number,) => {
+
+
+
+
+  return `/api/warehouse/materials/${id}`
+}
+
+/**
+ * @summary Archive a warehouse material when no stock remains
+ */
+export const archiveWarehouseMaterial = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<OkResponse> => {
+
+  return customFetch<OkResponse>(getArchiveWarehouseMaterialUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getArchiveWarehouseMaterialMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof archiveWarehouseMaterial>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof archiveWarehouseMaterial>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['archiveWarehouseMaterial'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof archiveWarehouseMaterial>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  archiveWarehouseMaterial(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ArchiveWarehouseMaterialMutationResult = NonNullable<Awaited<ReturnType<typeof archiveWarehouseMaterial>>>
+
+    export type ArchiveWarehouseMaterialMutationError = ErrorType<void>
+
+    /**
+ * @summary Archive a warehouse material when no stock remains
+ */
+export const useArchiveWarehouseMaterial = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof archiveWarehouseMaterial>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof archiveWarehouseMaterial>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getArchiveWarehouseMaterialMutationOptions(options));
+    }
+
 export const getCreateWarehouseReceiptUrl = () => {
 
 

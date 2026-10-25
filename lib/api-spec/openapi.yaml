@@ -991,6 +991,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WarehouseSummary"
+  /warehouse/materials/{id}:
+    delete:
+      operationId: archiveWarehouseMaterial
+      tags: [warehouse]
+      summary: Archive a warehouse material when no stock remains
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Material archived without deleting historical movements
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "404":
+          description: Material not found
+        "409":
+          description: Material still has available stock
   /warehouse/receipts:
     post:
       operationId: createWarehouseReceipt

@@ -11,9 +11,11 @@ function formatAmount(value: number): string {
 export function WarehouseBalances({
   materials,
   onRestock,
+  onArchive,
 }: {
   materials: WarehouseMaterial[];
   onRestock: (material: WarehouseMaterial) => void;
+  onArchive?: (material: WarehouseMaterial) => void;
 }) {
   const colors = useColors();
   const [search, setSearch] = useState('');
@@ -64,14 +66,36 @@ export function WarehouseBalances({
             <Stat label="المأخوذ" value={material.totalIssued} colors={colors} />
             <Stat label="المتبقي" value={material.available} colors={colors} emphasize />
           </View>
-          <Pressable
-            onPress={() => onRestock(material)}
-            style={[styles.restock, { backgroundColor: colors.primary }]}
-            accessibilityRole="button"
-          >
-            <Feather name="plus" size={16} color={colors.primaryForeground} />
-            <Text style={[styles.restockText, { color: colors.primaryForeground }]}>إضافة كمية</Text>
-          </Pressable>
+          <View style={styles.actions}>
+            <Pressable
+              onPress={() => onRestock(material)}
+              style={[styles.restock, { backgroundColor: colors.primary, flex: onArchive ? 1 : undefined }]}
+              accessibilityRole="button"
+            >
+              <Feather name="plus" size={16} color={colors.primaryForeground} />
+              <Text style={[styles.restockText, { color: colors.primaryForeground }]}>إضافة كمية</Text>
+            </Pressable>
+            {onArchive && (
+              <Pressable
+                onPress={() => onArchive(material)}
+                disabled={material.available > 0}
+                style={[
+                  styles.archive,
+                  {
+                    borderColor: material.available > 0 ? colors.border : colors.destructive + '55',
+                    opacity: material.available > 0 ? 0.55 : 1,
+                  },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={material.available > 0 ? 'يجب تصريف الرصيد قبل أرشفة المادة' : `أرشفة ${material.name}`}
+              >
+                <Feather name="archive" size={15} color={material.available > 0 ? colors.mutedForeground : colors.destructive} />
+                <Text style={[styles.archiveText, { color: material.available > 0 ? colors.mutedForeground : colors.destructive }]}>
+                  {material.available > 0 ? 'أرشفة بعد تصريف الرصيد' : 'أرشفة المادة'}
+                </Text>
+              </Pressable>
+            )}
+          </View>
         </View>
       ))}
       {materials.length === 0 && <Text style={[styles.empty, { color: colors.mutedForeground }]}>لا توجد مواد في المستودع بعد.</Text>}
@@ -113,5 +137,8 @@ const styles = StyleSheet.create({
   statLabel: { fontFamily: 'Cairo_400Regular', fontSize: 10, marginTop: 1 },
   restock: { minHeight: 39, borderRadius: 10, marginTop: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   restockText: { fontFamily: 'Cairo_700Bold', fontSize: 12 },
+  actions: { flexDirection: 'row', gap: 8 },
+  archive: { minHeight: 39, borderWidth: 1, borderRadius: 10, marginTop: 10, paddingHorizontal: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
+  archiveText: { fontFamily: 'Cairo_700Bold', fontSize: 11 },
   empty: { fontFamily: 'Cairo_400Regular', fontSize: 13, textAlign: 'center', paddingVertical: 18 },
 });

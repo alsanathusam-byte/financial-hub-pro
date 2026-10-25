@@ -30,6 +30,7 @@ let materialId: number;
 let receiptId: number;
 let issueId: number;
 let issueCostId: number;
+let independentReceiptId: number;
 let keeperId: number;
 let keeperToken: string;
 const restockIds: number[] = [];
@@ -86,6 +87,8 @@ describe("warehouse movement editing and deletion", () => {
     if (issueId) await db.delete(warehouseIssuesTable).where(eq(warehouseIssuesTable.id, issueId));
     if (receiptId) await db.delete(warehouseReceiptItemsTable).where(eq(warehouseReceiptItemsTable.receiptId, receiptId));
     if (receiptId) await db.delete(warehouseReceiptsTable).where(eq(warehouseReceiptsTable.id, receiptId));
+    if (independentReceiptId) await db.delete(warehouseReceiptItemsTable).where(eq(warehouseReceiptItemsTable.receiptId, independentReceiptId));
+    if (independentReceiptId) await db.delete(warehouseReceiptsTable).where(eq(warehouseReceiptsTable.id, independentReceiptId));
     if (issueCostId) await db.delete(costsTable).where(eq(costsTable.id, issueCostId));
     for (const id of restockIds) {
       await db.delete(warehouseReceiptItemsTable).where(eq(warehouseReceiptItemsTable.receiptId, id));
@@ -131,6 +134,29 @@ describe("warehouse movement editing and deletion", () => {
     assert.equal(createdIssue.status, 201);
     issueId = createdIssue.body.id;
     issueCostId = createdIssue.body.costId;
+
+    assert.equal((await request(`/api/warehouse/materials/${materialId}`, { method: "DELETE" })).status, 409);
+    assert.equal((await request(`/api/warehouse/materials/${materialId}`, { method: "DELETE" }, keeperToken)).status, 403);
+
+    const independentReceipt = await request("/api/warehouse/receipts", {
+      method: "POST",
+      body: JSON.stringify({
+        date: "2026-09-21",
+        items: [{ itemName: materialName, quantity: 10, unitPrice: 2 }],
+        confirmed: true,
+      }),
+    });
+    assert.equal(independentReceipt.status, 201);
+    independentReceiptId = independentReceipt.body.id;
+    assert.equal((await request(`/api/warehouse/receipts/${independentReceiptId}`, { method: "DELETE" })).status, 200);
+    independentReceiptId = 0;
+    const issueAfterReceiptDeletion = await db.select().from(warehouseIssueItemsTable)
+      .where(eq(warehouseIssueItemsTable.issueId, issueId));
+    const costAfterReceiptDeletion = await db.select().from(costsTable).where(eq(costsTable.id, issueCostId));
+    assert.equal(issueAfterReceiptDeletion.length, 1);
+    assert.equal(issueAfterReceiptDeletion[0]?.itemName, materialName);
+    assert.equal(Number(issueAfterReceiptDeletion[0]?.unitPrice), 2);
+    assert.equal(Number(costAfterReceiptDeletion[0]?.amount), 12);
 
     // Export actual stored lines, respecting material and destination filters.
     for (const reportType of ["warehouse_receipts", "warehouse_issues"]) {
@@ -258,6 +284,16 @@ describe("warehouse movement editing and deletion", () => {
     assert.equal(Number(unchangedReceipt[0]!.quantity), 10);
     assert.equal(Number(unchangedReceipt[0]!.unitPrice), 2);
 
+    const renamedReceipt = await request(`/api/warehouse/receipts/${receiptId}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        date: "2026-09-20",
+        items: [{ itemName: materialName.toUpperCase(), quantity: 10, unitPrice: 9 }],
+        confirmed: true,
+      }),
+    });
+    assert.equal(renamedReceipt.status, 200);
+
     const updatedIssue = await request(`/api/warehouse/issues/${issueId}`, {
       method: "PATCH",
       body: JSON.stringify({
@@ -268,8 +304,53 @@ describe("warehouse movement editing and deletion", () => {
     });
     assert.equal(updatedIssue.status, 200);
     assert.equal(updatedIssue.body.totalAmount, 8);
+    assert.equal(updatedIssue.body.items[0]?.itemName, materialName);
+    assert.equal(updatedIssue.body.items[0]?.unitPrice, 2);
     const updatedCost = await db.select().from(costsTable).where(eq(costsTable.id, issueCostId));
     assert.equal(Number(updatedCost[0]!.amount), 8);
+    const savedCostItems = JSON.parse(String(updatedCost[0]!.invoiceItems));
+    assert.equal(savedCostItems[0]?.itemName, materialName);
+    assert.equal(savedCostItems[0]?.unitPrice, 2);
+
+    const finalIssue = await request(`/api/warehouse/issues/${issueId}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        projectId,
+        date: "2026-09-22",
+        items: [{ materialId, quantity: 10 }],
+      }),
+    });
+    assert.equal(finalIssue.status, 200);
+    assert.equal(finalIssue.body.totalAmount, 20);
+    const archived = await request(`/api/warehouse/materials/${materialId}`, { method: "DELETE" });
+    assert.equal(archived.status, 200);
+    const archivedSummary = await request("/api/warehouse/summary");
+    assert.equal(archivedSummary.body.materials.some((material: any) => material.id === materialId), false);
+    const issueMovement = archivedSummary.body.movements.find((movement: any) => movement.id === issueId);
+    assert.equal(issueMovement.items[0]?.itemName, materialName);
+    assert.equal(issueMovement.items[0]?.unitPrice, 2);
+    assert.equal(issueMovement.amount, 20);
+    const costAfterArchive = await db.select().from(costsTable).where(eq(costsTable.id, issueCostId));
+    assert.equal(Number(costAfterArchive[0]!.amount), 20);
+    assert.equal(JSON.parse(String(costAfterArchive[0]!.invoiceItems))[0]?.itemName, materialName);
+    const unchangedArchivedIssue = await request(`/api/warehouse/issues/${issueId}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        projectId,
+        date: "2026-09-22",
+        items: [{ materialId, quantity: 10 }],
+      }),
+    });
+    assert.equal(unchangedArchivedIssue.status, 200);
+    const changedArchivedIssue = await request(`/api/warehouse/issues/${issueId}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        projectId,
+        date: "2026-09-22",
+        items: [{ materialId, quantity: 9 }],
+      }),
+    });
+    assert.equal(changedArchivedIssue.status, 409);
 
     const deletedCost = await request(`/api/costs/${issueCostId}`, { method: "DELETE" });
     assert.equal(deletedCost.status, 200);
