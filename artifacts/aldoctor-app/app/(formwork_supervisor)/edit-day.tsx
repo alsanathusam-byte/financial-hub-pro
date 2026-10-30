@@ -49,7 +49,7 @@ export default function EditDayScreen() {
   const router  = useRouter();
   const queryClient = useQueryClient();
 
-  const { data: report, isLoading } = useGetSupervisorReport();
+  const { data: report, isLoading } = useGetSupervisorReport({ workType: 'formwork' });
   const { data: allCraftsmen } = useListCraftsmen();
   const { data: projects }     = useListProjects();
 

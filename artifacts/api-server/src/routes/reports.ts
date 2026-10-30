@@ -49,6 +49,9 @@ function parseFilters(req: AuthedRequest): ReportFilters {
     to: typeof req.query["to"] === "string" ? req.query["to"] : undefined,
     projectId: req.query["projectId"] ? Number(req.query["projectId"]) : undefined,
     userId: req.query["userId"] ? Number(req.query["userId"]) : undefined,
+    workType: req.query["workType"] === "formwork" || req.query["workType"] === "pour"
+      ? req.query["workType"]
+      : "all",
   };
 }
 
@@ -57,6 +60,11 @@ router.get(
   requireAuth,
   requireRole("manager", "formwork_supervisor", "pour_supervisor"),
   async (req: AuthedRequest, res: Response): Promise<void> => {
+    const requestedWorkType = req.query["workType"];
+    if (requestedWorkType !== undefined && !["all", "formwork", "pour"].includes(String(requestedWorkType))) {
+      res.status(400).json({ message: "نوع الأعمال غير صالح" });
+      return;
+    }
     const filters = parseFilters(req);
     if (!filters.userId || req.user!.role !== "manager") filters.userId = req.user!.id;
     res.json(await buildSupervisorReport({
@@ -335,6 +343,7 @@ router.post(
     if (d.to !== undefined) filters.to = d.to;
     if (d.projectId !== undefined) filters.projectId = d.projectId;
     if (d.userId !== undefined) filters.userId = d.userId;
+    if (d.workType !== undefined) filters.workType = d.workType;
     const names = await lookupNames();
     const tables: ReportTable[] = [];
     const range = [d.from, d.to].filter(Boolean).join(" - ");

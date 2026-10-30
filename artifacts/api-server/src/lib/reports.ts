@@ -24,6 +24,7 @@ export interface ReportFilters {
   projectId?: number;
   userId?: number;
   sharePourEntries?: boolean;
+  workType?: "all" | "formwork" | "pour";
 }
 
 type Names = Awaited<ReturnType<typeof lookupNames>>;
@@ -37,36 +38,49 @@ export async function buildSupervisorReport(
   names?: Names,
 ): Promise<Record<string, unknown>> {
   const n = names ?? (await lookupNames());
+  const workType = filters.workType ?? "all";
   const fwConds: SQL[] = [];
   const pourConds: SQL[] = [];
-  if (filters.from) {
+  if (workType !== "pour" && filters.from) {
     fwConds.push(gte(formworkEntriesTable.date, filters.from));
+  }
+  if (workType !== "formwork" && filters.from) {
     pourConds.push(gte(pourEntriesTable.date, filters.from));
   }
-  if (filters.to) {
+  if (workType !== "pour" && filters.to) {
     fwConds.push(lte(formworkEntriesTable.date, filters.to));
+  }
+  if (workType !== "formwork" && filters.to) {
     pourConds.push(lte(pourEntriesTable.date, filters.to));
   }
-  if (filters.projectId) {
+  if (workType !== "pour" && filters.projectId) {
     fwConds.push(eq(formworkEntriesTable.projectId, filters.projectId));
+  }
+  if (workType !== "formwork" && filters.projectId) {
     pourConds.push(eq(pourEntriesTable.projectId, filters.projectId));
   }
   if (filters.userId) {
-    fwConds.push(eq(formworkEntriesTable.createdBy, filters.userId));
-    if (!filters.sharePourEntries) {
+    if (workType !== "pour") {
+      fwConds.push(eq(formworkEntriesTable.createdBy, filters.userId));
+    }
+    if (workType !== "formwork" && !filters.sharePourEntries) {
       pourConds.push(eq(pourEntriesTable.createdBy, filters.userId));
     }
   }
-  const fwRows = await db
-    .select()
-    .from(formworkEntriesTable)
-    .where(fwConds.length ? and(...fwConds) : undefined)
-    .orderBy(desc(formworkEntriesTable.date));
-  const pourRows = await db
-    .select()
-    .from(pourEntriesTable)
-    .where(pourConds.length ? and(...pourConds) : undefined)
-    .orderBy(desc(pourEntriesTable.date));
+  const fwRows = workType === "pour"
+    ? []
+    : await db
+        .select()
+        .from(formworkEntriesTable)
+        .where(fwConds.length ? and(...fwConds) : undefined)
+        .orderBy(desc(formworkEntriesTable.date));
+  const pourRows = workType === "formwork"
+    ? []
+    : await db
+        .select()
+        .from(pourEntriesTable)
+        .where(pourConds.length ? and(...pourConds) : undefined)
+        .orderBy(desc(pourEntriesTable.date));
   const pourWorkersByEntry = await loadPourEntryWorkers(pourRows.map((entry) => entry.id));
 
   const payConds: SQL[] = [];
@@ -97,14 +111,16 @@ export async function buildSupervisorReport(
   if (filters.to) costConds.push(lte(costsTable.date, filters.to));
   if (filters.projectId) costConds.push(eq(costsTable.projectId, filters.projectId));
   if (filters.userId) costConds.push(eq(costsTable.createdBy, filters.userId));
-  const costRows = filters.userId
+  const costRows = filters.userId && workType !== "pour"
     ? await db
         .select()
         .from(costsTable)
         .where(costConds.length ? and(...costConds) : undefined)
         .orderBy(desc(costsTable.date))
     : [];
-  const supervisorCosts = costRows.filter((cost) => !isTransferredWorkCost(cost));
+  const supervisorCosts = workType === "pour"
+    ? []
+    : costRows.filter((cost) => !isTransferredWorkCost(cost));
 
   // Supervisor expenses are part of their total work
   const totalCosts = supervisorCosts.reduce((s, c) => s + signedCostAmount(c), 0);

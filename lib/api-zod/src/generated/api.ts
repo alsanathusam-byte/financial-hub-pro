@@ -3038,13 +3038,14 @@ export const GetSupervisorReportQueryParams = zod.object({
   "from": zod.date().optional(),
   "to": zod.date().optional(),
   "projectId": zod.coerce.number().int().optional(),
-  "userId": zod.coerce.number().int().optional().describe('Supervisor user id (defaults to current user)')
+  "userId": zod.coerce.number().int().optional().describe('Supervisor user id (defaults to current user)'),
+  "workType": zod.enum(['all', 'formwork', 'pour']).optional().describe('Restrict the report totals and entries to one work portal; defaults to all')
 })
 
 export const GetSupervisorReportResponse = zod.object({
-  "totalWork": zod.number().describe('Total value of submitted work and supervisor expenses in JOD'),
-  "totalEntries": zod.number().describe('Total submitted formwork and pour entries in JOD'),
-  "totalCosts": zod.number().describe('Total supervisor expenses in JOD'),
+  "totalWork": zod.number().describe('Total submitted work and supervisor expenses for the requested work type in JOD'),
+  "totalEntries": zod.number().describe('Total submitted entries for the requested work type in JOD'),
+  "totalCosts": zod.number().describe('Total supervisor expenses for the requested work type in JOD'),
   "totalPaid": zod.number(),
   "remaining": zod.number(),
   "payments": zod.array(zod.object({
@@ -3423,6 +3424,7 @@ export const ExportReportBody = zod.object({
   "projectId": zod.int().optional(),
   "craftsmanId": zod.int().optional(),
   "userId": zod.int().optional(),
+  "workType": zod.enum(['all', 'formwork', 'pour']).optional(),
   "materialSearch": zod.string().optional(),
   "month": zod.string().regex(exportReportBodyMonthRegExp).optional()
 })

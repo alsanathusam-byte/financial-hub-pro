@@ -12,7 +12,7 @@ export default function PourHome() {
   const colors = useColors();
   const router = useRouter();
 
-  const { data: report, isLoading, isError, error, refetch, isRefetching } = useGetSupervisorReport();
+  const { data: report, isLoading, isError, error, refetch, isRefetching } = useGetSupervisorReport({ workType: 'pour' });
 
   const formatJOD = (amount: number) => {
     return `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;

@@ -1112,11 +1112,11 @@ export type SupervisorReportWorkerTotalsItem = {
 };
 
 export interface SupervisorReport {
-  /** Total value of submitted work and supervisor expenses in JOD */
+  /** Total submitted work and supervisor expenses for the requested work type in JOD */
   totalWork: number;
-  /** Total submitted formwork and pour entries in JOD */
+  /** Total submitted entries for the requested work type in JOD */
   totalEntries: number;
-  /** Total supervisor expenses in JOD */
+  /** Total supervisor expenses for the requested work type in JOD */
   totalCosts: number;
   totalPaid: number;
   remaining: number;
@@ -1179,6 +1179,15 @@ export const ExportRequestFormat = {
   pdf: 'pdf',
 } as const;
 
+export type ExportRequestWorkType = typeof ExportRequestWorkType[keyof typeof ExportRequestWorkType];
+
+
+export const ExportRequestWorkType = {
+  all: 'all',
+  formwork: 'formwork',
+  pour: 'pour',
+} as const;
+
 export interface ExportRequest {
   reportType: ExportRequestReportType;
   format: ExportRequestFormat;
@@ -1187,6 +1196,7 @@ export interface ExportRequest {
   projectId?: number;
   craftsmanId?: number;
   userId?: number;
+  workType?: ExportRequestWorkType;
   materialSearch?: string;
   /** @pattern ^\d{4}-(0[1-9]|1[0-2])$ */
   month?: string;
@@ -1409,7 +1419,20 @@ projectId?: ProjectIdParamParameter;
  * Supervisor user id (defaults to current user)
  */
 userId?: number;
+/**
+ * Restrict the report totals and entries to one work portal; defaults to all
+ */
+workType?: GetSupervisorReportWorkType;
 };
+
+export type GetSupervisorReportWorkType = typeof GetSupervisorReportWorkType[keyof typeof GetSupervisorReportWorkType];
+
+
+export const GetSupervisorReportWorkType = {
+  all: 'all',
+  formwork: 'formwork',
+  pour: 'pour',
+} as const;
 
 export type GetAccountantReportParams = {
 from?: FromParamParameter;

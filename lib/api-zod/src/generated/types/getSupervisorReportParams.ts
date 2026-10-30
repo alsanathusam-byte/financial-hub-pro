@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { FromParamParameter } from './fromParamParameter';
+import type { GetSupervisorReportWorkType } from './getSupervisorReportWorkType';
 import type { ProjectIdParamParameter } from './projectIdParamParameter';
 import type { ToParamParameter } from './toParamParameter';
 
@@ -17,4 +18,8 @@ projectId?: ProjectIdParamParameter;
  * Supervisor user id (defaults to current user)
  */
 userId?: number;
+/**
+ * Restrict the report totals and entries to one work portal; defaults to all
+ */
+workType?: GetSupervisorReportWorkType;
 };

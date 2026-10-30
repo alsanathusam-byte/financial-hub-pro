@@ -165,9 +165,11 @@ describe("transferred work and supervisor accounts", () => {
   });
 
   test("excludes transferred work from project totals but preserves supervisor and craftsman accounts", async () => {
-    const [formworkReport, pourReport, craftsmanReport, totals] = await Promise.all([
+    const [formworkReport, pourReport, formworkOnlyReport, pourOnlyReport, craftsmanReport, totals] = await Promise.all([
       buildSupervisorReport({ userId: formworkSupervisorId, projectId }),
       buildSupervisorReport({ userId: pourSupervisorId, projectId }),
+      buildSupervisorReport({ userId: formworkSupervisorId, projectId, workType: "formwork" }),
+      buildSupervisorReport({ userId: pourSupervisorId, projectId, workType: "pour" }),
       buildCraftsmanReport(craftsmanId, { projectId }),
       projectTotals(),
     ]);
@@ -176,12 +178,18 @@ describe("transferred work and supervisor accounts", () => {
     assert.equal(formworkReport.totalCosts, 5);
     assert.equal(formworkReport.totalWork, 28);
     assert.equal((formworkReport.costs as unknown[]).length, 1);
+    assert.equal(formworkOnlyReport.totalWork, 28);
+    assert.equal((formworkOnlyReport.pourEntries as unknown[]).length, 0);
+    assert.equal((formworkOnlyReport.costs as unknown[]).length, 1);
     const workerTotals = formworkReport.workerTotals as Array<{ totalAmount: number }>;
     assert.equal(workerTotals[0]?.totalAmount, 23);
 
     assert.equal(pourReport.totalEntries, 40);
     assert.equal(pourReport.totalCosts, 0);
     assert.equal(pourReport.totalWork, 40);
+    assert.equal(pourOnlyReport.totalWork, 40);
+    assert.equal((pourOnlyReport.formworkEntries as unknown[]).length, 0);
+    assert.equal((pourOnlyReport.costs as unknown[]).length, 0);
     const pourEntries = pourReport.pourEntries as Array<{
       extraCost: number;
       extraDescription: string | null;

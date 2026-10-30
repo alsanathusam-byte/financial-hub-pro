@@ -7,6 +7,7 @@
  */
 import type { ExportRequestFormat } from './exportRequestFormat';
 import type { ExportRequestReportType } from './exportRequestReportType';
+import type { ExportRequestWorkType } from './exportRequestWorkType';
 
 export interface ExportRequest {
   reportType: ExportRequestReportType;
@@ -16,6 +17,7 @@ export interface ExportRequest {
   projectId?: number;
   craftsmanId?: number;
   userId?: number;
+  workType?: ExportRequestWorkType;
   materialSearch?: string;
   /** @pattern ^\d{4}-(0[1-9]|1[0-2])$ */
   month?: string;

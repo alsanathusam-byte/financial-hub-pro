@@ -1552,6 +1552,13 @@ paths:
           required: false
           description: Supervisor user id (defaults to current user)
           schema: { type: integer }
+        - name: workType
+          in: query
+          required: false
+          description: Restrict the report totals and entries to one work portal; defaults to all
+          schema:
+            type: string
+            enum: [all, formwork, pour]
       responses:
         "200":
           description: Report
@@ -2813,9 +2820,9 @@ components:
     SupervisorReport:
       type: object
       properties:
-        totalWork: { type: number, description: Total value of submitted work and supervisor expenses in JOD }
-        totalEntries: { type: number, description: Total submitted formwork and pour entries in JOD }
-        totalCosts: { type: number, description: Total supervisor expenses in JOD }
+        totalWork: { type: number, description: Total submitted work and supervisor expenses for the requested work type in JOD }
+        totalEntries: { type: number, description: Total submitted entries for the requested work type in JOD }
+        totalCosts: { type: number, description: Total supervisor expenses for the requested work type in JOD }
         totalPaid: { type: number }
         remaining: { type: number }
         payments:
@@ -2918,6 +2925,9 @@ components:
         projectId: { type: integer }
         craftsmanId: { type: integer }
         userId: { type: integer }
+        workType:
+          type: string
+          enum: [all, formwork, pour]
         materialSearch: { type: string }
         month:
           type: string

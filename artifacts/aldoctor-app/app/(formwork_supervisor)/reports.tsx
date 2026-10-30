@@ -41,7 +41,7 @@ export default function FormworkReportsScreen() {
   const [filterFrom, setFilterFrom] = useState('');
   const [filterTo, setFilterTo] = useState('');
 
-  const params: Record<string, any> = {};
+  const params: Record<string, any> = { workType: 'formwork' };
   if (filterProjectId) params.projectId = filterProjectId;
   if (filterFrom) params.from = filterFrom;
   if (filterTo) params.to = filterTo;
@@ -70,7 +70,7 @@ export default function FormworkReportsScreen() {
 
   const handleExport = (formatType: ExportRequestFormat) => {
     exportMutation.mutate(
-      { data: { reportType: 'supervisor' as ExportRequestReportType, format: formatType } },
+      { data: { reportType: 'supervisor' as ExportRequestReportType, format: formatType, workType: 'formwork' } },
       {
         onSuccess: (res) => {
           Linking.openURL(res.url);

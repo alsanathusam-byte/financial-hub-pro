@@ -57,7 +57,7 @@ export default function PourReportsScreen() {
     ...(initialTo ? { to: initialTo } : {}),
   });
 
-  const params: Record<string, any> = {};
+  const params: Record<string, any> = { workType: 'pour' };
   if (appliedFilters.projectId) params.projectId = appliedFilters.projectId;
   if (appliedFilters.from) params.from = appliedFilters.from;
   if (appliedFilters.to) params.to = appliedFilters.to;

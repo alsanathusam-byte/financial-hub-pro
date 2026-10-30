@@ -247,6 +247,26 @@ describe("formwork supervisor pour access", () => {
 
     }
 
+    const formworkOnly = await request("/api/reports/supervisor?workType=formwork", {}, token);
+    assert.equal(formworkOnly.status, 200);
+    assert.deepEqual(formworkOnly.body.formworkEntries.map((entry: { id: number }) => entry.id), [formworkEntryId]);
+    assert.equal(formworkOnly.body.pourEntries.length, 0);
+    assert.equal(formworkOnly.body.totalEntries, 8);
+
+    const pourOnly = await request("/api/reports/supervisor?workType=pour", {}, token);
+    assert.equal(pourOnly.status, 200);
+    assert.equal(pourOnly.body.formworkEntries.length, 0);
+    assert.deepEqual(
+      pourOnly.body.pourEntries.map((entry: { id: number }) => entry.id).sort((a: number, b: number) => a - b),
+      [entryId, secondEntryId, thirdEntryId].sort((a, b) => a - b),
+    );
+    assert.equal(pourOnly.body.totalEntries, 96.5);
+    assert.equal(pourOnly.body.totalCosts, 0);
+    assert.equal(pourOnly.body.costs.length, 0);
+
+    const invalidWorkType = await request("/api/reports/supervisor?workType=other", {}, token);
+    assert.equal(invalidWorkType.status, 400);
+
     const pourCannotReadFormwork = await request("/api/formwork-entries", {}, pourToken);
     assert.equal(pourCannotReadFormwork.status, 403);
 

@@ -12,11 +12,11 @@ import type { PourEntry } from './pourEntry';
 import type { SupervisorReportWorkerTotalsItem } from './supervisorReportWorkerTotalsItem';
 
 export interface SupervisorReport {
-  /** Total value of submitted work and supervisor expenses in JOD */
+  /** Total submitted work and supervisor expenses for the requested work type in JOD */
   totalWork: number;
-  /** Total submitted formwork and pour entries in JOD */
+  /** Total submitted entries for the requested work type in JOD */
   totalEntries: number;
-  /** Total supervisor expenses in JOD */
+  /** Total supervisor expenses for the requested work type in JOD */
   totalCosts: number;
   totalPaid: number;
   remaining: number;

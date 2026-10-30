@@ -36,12 +36,11 @@ export default function FormworkHome() {
   const [filterTo,   setFilterTo]   = useState('');
   const [showFilter, setShowFilter] = useState(false);
 
-  const reportParams = useMemo(() => {
-    const p: Record<string, string> = {};
-    if (filterFrom) p.from = filterFrom;
-    if (filterTo)   p.to   = filterTo;
-    return Object.keys(p).length ? p : undefined;
-  }, [filterFrom, filterTo]);
+  const reportParams = useMemo(() => ({
+    from: filterFrom || undefined,
+    to: filterTo || undefined,
+    workType: showWorkPortal ? 'formwork' as const : 'all' as const,
+  }), [filterFrom, filterTo, showWorkPortal]);
 
   const { data: report, isLoading, isError, error, refetch } = useGetSupervisorReport(reportParams);
 
@@ -141,6 +140,17 @@ export default function FormworkHome() {
         <Text style={{ color: colors.foreground, fontFamily: 'Cairo_700Bold', fontSize: 24, textAlign: 'center', marginBottom: 22 }}>
           اختر نوع الأعمال
         </Text>
+        <View
+          testID="combined-supervisor-total"
+          style={{ padding: 18, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, alignItems: 'center', marginBottom: 20 }}
+        >
+          <Text style={{ color: colors.mutedForeground, fontFamily: 'Cairo_600SemiBold', fontSize: 14 }}>
+            المجموع الكلي لأعمال مسؤول الطوبار
+          </Text>
+          <Text style={{ color: colors.primary, fontFamily: 'Cairo_700Bold', fontSize: 26, marginTop: 4 }}>
+            {formatJOD(report?.totalWork ?? 0)}
+          </Text>
+        </View>
         <View style={{ gap: 14 }}>
           <Pressable
             accessibilityRole="button"
