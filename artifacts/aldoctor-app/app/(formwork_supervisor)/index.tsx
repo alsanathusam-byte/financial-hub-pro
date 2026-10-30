@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, Pressable, ScrollView,
   ActivityIndicator, Alert,
@@ -12,7 +12,7 @@ import {
 } from '@workspace/api-client-react';
 import { DayPickerDropdown } from '@/components/DayPickerDropdown';
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
@@ -23,8 +23,13 @@ const formatJOD = (n: number) =>
 export default function FormworkHome() {
   const colors = useColors();
   const router  = useRouter();
+  const { openWorkPortal } = useLocalSearchParams<{ openWorkPortal?: string }>();
   const queryClient = useQueryClient();
   const [showWorkPortal, setShowWorkPortal] = useState(false);
+
+  useEffect(() => {
+    if (openWorkPortal === '1') setShowWorkPortal(true);
+  }, [openWorkPortal]);
 
   // Date-range filter for home summary
   const [filterFrom, setFilterFrom] = useState('');

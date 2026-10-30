@@ -3,7 +3,7 @@
  * يستقبل: userId + type (formwork | pour)
  */
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, Linking, Alert, Modal, TextInput } from 'react-native';
+import { View, Text, StyleSheet, FlatList, ScrollView, Pressable, ActivityIndicator, Linking, Alert, Modal, TextInput } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import {
   useGetSupervisorReport,
@@ -24,7 +24,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { DayPickerDropdown } from '@/components/DayPickerDropdown';
 
-type TabId = 'recent' | 'workers' | 'entries' | 'payments';
+type TabId = 'recent' | 'workers' | 'entries' | 'pourEntries' | 'payments';
 
 export default function SupervisorDetailScreen() {
   const { userId, type, name } = useLocalSearchParams<{ userId: string; type: string; name: string }>();
@@ -89,10 +89,12 @@ export default function SupervisorDetailScreen() {
   const [editCost,  setEditCost]  = useState('');
   const [editDesc,  setEditDesc]  = useState('');
   const [editError, setEditError] = useState<string | null>(null);
+  const [editingEntryType, setEditingEntryType] = useState<'formwork' | 'pour'>('formwork');
 
-  const openEdit = (item: any) => {
+  const openEdit = (item: any, entryType: 'formwork' | 'pour' = isFormwork ? 'formwork' : 'pour') => {
     setEditingId(item.id);
-    if (isFormwork) { setEditWage(String(item.dailyWage)); setEditExtra(String(item.extraAmount ?? 0)); }
+    setEditingEntryType(entryType);
+    if (entryType === 'formwork') { setEditWage(String(item.dailyWage)); setEditExtra(String(item.extraAmount ?? 0)); }
     else            { setEditCost(String(item.cost)); setEditDesc(item.description ?? ''); }
     setEditError(null);
     setEditModalVisible(true);
@@ -101,7 +103,7 @@ export default function SupervisorDetailScreen() {
   const handleSave = () => {
     setEditError(null);
     if (editingId === null) return;
-    if (isFormwork) {
+    if (editingEntryType === 'formwork') {
       if (!editWage || isNaN(parseFloat(editWage))) { setEditError('الرجاء إدخال يومية صحيحة'); return; }
       updateFormworkMutation.mutate(
         { id: editingId, data: { dailyWage: parseFloat(editWage), extraAmount: editExtra ? parseFloat(editExtra) : 0 } },
@@ -116,14 +118,14 @@ export default function SupervisorDetailScreen() {
     }
   };
 
-  const handleDeleteEntry = (item: any) => {
+  const handleDeleteEntry = (item: any, entryType: 'formwork' | 'pour' = isFormwork ? 'formwork' : 'pour') => {
     Alert.alert('حذف', 'هل أنت متأكد من حذف هذه اليومية؟', [
       { text: 'إلغاء', style: 'cancel' },
       {
         text: 'حذف', style: 'destructive',
         onPress: () => {
           const opts = { onSuccess: invalidate, onError: () => Alert.alert('خطأ', 'تعذر الحذف') };
-          isFormwork
+          entryType === 'formwork'
             ? deleteFormworkMutation.mutate({ id: item.id }, opts)
             : deletePourMutation.mutate({ id: item.id }, opts);
         },
@@ -229,9 +231,10 @@ export default function SupervisorDetailScreen() {
   const entries  = isFormwork ? (report?.formworkEntries ?? []) as any[] : (report?.pourEntries ?? []) as any[];
   const payments = (report?.payments ?? []) as any[];
 
-  // Tab definitions — formwork has 3, pour has 2
+  // Formwork supervisors can also submit pour entries; expose their own entries
+  // to the manager without mixing them into the formwork daily log.
   const TABS: { id: TabId; label: string }[] = isFormwork
-    ? [{ id: 'recent', label: 'آخر اليوميات' }, { id: 'workers', label: 'الصنايعية' }, { id: 'entries', label: 'كل اليوميات' }, { id: 'payments', label: 'الدفعات' }]
+    ? [{ id: 'recent', label: 'آخر اليوميات' }, { id: 'workers', label: 'الصنايعية' }, { id: 'entries', label: 'كل اليوميات' }, { id: 'pourEntries', label: 'أعمال الصب' }, { id: 'payments', label: 'الدفعات' }]
     : [{ id: 'entries', label: 'اليوميات' }, { id: 'payments', label: 'الدفعات' }];
 
   return (
@@ -304,7 +307,7 @@ export default function SupervisorDetailScreen() {
       </View>
 
       {/* ── Tabs ── */}
-      <View style={s.tabsRow}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabsRow}>
         {TABS.map(tab => (
           <Pressable key={tab.id}
             style={[s.tab, { backgroundColor: activeTab === tab.id ? colors.primary : colors.card, borderColor: colors.border }]}
@@ -312,7 +315,7 @@ export default function SupervisorDetailScreen() {
             <Text style={[s.tabText, { color: activeTab === tab.id ? colors.primaryForeground : colors.foreground }]}>{tab.label}</Text>
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
 
       {/* ── Tab: الصنايعية (formwork only) ── */}
       {activeTab === 'recent' && (
@@ -489,6 +492,65 @@ export default function SupervisorDetailScreen() {
         />
       )}
 
+      {/* ── Tab: pour expenses entered by this formwork supervisor ── */}
+      {activeTab === 'pourEntries' && isFormwork && (
+        <FlatList
+          data={(report?.pourEntries ?? []) as any[]}
+          keyExtractor={(entry) => `pour_${entry.id}`}
+          contentContainerStyle={s.listContent}
+          onRefresh={refetch}
+          refreshing={isRefetching}
+          ListHeaderComponent={(report?.pourEntries?.length ?? 0) > 0 ? (
+            <View style={[s.wagesSummary, { backgroundColor: '#8B5CF612', borderColor: '#8B5CF640' }]}>
+              <View style={s.wagesStat}>
+                <Text style={[s.wagesStatLabel, { color: colors.mutedForeground }]}>عدد إدخالات الصب</Text>
+                <Text style={[s.wagesStatValue, { color: colors.foreground }]}>{report!.pourEntries.length}</Text>
+              </View>
+              <View style={[s.wagesDivider, { backgroundColor: colors.border }]} />
+              <View style={s.wagesStat}>
+                <Text style={[s.wagesStatLabel, { color: colors.mutedForeground }]}>إجمالي أعمال الصب</Text>
+                <Text style={[s.wagesStatValue, { color: '#8B5CF6' }]}>
+                  {formatJOD(report!.pourEntries.reduce((sum, entry) => sum + Number(entry.cost), 0))}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+          renderItem={({ item }) => (
+            <View style={[s.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                <Text style={[s.cardTitle, { color: colors.foreground }]}>{item.description || 'أعمال صب'}</Text>
+                <Text style={[s.cardAmount, { color: '#8B5CF6' }]}>{formatJOD(Number(item.cost))}</Text>
+              </View>
+              <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground }}>
+                {format(new Date(item.date), 'dd MMM yyyy', { locale: ar })} • {item.projectName}
+              </Text>
+              {item.extraDescription ? (
+                <Text style={{ fontFamily: 'Cairo_400Regular', fontSize: 12, color: colors.mutedForeground, marginTop: 4 }}>
+                  {item.extraDescription}
+                </Text>
+              ) : null}
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                <Pressable
+                  style={[s.actionBtn, { backgroundColor: colors.primary + '15', borderColor: colors.primary + '40' }]}
+                  onPress={() => openEdit(item, 'pour')}
+                >
+                  <Feather name="edit-2" size={12} color={colors.primary} />
+                  <Text style={[s.actionText, { color: colors.primary }]}>تعديل</Text>
+                </Pressable>
+                <Pressable
+                  style={[s.actionBtn, { backgroundColor: colors.destructive + '15', borderColor: colors.destructive + '40' }]}
+                  onPress={() => handleDeleteEntry(item, 'pour')}
+                >
+                  <Feather name="trash-2" size={12} color={colors.destructive} />
+                  <Text style={[s.actionText, { color: colors.destructive }]}>حذف</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+          ListEmptyComponent={<Text style={[s.empty, { color: colors.mutedForeground }]}>لا توجد مصاريف أو يوميات صب لهذا المسؤول</Text>}
+        />
+      )}
+
       {/* ── Tab: الدفعات ── */}
       {activeTab === 'payments' && (
         <FlatList
@@ -585,7 +647,7 @@ export default function SupervisorDetailScreen() {
               <Text style={{ fontFamily: 'Cairo_700Bold', fontSize: 17, color: colors.foreground }}>تعديل اليومية</Text>
               <Pressable onPress={() => setEditModalVisible(false)}><Feather name="x" size={22} color={colors.foreground} /></Pressable>
             </View>
-            {isFormwork ? (
+            {editingEntryType === 'formwork' ? (
               <>
                 <Text style={[s.label, { color: colors.foreground }]}>اليومية (د.أ)</Text>
                 <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]}
@@ -660,8 +722,8 @@ const s = StyleSheet.create({
   filterLabel:     { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginBottom: 4, textAlign: 'right' },
   chip:            { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1 },
   chipText:        { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
-  tabsRow:         { flexDirection: 'row', gap: 8, padding: 12 },
-  tab:             { flex: 1, paddingVertical: 9, alignItems: 'center', borderRadius: 18, borderWidth: 1 },
+  tabsRow:         { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingVertical: 10 },
+  tab:             { minWidth: 90, paddingHorizontal: 12, paddingVertical: 9, alignItems: 'center', borderRadius: 18, borderWidth: 1 },
   tabText:         { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
   listContent:     { padding: 16, paddingBottom: 40 },
   card:            { borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 10 },
