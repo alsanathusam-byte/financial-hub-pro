@@ -34,6 +34,7 @@ export default function SupervisorDetailScreen() {
   const [filterProjectId, setFilterProjectId] = useState<number | undefined>(undefined);
   const [filterFrom, setFilterFrom] = useState('');
   const [filterTo, setFilterTo] = useState('');
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>(type === 'formwork' ? 'recent' : 'entries');
   const [expandedRecentDays, setExpandedRecentDays] = useState<Set<string>>(new Set());
 
@@ -230,6 +231,7 @@ export default function SupervisorDetailScreen() {
 
   const entries  = isFormwork ? (report?.formworkEntries ?? []) as any[] : (report?.pourEntries ?? []) as any[];
   const payments = (report?.payments ?? []) as any[];
+  const activeFilterCount = Number(filterProjectId !== undefined) + Number(Boolean(filterFrom)) + Number(Boolean(filterTo));
 
   // Formwork supervisors can also submit pour entries; expose their own entries
   // to the manager without mixing them into the formwork daily log.
@@ -242,30 +244,30 @@ export default function SupervisorDetailScreen() {
 
       {/* ── Summary ── */}
       <View style={[s.summaryCard, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
-        <Text style={[s.supervisorName, { color: colors.foreground }]}>{name}</Text>
+        <View style={s.summaryHeading}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[s.supervisorName, { color: colors.foreground }]} numberOfLines={1}>{name}</Text>
+            <Text style={[s.supervisorType, { color: colors.mutedForeground }]}>{isFormwork ? 'مسؤول الطوبار' : 'مسؤول الصب'}</Text>
+          </View>
+          {exportMutation.isPending && <ActivityIndicator size="small" color={colors.primary} />}
+        </View>
         <View style={s.statsRow}>
           <View style={s.stat}>
             <Text style={[s.statLabel, { color: colors.mutedForeground }]}>إجمالي المنجز</Text>
-            <Text style={[s.statValue, { color: colors.foreground }]}>{formatJOD(report?.totalWork ?? 0)}</Text>
+            <Text style={[s.statValue, { color: colors.foreground }]} adjustsFontSizeToFit numberOfLines={2}>{formatJOD(report?.totalWork ?? 0)}</Text>
           </View>
           <View style={s.stat}>
             <Text style={[s.statLabel, { color: colors.mutedForeground }]}>المقبوضات</Text>
-            <Text style={[s.statValue, { color: '#10B981' }]}>{formatJOD(report?.totalPaid ?? 0)}</Text>
+            <Text style={[s.statValue, { color: '#10B981' }]} adjustsFontSizeToFit numberOfLines={2}>{formatJOD(report?.totalPaid ?? 0)}</Text>
           </View>
           <View style={s.stat}>
             <Text style={[s.statLabel, { color: colors.mutedForeground }]}>المتبقي</Text>
-            <Text style={[s.statValue, { color: (report?.remaining ?? 0) > 0 ? '#EF4444' : colors.mutedForeground }]}>
+            <Text style={[s.statValue, { color: (report?.remaining ?? 0) > 0 ? '#EF4444' : colors.mutedForeground }]} adjustsFontSizeToFit numberOfLines={2}>
               {formatJOD(report?.remaining ?? 0)}
             </Text>
           </View>
         </View>
-        <Pressable
-          style={[s.payBtn, { backgroundColor: colors.primary, marginBottom: 10 }]}
-          onPress={() => { setPayAmount(''); setPayNotes(''); setPayError(null); setPayModalVisible(true); }}>
-          <Feather name="dollar-sign" size={16} color={colors.primaryForeground} />
-          <Text style={[s.payBtnText, { color: colors.primaryForeground }]}>تسجيل دفعة</Text>
-        </Pressable>
-        <View style={s.exportRow}>
+        <View style={s.summaryActions}>
           <Pressable style={[s.exportBtn, { backgroundColor: colors.background, borderColor: colors.border }]}
             onPress={() => handleExport('pdf' as ExportRequestFormat)} disabled={exportMutation.isPending}>
             <Feather name="file-text" size={15} color={colors.primary} />
@@ -276,34 +278,66 @@ export default function SupervisorDetailScreen() {
             <Feather name="grid" size={15} color={colors.primary} />
             <Text style={[s.exportText, { color: colors.primary }]}>Excel</Text>
           </Pressable>
+          <Pressable
+            style={[s.payBtn, { backgroundColor: colors.primary }]}
+            onPress={() => { setPayAmount(''); setPayNotes(''); setPayError(null); setPayModalVisible(true); }}>
+            <Feather name="dollar-sign" size={16} color={colors.primaryForeground} />
+            <Text style={[s.payBtnText, { color: colors.primaryForeground }]}>تسجيل دفعة</Text>
+          </Pressable>
         </View>
       </View>
 
       {/* ── Filters ── */}
       <View style={[s.filterBar, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
-        <FlatList
-          horizontal showsHorizontalScrollIndicator={false}
-          data={[{ id: undefined as any, name: 'الكل' }, ...(projects ?? []).map(p => ({ id: p.id, name: p.name }))]}
-          keyExtractor={p => p.id != null ? String(p.id) : 'all'}
-          contentContainerStyle={{ gap: 8, paddingVertical: 4 }}
-          renderItem={({ item }) => (
-            <Pressable
-              style={[s.chip, { backgroundColor: filterProjectId === item.id ? colors.primary : colors.background, borderColor: filterProjectId === item.id ? colors.primary : colors.border }]}
-              onPress={() => setFilterProjectId(item.id)}>
-              <Text style={[s.chipText, { color: filterProjectId === item.id ? colors.primaryForeground : colors.foreground }]}>{item.name}</Text>
-            </Pressable>
-          )}
-        />
-        <View style={s.dateRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={[s.filterLabel, { color: colors.mutedForeground }]}>من</Text>
-            <DayPickerDropdown value={filterFrom} onSelect={setFilterFrom} placeholder="تاريخ البداية" onClear={() => setFilterFrom('')} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: filtersExpanded }}
+          style={s.filterToggle}
+          onPress={() => setFiltersExpanded(value => !value)}>
+          <View style={s.filterToggleTitle}>
+            <Feather name="sliders" size={16} color={colors.primary} />
+            <Text style={[s.filterToggleText, { color: colors.foreground }]}>تصفية النتائج</Text>
+            {activeFilterCount > 0 && (
+              <View style={[s.filterCount, { backgroundColor: colors.primary }]}>
+                <Text style={[s.filterCountText, { color: colors.primaryForeground }]}>{activeFilterCount}</Text>
+              </View>
+            )}
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[s.filterLabel, { color: colors.mutedForeground }]}>إلى</Text>
-            <DayPickerDropdown value={filterTo} onSelect={setFilterTo} placeholder="تاريخ النهاية" onClear={() => setFilterTo('')} />
-          </View>
-        </View>
+          <Feather name={filtersExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.mutedForeground} />
+        </Pressable>
+        {filtersExpanded && (
+          <>
+            <FlatList
+              horizontal showsHorizontalScrollIndicator={false}
+              data={[{ id: undefined as any, name: 'كل المشاريع' }, ...(projects ?? []).map(p => ({ id: p.id, name: p.name }))]}
+              keyExtractor={p => p.id != null ? String(p.id) : 'all'}
+              contentContainerStyle={{ gap: 8, paddingVertical: 6 }}
+              renderItem={({ item }) => (
+                <Pressable
+                  style={[s.chip, { backgroundColor: filterProjectId === item.id ? colors.primary : colors.background, borderColor: filterProjectId === item.id ? colors.primary : colors.border }]}
+                  onPress={() => setFilterProjectId(item.id)}>
+                  <Text style={[s.chipText, { color: filterProjectId === item.id ? colors.primaryForeground : colors.foreground }]}>{item.name}</Text>
+                </Pressable>
+              )}
+            />
+            <View style={s.dateRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={[s.filterLabel, { color: colors.mutedForeground }]}>من</Text>
+                <DayPickerDropdown value={filterFrom} onSelect={setFilterFrom} placeholder="تاريخ البداية" onClear={() => setFilterFrom('')} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[s.filterLabel, { color: colors.mutedForeground }]}>إلى</Text>
+                <DayPickerDropdown value={filterTo} onSelect={setFilterTo} placeholder="تاريخ النهاية" onClear={() => setFilterTo('')} />
+              </View>
+            </View>
+            {activeFilterCount > 0 && (
+              <Pressable style={s.clearFilters} onPress={() => { setFilterProjectId(undefined); setFilterFrom(''); setFilterTo(''); }}>
+                <Feather name="x-circle" size={14} color={colors.destructive} />
+                <Text style={[s.clearFiltersText, { color: colors.destructive }]}>مسح الفلاتر</Text>
+              </Pressable>
+            )}
+          </>
+        )}
       </View>
 
       {/* ── Tabs ── */}
@@ -320,6 +354,7 @@ export default function SupervisorDetailScreen() {
       {/* ── Tab: الصنايعية (formwork only) ── */}
       {activeTab === 'recent' && (
         <FlatList
+          style={s.flexList}
           data={recentDayGroups}
           keyExtractor={group => group.date}
           contentContainerStyle={s.listContent}
@@ -406,6 +441,7 @@ export default function SupervisorDetailScreen() {
         const grandTotalAmt   = workerTotals.reduce((acc, w) => acc + w.totalAmount, 0);
         return (
           <FlatList
+            style={s.flexList}
             data={workerTotals}
             keyExtractor={w => `w_${w.craftsmanId}`}
             contentContainerStyle={s.listContent}
@@ -452,6 +488,7 @@ export default function SupervisorDetailScreen() {
       {/* ── Tab: اليوميات ── */}
       {activeTab === 'entries' && (
         <FlatList
+          style={s.flexList}
           data={entries}
           keyExtractor={(e) => `e_${e.id}`}
           contentContainerStyle={s.listContent}
@@ -495,6 +532,7 @@ export default function SupervisorDetailScreen() {
       {/* ── Tab: pour expenses entered by this formwork supervisor ── */}
       {activeTab === 'pourEntries' && isFormwork && (
         <FlatList
+          style={s.flexList}
           data={(report?.pourEntries ?? []) as any[]}
           keyExtractor={(entry) => `pour_${entry.id}`}
           contentContainerStyle={s.listContent}
@@ -554,6 +592,7 @@ export default function SupervisorDetailScreen() {
       {/* ── Tab: الدفعات ── */}
       {activeTab === 'payments' && (
         <FlatList
+          style={s.flexList}
           data={payments}
           keyExtractor={(p) => `p_${p.id}`}
           contentContainerStyle={s.listContent}
@@ -708,24 +747,35 @@ export default function SupervisorDetailScreen() {
 const s = StyleSheet.create({
   center:          { flex: 1, justifyContent: 'center', alignItems: 'center' },
   container:       { flex: 1 },
-  summaryCard:     { padding: 16, borderBottomWidth: 1 },
-  supervisorName:  { fontFamily: 'Cairo_700Bold', fontSize: 18, marginBottom: 12 },
-  statsRow:        { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 },
-  stat:            { alignItems: 'center' },
-  statLabel:       { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginBottom: 4 },
-  statValue:       { fontFamily: 'Cairo_700Bold', fontSize: 15 },
+  summaryCard:     { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, borderBottomWidth: 1 },
+  summaryHeading:  { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 7 },
+  supervisorName:  { fontFamily: 'Cairo_700Bold', fontSize: 17 },
+  supervisorType:  { fontFamily: 'Cairo_400Regular', fontSize: 11, marginTop: -2 },
+  statsRow:        { flexDirection: 'row', justifyContent: 'space-between', gap: 6, marginBottom: 9 },
+  stat:            { alignItems: 'center', justifyContent: 'center', flex: 1, minWidth: 0, paddingHorizontal: 2 },
+  statLabel:       { fontFamily: 'Cairo_600SemiBold', fontSize: 11, marginBottom: 2, textAlign: 'center' },
+  statValue:       { fontFamily: 'Cairo_700Bold', fontSize: 13, textAlign: 'center', flexShrink: 1 },
   exportRow:       { flexDirection: 'row', gap: 10 },
-  exportBtn:       { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8, borderWidth: 1, borderRadius: 8 },
-  exportText:      { fontFamily: 'Cairo_700Bold', fontSize: 13 },
-  filterBar:       { padding: 12, borderBottomWidth: 1 },
+  summaryActions:  { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  exportBtn:       { flex: 1, minWidth: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 7, borderWidth: 1, borderRadius: 8 },
+  exportText:      { fontFamily: 'Cairo_700Bold', fontSize: 12 },
+  filterBar:       { paddingHorizontal: 12, paddingVertical: 5, borderBottomWidth: 1 },
+  filterToggle:    { minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  filterToggleTitle:{ flexDirection: 'row', alignItems: 'center', gap: 8 },
+  filterToggleText:{ fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
+  filterCount:     { minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  filterCountText: { fontFamily: 'Cairo_700Bold', fontSize: 11 },
+  clearFilters:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingTop: 6, paddingBottom: 2 },
+  clearFiltersText:{ fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
   dateRow:         { flexDirection: 'row', gap: 10, marginTop: 10 },
   filterLabel:     { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginBottom: 4, textAlign: 'right' },
   chip:            { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1 },
   chipText:        { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
-  tabsRow:         { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingVertical: 10 },
+  tabsRow:         { flexDirection: 'row', gap: 7, paddingHorizontal: 12, paddingVertical: 7, alignItems: 'center' },
   tab:             { minWidth: 90, paddingHorizontal: 12, paddingVertical: 9, alignItems: 'center', borderRadius: 18, borderWidth: 1 },
   tabText:         { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
-  listContent:     { padding: 16, paddingBottom: 40 },
+  flexList:        { flex: 1 },
+  listContent:     { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 28, flexGrow: 1 },
   card:            { borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 10 },
   cardTitle:       { fontFamily: 'Cairo_700Bold', fontSize: 15, flex: 1 },
   cardAmount:      { fontFamily: 'Cairo_700Bold', fontSize: 14 },
@@ -738,8 +788,8 @@ const s = StyleSheet.create({
   label:           { fontFamily: 'Cairo_600SemiBold', fontSize: 14, marginBottom: 6 },
   input:           { fontFamily: 'Cairo_400Regular', height: 48, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontSize: 15 },
   saveBtn:         { height: 46, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
-  payBtn:          { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10, borderRadius: 10 },
-  payBtnText:      { fontFamily: 'Cairo_700Bold', fontSize: 14 },
+  payBtn:          { flex: 2, minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 8, paddingVertical: 7, borderRadius: 10 },
+  payBtnText:      { fontFamily: 'Cairo_700Bold', fontSize: 13 },
   recentDayCard:   { borderWidth: 1, borderRadius: 14, marginBottom: 12, overflow: 'hidden' },
   recentDayHeader: { flexDirection: 'row', alignItems: 'center', padding: 14, gap: 10 },
   recentDayIcon:   { width: 38, height: 38, borderRadius: 19, justifyContent: 'center', alignItems: 'center' },
