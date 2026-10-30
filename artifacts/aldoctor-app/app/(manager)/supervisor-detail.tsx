@@ -232,6 +232,15 @@ export default function SupervisorDetailScreen() {
   const entries  = isFormwork ? (report?.formworkEntries ?? []) as any[] : (report?.pourEntries ?? []) as any[];
   const payments = (report?.payments ?? []) as any[];
   const activeFilterCount = Number(filterProjectId !== undefined) + Number(Boolean(filterFrom)) + Number(Boolean(filterTo));
+  const activeMovementCount = activeTab === 'recent'
+    ? recentDayGroups.reduce((count, group) => count + group.entries.length + group.costs.length, 0)
+    : activeTab === 'workers'
+      ? (report?.workerTotals?.length ?? 0)
+      : activeTab === 'pourEntries'
+        ? (report?.pourEntries?.length ?? 0)
+        : activeTab === 'payments'
+          ? payments.length
+          : entries.length;
 
   // Formwork supervisors can also submit pour entries; expose their own entries
   // to the manager without mixing them into the formwork daily log.
@@ -239,41 +248,43 @@ export default function SupervisorDetailScreen() {
     ? [{ id: 'recent', label: 'آخر اليوميات' }, { id: 'workers', label: 'الصنايعية' }, { id: 'entries', label: 'كل اليوميات' }, { id: 'pourEntries', label: 'أعمال الصب' }, { id: 'payments', label: 'الدفعات' }]
     : [{ id: 'entries', label: 'اليوميات' }, { id: 'payments', label: 'الدفعات' }];
 
-  return (
-    <View style={[s.container, { backgroundColor: colors.background }]}>
-
-      {/* ── Summary ── */}
-      <View style={[s.summaryCard, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+  const pageHeader = (
+    <>
+      <View style={[s.summaryCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={s.summaryHeading}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={[s.supervisorName, { color: colors.foreground }]} numberOfLines={1}>{name}</Text>
-            <Text style={[s.supervisorType, { color: colors.mutedForeground }]}>{isFormwork ? 'مسؤول الطوبار' : 'مسؤول الصب'}</Text>
+            <Text style={[s.supervisorName, { color: colors.foreground }]} numberOfLines={2}>{name}</Text>
+            <View style={[s.roleBadge, { backgroundColor: colors.primary + '15' }]}>
+              <Text style={[s.supervisorType, { color: colors.primary }]}>{isFormwork ? 'مسؤول الطوبار' : 'مسؤول الصب'}</Text>
+            </View>
           </View>
           {exportMutation.isPending && <ActivityIndicator size="small" color={colors.primary} />}
         </View>
+
         <View style={s.statsRow}>
-          <View style={s.stat}>
-            <Text style={[s.statLabel, { color: colors.mutedForeground }]}>إجمالي المنجز</Text>
+          <View style={[s.stat, { backgroundColor: colors.background }]}>
+            <Text style={[s.statLabel, { color: colors.mutedForeground }]}>إجمالي العمل</Text>
             <Text style={[s.statValue, { color: colors.foreground }]} adjustsFontSizeToFit numberOfLines={2}>{formatJOD(report?.totalWork ?? 0)}</Text>
           </View>
-          <View style={s.stat}>
-            <Text style={[s.statLabel, { color: colors.mutedForeground }]}>المقبوضات</Text>
+          <View style={[s.stat, { backgroundColor: colors.background }]}>
+            <Text style={[s.statLabel, { color: colors.mutedForeground }]}>المدفوع</Text>
             <Text style={[s.statValue, { color: '#10B981' }]} adjustsFontSizeToFit numberOfLines={2}>{formatJOD(report?.totalPaid ?? 0)}</Text>
           </View>
-          <View style={s.stat}>
+          <View style={[s.stat, { backgroundColor: colors.background }]}>
             <Text style={[s.statLabel, { color: colors.mutedForeground }]}>المتبقي</Text>
             <Text style={[s.statValue, { color: (report?.remaining ?? 0) > 0 ? '#EF4444' : colors.mutedForeground }]} adjustsFontSizeToFit numberOfLines={2}>
               {formatJOD(report?.remaining ?? 0)}
             </Text>
           </View>
         </View>
+
         <View style={s.summaryActions}>
-          <Pressable style={[s.exportBtn, { backgroundColor: colors.background, borderColor: colors.border }]}
+          <Pressable accessibilityLabel="تصدير PDF" style={[s.exportBtn, { backgroundColor: colors.background, borderColor: colors.border }]}
             onPress={() => handleExport('pdf' as ExportRequestFormat)} disabled={exportMutation.isPending}>
             <Feather name="file-text" size={15} color={colors.primary} />
             <Text style={[s.exportText, { color: colors.primary }]}>PDF</Text>
           </Pressable>
-          <Pressable style={[s.exportBtn, { backgroundColor: colors.background, borderColor: colors.border }]}
+          <Pressable accessibilityLabel="تصدير Excel" style={[s.exportBtn, { backgroundColor: colors.background, borderColor: colors.border }]}
             onPress={() => handleExport('xlsx' as ExportRequestFormat)} disabled={exportMutation.isPending}>
             <Feather name="grid" size={15} color={colors.primary} />
             <Text style={[s.exportText, { color: colors.primary }]}>Excel</Text>
@@ -287,8 +298,7 @@ export default function SupervisorDetailScreen() {
         </View>
       </View>
 
-      {/* ── Filters ── */}
-      <View style={[s.filterBar, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+      <View style={[s.filterBar, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: filtersExpanded }}
@@ -296,22 +306,26 @@ export default function SupervisorDetailScreen() {
           onPress={() => setFiltersExpanded(value => !value)}>
           <View style={s.filterToggleTitle}>
             <Feather name="sliders" size={16} color={colors.primary} />
-            <Text style={[s.filterToggleText, { color: colors.foreground }]}>تصفية النتائج</Text>
+            <Text style={[s.filterToggleText, { color: colors.foreground }]}>الفلاتر</Text>
             {activeFilterCount > 0 && (
               <View style={[s.filterCount, { backgroundColor: colors.primary }]}>
                 <Text style={[s.filterCountText, { color: colors.primaryForeground }]}>{activeFilterCount}</Text>
               </View>
             )}
           </View>
-          <Feather name={filtersExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.mutedForeground} />
+          <View style={s.filterToggleRight}>
+            {activeFilterCount === 0 && <Text style={[s.filterHint, { color: colors.mutedForeground }]}>المشاريع والتاريخ</Text>}
+            <Feather name={filtersExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.mutedForeground} />
+          </View>
         </Pressable>
         {filtersExpanded && (
-          <>
+          <View style={s.filterContents}>
+            <Text style={[s.filterLabel, { color: colors.mutedForeground }]}>المشروع</Text>
             <FlatList
               horizontal showsHorizontalScrollIndicator={false}
               data={[{ id: undefined as any, name: 'كل المشاريع' }, ...(projects ?? []).map(p => ({ id: p.id, name: p.name }))]}
               keyExtractor={p => p.id != null ? String(p.id) : 'all'}
-              contentContainerStyle={{ gap: 8, paddingVertical: 6 }}
+              contentContainerStyle={s.projectChips}
               renderItem={({ item }) => (
                 <Pressable
                   style={[s.chip, { backgroundColor: filterProjectId === item.id ? colors.primary : colors.background, borderColor: filterProjectId === item.id ? colors.primary : colors.border }]}
@@ -322,11 +336,11 @@ export default function SupervisorDetailScreen() {
             />
             <View style={s.dateRow}>
               <View style={{ flex: 1 }}>
-                <Text style={[s.filterLabel, { color: colors.mutedForeground }]}>من</Text>
+                <Text style={[s.filterLabel, { color: colors.mutedForeground }]}>من تاريخ</Text>
                 <DayPickerDropdown value={filterFrom} onSelect={setFilterFrom} placeholder="تاريخ البداية" onClear={() => setFilterFrom('')} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={[s.filterLabel, { color: colors.mutedForeground }]}>إلى</Text>
+                <Text style={[s.filterLabel, { color: colors.mutedForeground }]}>إلى تاريخ</Text>
                 <DayPickerDropdown value={filterTo} onSelect={setFilterTo} placeholder="تاريخ النهاية" onClear={() => setFilterTo('')} />
               </View>
             </View>
@@ -336,20 +350,30 @@ export default function SupervisorDetailScreen() {
                 <Text style={[s.clearFiltersText, { color: colors.destructive }]}>مسح الفلاتر</Text>
               </Pressable>
             )}
-          </>
+          </View>
         )}
       </View>
 
-      {/* ── Tabs ── */}
+      <View style={s.sectionHeading}>
+        <Text style={[s.sectionTitle, { color: colors.foreground }]}>الحركات المالية</Text>
+        <Text style={[s.sectionHint, { color: colors.mutedForeground }]}>عدد الحركات: {activeMovementCount}</Text>
+      </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabsRow}>
         {TABS.map(tab => (
           <Pressable key={tab.id}
-            style={[s.tab, { backgroundColor: activeTab === tab.id ? colors.primary : colors.card, borderColor: colors.border }]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: activeTab === tab.id }}
+            style={[s.tab, { backgroundColor: activeTab === tab.id ? colors.primary : colors.card, borderColor: activeTab === tab.id ? colors.primary : colors.border }]}
             onPress={() => setActiveTab(tab.id)}>
             <Text style={[s.tabText, { color: activeTab === tab.id ? colors.primaryForeground : colors.foreground }]}>{tab.label}</Text>
           </Pressable>
         ))}
       </ScrollView>
+    </>
+  );
+
+  return (
+    <View style={[s.container, { backgroundColor: colors.background }]}>
 
       {/* ── Tab: الصنايعية (formwork only) ── */}
       {activeTab === 'recent' && (
@@ -358,6 +382,7 @@ export default function SupervisorDetailScreen() {
           data={recentDayGroups}
           keyExtractor={group => group.date}
           contentContainerStyle={s.listContent}
+          ListHeaderComponent={pageHeader}
           onRefresh={refetch}
           refreshing={isRefetching}
           renderItem={({ item: group }) => {
@@ -446,19 +471,24 @@ export default function SupervisorDetailScreen() {
             keyExtractor={w => `w_${w.craftsmanId}`}
             contentContainerStyle={s.listContent}
             onRefresh={refetch} refreshing={isRefetching}
-            ListHeaderComponent={workerTotals.length > 0 ? (
-              <View style={[s.wagesSummary, { backgroundColor: colors.primary + '12', borderColor: colors.primary + '40' }]}>
-                <View style={s.wagesStat}>
-                  <Text style={[s.wagesStatLabel, { color: colors.mutedForeground }]}>إجمالي الأيام</Text>
-                  <Text style={[s.wagesStatValue, { color: colors.foreground }]}>{grandTotalDays} يوم</Text>
-                </View>
-                <View style={[s.wagesDivider, { backgroundColor: colors.border }]} />
-                <View style={s.wagesStat}>
-                  <Text style={[s.wagesStatLabel, { color: colors.mutedForeground }]}>مجموع الأجور</Text>
-                  <Text style={[s.wagesStatValue, { color: colors.primary }]}>{formatJOD(grandTotalAmt)}</Text>
-                </View>
-              </View>
-            ) : null}
+            ListHeaderComponent={
+              <>
+                {pageHeader}
+                {workerTotals.length > 0 && (
+                  <View style={[s.wagesSummary, { backgroundColor: colors.primary + '12', borderColor: colors.primary + '40' }]}>
+                    <View style={s.wagesStat}>
+                      <Text style={[s.wagesStatLabel, { color: colors.mutedForeground }]}>إجمالي الأيام</Text>
+                      <Text style={[s.wagesStatValue, { color: colors.foreground }]}>{grandTotalDays} يوم</Text>
+                    </View>
+                    <View style={[s.wagesDivider, { backgroundColor: colors.border }]} />
+                    <View style={s.wagesStat}>
+                      <Text style={[s.wagesStatLabel, { color: colors.mutedForeground }]}>مجموع الأجور</Text>
+                      <Text style={[s.wagesStatValue, { color: colors.primary }]}>{formatJOD(grandTotalAmt)}</Text>
+                    </View>
+                  </View>
+                )}
+              </>
+            }
             renderItem={({ item }) => {
               const avgWage = item.totalDays > 0 ? item.totalAmount / item.totalDays : 0;
               return (
@@ -492,6 +522,7 @@ export default function SupervisorDetailScreen() {
           data={entries}
           keyExtractor={(e) => `e_${e.id}`}
           contentContainerStyle={s.listContent}
+          ListHeaderComponent={pageHeader}
           onRefresh={refetch} refreshing={isRefetching}
           renderItem={({ item }) => (
             <View style={[s.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -538,21 +569,26 @@ export default function SupervisorDetailScreen() {
           contentContainerStyle={s.listContent}
           onRefresh={refetch}
           refreshing={isRefetching}
-          ListHeaderComponent={(report?.pourEntries?.length ?? 0) > 0 ? (
-            <View style={[s.wagesSummary, { backgroundColor: '#8B5CF612', borderColor: '#8B5CF640' }]}>
-              <View style={s.wagesStat}>
-                <Text style={[s.wagesStatLabel, { color: colors.mutedForeground }]}>عدد إدخالات الصب</Text>
-                <Text style={[s.wagesStatValue, { color: colors.foreground }]}>{report!.pourEntries.length}</Text>
-              </View>
-              <View style={[s.wagesDivider, { backgroundColor: colors.border }]} />
-              <View style={s.wagesStat}>
-                <Text style={[s.wagesStatLabel, { color: colors.mutedForeground }]}>إجمالي أعمال الصب</Text>
-                <Text style={[s.wagesStatValue, { color: '#8B5CF6' }]}>
-                  {formatJOD(report!.pourEntries.reduce((sum, entry) => sum + Number(entry.cost), 0))}
-                </Text>
-              </View>
-            </View>
-          ) : null}
+          ListHeaderComponent={
+            <>
+              {pageHeader}
+              {(report?.pourEntries?.length ?? 0) > 0 && (
+                <View style={[s.wagesSummary, { backgroundColor: '#8B5CF612', borderColor: '#8B5CF640' }]}>
+                  <View style={s.wagesStat}>
+                    <Text style={[s.wagesStatLabel, { color: colors.mutedForeground }]}>عدد إدخالات الصب</Text>
+                    <Text style={[s.wagesStatValue, { color: colors.foreground }]}>{report!.pourEntries.length}</Text>
+                  </View>
+                  <View style={[s.wagesDivider, { backgroundColor: colors.border }]} />
+                  <View style={s.wagesStat}>
+                    <Text style={[s.wagesStatLabel, { color: colors.mutedForeground }]}>إجمالي أعمال الصب</Text>
+                    <Text style={[s.wagesStatValue, { color: '#8B5CF6' }]}>
+                      {formatJOD(report!.pourEntries.reduce((sum, entry) => sum + Number(entry.cost), 0))}
+                    </Text>
+                  </View>
+                </View>
+              )}
+            </>
+          }
           renderItem={({ item }) => (
             <View style={[s.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
@@ -597,21 +633,26 @@ export default function SupervisorDetailScreen() {
           keyExtractor={(p) => `p_${p.id}`}
           contentContainerStyle={s.listContent}
           onRefresh={refetch} refreshing={isRefetching}
-          ListHeaderComponent={payments.length > 0 ? (
-            <View style={[s.wagesSummary, { backgroundColor: '#10B98112', borderColor: '#10B98133' }]}>
-              <View style={s.wagesStat}>
-                <Text style={[s.wagesStatLabel, { color: colors.mutedForeground }]}>عدد الدفعات</Text>
-                <Text style={[s.wagesStatValue, { color: colors.foreground }]}>{payments.length}</Text>
-              </View>
-              <View style={[s.wagesDivider, { backgroundColor: colors.border }]} />
-              <View style={s.wagesStat}>
-                <Text style={[s.wagesStatLabel, { color: colors.mutedForeground }]}>إجمالي المدفوع</Text>
-                <Text style={[s.wagesStatValue, { color: '#10B981' }]}>
-                  {formatJOD(payments.reduce((acc: number, p: any) => acc + p.amount, 0))}
-                </Text>
-              </View>
-            </View>
-          ) : null}
+          ListHeaderComponent={
+            <>
+              {pageHeader}
+              {payments.length > 0 && (
+                <View style={[s.wagesSummary, { backgroundColor: '#10B98112', borderColor: '#10B98133' }]}>
+                  <View style={s.wagesStat}>
+                    <Text style={[s.wagesStatLabel, { color: colors.mutedForeground }]}>عدد الدفعات</Text>
+                    <Text style={[s.wagesStatValue, { color: colors.foreground }]}>{payments.length}</Text>
+                  </View>
+                  <View style={[s.wagesDivider, { backgroundColor: colors.border }]} />
+                  <View style={s.wagesStat}>
+                    <Text style={[s.wagesStatLabel, { color: colors.mutedForeground }]}>إجمالي المدفوع</Text>
+                    <Text style={[s.wagesStatValue, { color: '#10B981' }]}>
+                      {formatJOD(payments.reduce((acc: number, p: any) => acc + p.amount, 0))}
+                    </Text>
+                  </View>
+                </View>
+              )}
+            </>
+          }
           renderItem={({ item }) => (
             <View style={[s.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
@@ -747,36 +788,44 @@ export default function SupervisorDetailScreen() {
 const s = StyleSheet.create({
   center:          { flex: 1, justifyContent: 'center', alignItems: 'center' },
   container:       { flex: 1 },
-  summaryCard:     { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, borderBottomWidth: 1 },
-  summaryHeading:  { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 7 },
-  supervisorName:  { fontFamily: 'Cairo_700Bold', fontSize: 17 },
-  supervisorType:  { fontFamily: 'Cairo_400Regular', fontSize: 11, marginTop: -2 },
-  statsRow:        { flexDirection: 'row', justifyContent: 'space-between', gap: 6, marginBottom: 9 },
-  stat:            { alignItems: 'center', justifyContent: 'center', flex: 1, minWidth: 0, paddingHorizontal: 2 },
-  statLabel:       { fontFamily: 'Cairo_600SemiBold', fontSize: 11, marginBottom: 2, textAlign: 'center' },
-  statValue:       { fontFamily: 'Cairo_700Bold', fontSize: 13, textAlign: 'center', flexShrink: 1 },
+  summaryCard:     { marginHorizontal: 12, marginTop: 12, padding: 14, borderWidth: 1, borderRadius: 16 },
+  summaryHeading:  { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
+  supervisorName:  { fontFamily: 'Cairo_700Bold', fontSize: 18, lineHeight: 26 },
+  roleBadge:       { alignSelf: 'flex-start', paddingHorizontal: 9, paddingVertical: 2, borderRadius: 12, marginTop: 4 },
+  supervisorType:  { fontFamily: 'Cairo_600SemiBold', fontSize: 11 },
+  statsRow:        { flexDirection: 'row', justifyContent: 'space-between', gap: 7, marginBottom: 12 },
+  stat:            { alignItems: 'center', justifyContent: 'center', flex: 1, minWidth: 0, minHeight: 62, paddingHorizontal: 3, paddingVertical: 7, borderRadius: 11 },
+  statLabel:       { fontFamily: 'Cairo_600SemiBold', fontSize: 10, marginBottom: 3, textAlign: 'center' },
+  statValue:       { fontFamily: 'Cairo_700Bold', fontSize: 12, textAlign: 'center', flexShrink: 1, lineHeight: 17 },
   exportRow:       { flexDirection: 'row', gap: 10 },
-  summaryActions:  { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  exportBtn:       { flex: 1, minWidth: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 7, borderWidth: 1, borderRadius: 8 },
+  summaryActions:  { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  exportBtn:       { flex: 1, minWidth: 50, minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 6, borderWidth: 1, borderRadius: 10 },
   exportText:      { fontFamily: 'Cairo_700Bold', fontSize: 12 },
-  filterBar:       { paddingHorizontal: 12, paddingVertical: 5, borderBottomWidth: 1 },
-  filterToggle:    { minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  filterBar:       { marginHorizontal: 12, marginTop: 10, paddingHorizontal: 12, paddingVertical: 5, borderWidth: 1, borderRadius: 14 },
+  filterToggle:    { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   filterToggleTitle:{ flexDirection: 'row', alignItems: 'center', gap: 8 },
   filterToggleText:{ fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
+  filterToggleRight:{ flexDirection: 'row', alignItems: 'center', gap: 8 },
+  filterHint:      { fontFamily: 'Cairo_400Regular', fontSize: 11 },
   filterCount:     { minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   filterCountText: { fontFamily: 'Cairo_700Bold', fontSize: 11 },
+  filterContents:  { paddingBottom: 9 },
+  projectChips:    { gap: 7, paddingTop: 7, paddingBottom: 2 },
   clearFilters:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingTop: 6, paddingBottom: 2 },
   clearFiltersText:{ fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
-  dateRow:         { flexDirection: 'row', gap: 10, marginTop: 10 },
-  filterLabel:     { fontFamily: 'Cairo_600SemiBold', fontSize: 12, marginBottom: 4, textAlign: 'right' },
-  chip:            { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1 },
+  dateRow:         { flexDirection: 'row', gap: 8, marginTop: 8 },
+  filterLabel:     { fontFamily: 'Cairo_600SemiBold', fontSize: 11, marginBottom: 4, textAlign: 'right' },
+  chip:            { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 16, borderWidth: 1 },
   chipText:        { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
-  tabsRow:         { flexDirection: 'row', gap: 7, paddingHorizontal: 12, paddingVertical: 7, alignItems: 'center' },
-  tab:             { minWidth: 90, paddingHorizontal: 12, paddingVertical: 9, alignItems: 'center', borderRadius: 18, borderWidth: 1 },
-  tabText:         { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
+  sectionHeading:  { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 14, paddingTop: 16, paddingBottom: 2 },
+  sectionTitle:    { fontFamily: 'Cairo_700Bold', fontSize: 16 },
+  sectionHint:     { fontFamily: 'Cairo_400Regular', fontSize: 11 },
+  tabsRow:         { flexDirection: 'row', gap: 7, paddingHorizontal: 12, paddingVertical: 8, alignItems: 'center' },
+  tab:             { minHeight: 38, paddingHorizontal: 13, paddingVertical: 7, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1 },
+  tabText:         { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
   flexList:        { flex: 1 },
-  listContent:     { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 28, flexGrow: 1 },
-  card:            { borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 10 },
+  listContent:     { paddingHorizontal: 12, paddingTop: 4, paddingBottom: 28, flexGrow: 1 },
+  card:            { borderWidth: 1, borderRadius: 14, padding: 14, marginBottom: 10 },
   cardTitle:       { fontFamily: 'Cairo_700Bold', fontSize: 15, flex: 1 },
   cardAmount:      { fontFamily: 'Cairo_700Bold', fontSize: 14 },
   actionBtn:       { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1 },
