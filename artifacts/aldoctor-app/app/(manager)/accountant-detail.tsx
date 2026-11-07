@@ -19,7 +19,7 @@ type Transaction = {
   subtitle: string;
   amount: number;
   direction: 'in' | 'out';
-  icon: 'arrow-down-left' | 'shopping-bag' | 'user-check';
+  icon: 'arrow-down-left' | 'shopping-bag' | 'user-check' | 'briefcase' | 'corner-up-left';
 };
 
 const formatJOD = (amount: number) =>
@@ -118,11 +118,29 @@ export default function AccountantDetailScreen() {
     ...(report?.costs ?? []).map((cost) => ({
       id: `cost-${cost.id}`,
       date: cost.date,
-      title: cost.description,
+      title: cost.isReturned ? `استرداد مصروف: ${cost.description}` : cost.description,
       subtitle: cost.projectName || 'مصروف مسجل',
       amount: cost.amount,
+      direction: cost.isReturned ? 'in' as const : 'out' as const,
+      icon: cost.isReturned ? 'corner-up-left' as const : 'shopping-bag' as const,
+    })),
+    ...(report?.supplierPayments ?? []).map((payment) => ({
+      id: `supplier-payment-${payment.id}`,
+      date: payment.date,
+      title: `دفعة للمورد: ${payment.supplierName}`,
+      subtitle: payment.notes || payment.projectName || 'دفعة مورد',
+      amount: payment.amount,
       direction: 'out' as const,
-      icon: 'shopping-bag' as const,
+      icon: 'briefcase' as const,
+    })),
+    ...(report?.employeePayments ?? []).map((payment) => ({
+      id: `employee-payment-${payment.id}`,
+      date: payment.date,
+      title: `راتب الموظف: ${payment.employeeName}`,
+      subtitle: payment.notes || `راتب شهر ${payment.month}`,
+      amount: payment.amount,
+      direction: 'out' as const,
+      icon: 'briefcase' as const,
     })),
   ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()), [report]);
 

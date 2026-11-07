@@ -164,33 +164,57 @@ export default function AccountingScreen() {
     );
   }
 
-  // Build transaction list — payments (manager's) are intentionally excluded;
-  // this portal shows only budgets received and costs entered by the accountant.
+  // Keep the movement list aligned with every amount included in the account
+  // report totals, including salaries and payments to suppliers.
   const allTransactions = [
-    ...(report?.accountantPayments.map(payment => ({
+    ...(report?.accountantPayments ?? []).map(payment => ({
       ...payment,
       type: 'in' as const,
       title: payment.source === 'manager_payment' ? `دفعة للـمحاسب: ${payment.accountantName}` : `مبلغ استلمه: ${payment.accountantName}`,
       amountStr: `+${formatJOD(payment.amount)}`,
       icon: 'arrow-down-left',
       sortDate: new Date(payment.date).getTime(),
-    })) || []),
-    ...(report?.budgets.map(b => ({
+    })),
+    ...(report?.budgets ?? []).map(b => ({
       ...b,
       type: 'in' as const,
       title: 'ميزانية مستلمة',
       amountStr: `+${formatJOD(b.amount)}`,
       icon: 'arrow-down-left',
       sortDate: new Date(b.date).getTime(),
-    })) || []),
-    ...(report?.costs.map(c => ({
+    })),
+    ...(report?.costs ?? []).map(c => ({
       ...c,
-      type: 'out' as const,
-      title: c.description,
-      amountStr: `-${formatJOD(c.amount)}`,
-      icon: 'shopping-bag',
+      type: c.isReturned ? 'in' as const : 'out' as const,
+      title: c.isReturned ? `استرداد مصروف: ${c.description}` : c.description,
+      amountStr: `${c.isReturned ? '+' : '-'}${formatJOD(c.amount)}`,
+      icon: c.isReturned ? 'corner-up-left' : 'shopping-bag',
       sortDate: new Date(c.date).getTime(),
-    })) || []),
+    })),
+    ...(report?.payments ?? []).map(payment => ({
+      ...payment,
+      type: 'out' as const,
+      title: `دفعة لـ ${payment.craftsmanName || payment.payeeUserName || 'مستفيد'}`,
+      amountStr: `-${formatJOD(payment.amount)}`,
+      icon: 'user-check',
+      sortDate: new Date(payment.date).getTime(),
+    })),
+    ...(report?.supplierPayments ?? []).map(payment => ({
+      ...payment,
+      type: 'out' as const,
+      title: `دفعة للمورد: ${payment.supplierName}`,
+      amountStr: `-${formatJOD(payment.amount)}`,
+      icon: 'briefcase',
+      sortDate: new Date(payment.date).getTime(),
+    })),
+    ...(report?.employeePayments ?? []).map(payment => ({
+      ...payment,
+      type: 'out' as const,
+      title: `راتب الموظف: ${payment.employeeName}`,
+      amountStr: `-${formatJOD(payment.amount)}`,
+      icon: 'briefcase',
+      sortDate: new Date(payment.date).getTime(),
+    })),
   ].sort((a, b) => b.sortDate - a.sortDate);
 
   const filteredTransactions = allTransactions.filter(t => {
