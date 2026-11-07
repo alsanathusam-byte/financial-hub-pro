@@ -169,6 +169,7 @@ export default function AccountingScreen() {
   const allTransactions = [
     ...(report?.accountantPayments ?? []).map(payment => ({
       ...payment,
+      transactionKey: `accountant-payment-${payment.id}`,
       type: 'in' as const,
       title: payment.source === 'manager_payment' ? `دفعة للـمحاسب: ${payment.accountantName}` : `مبلغ استلمه: ${payment.accountantName}`,
       amountStr: `+${formatJOD(payment.amount)}`,
@@ -177,6 +178,7 @@ export default function AccountingScreen() {
     })),
     ...(report?.budgets ?? []).map(b => ({
       ...b,
+      transactionKey: `budget-${b.id}`,
       type: 'in' as const,
       title: 'ميزانية مستلمة',
       amountStr: `+${formatJOD(b.amount)}`,
@@ -185,6 +187,7 @@ export default function AccountingScreen() {
     })),
     ...(report?.costs ?? []).map(c => ({
       ...c,
+      transactionKey: `cost-${c.id}`,
       type: c.isReturned ? 'in' as const : 'out' as const,
       title: c.isReturned ? `استرداد مصروف: ${c.description}` : c.description,
       amountStr: `${c.isReturned ? '+' : '-'}${formatJOD(c.amount)}`,
@@ -193,6 +196,7 @@ export default function AccountingScreen() {
     })),
     ...(report?.payments ?? []).map(payment => ({
       ...payment,
+      transactionKey: `payment-${payment.id}`,
       type: 'out' as const,
       title: `دفعة لـ ${payment.craftsmanName || payment.payeeUserName || 'مستفيد'}`,
       amountStr: `-${formatJOD(payment.amount)}`,
@@ -201,6 +205,7 @@ export default function AccountingScreen() {
     })),
     ...(report?.supplierPayments ?? []).map(payment => ({
       ...payment,
+      transactionKey: `supplier-payment-${payment.id}`,
       type: 'out' as const,
       title: `دفعة للمورد: ${payment.supplierName}`,
       amountStr: `-${formatJOD(payment.amount)}`,
@@ -209,6 +214,7 @@ export default function AccountingScreen() {
     })),
     ...(report?.employeePayments ?? []).map(payment => ({
       ...payment,
+      transactionKey: `employee-payment-${payment.id}`,
       type: 'out' as const,
       title: `راتب الموظف: ${payment.employeeName}`,
       amountStr: `-${formatJOD(payment.amount)}`,
@@ -375,7 +381,7 @@ export default function AccountingScreen() {
         /* ── Transactions tabs (all / in / out) ── */
         <FlatList
           data={filteredTransactions}
-          keyExtractor={(item) => `${item.type}_${item.id}`}
+          keyExtractor={(item) => item.transactionKey}
           contentContainerStyle={styles.listContent}
           onRefresh={refetchReport}
           refreshing={isRefetchingReport}
