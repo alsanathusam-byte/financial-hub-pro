@@ -1,6 +1,6 @@
 import { Router, type IRouter, type Response } from "express";
-import { and, eq, ne } from "drizzle-orm";
-import { db, usersTable, userProjectsTable } from "@workspace/db";
+import { and, eq, inArray, ne } from "drizzle-orm";
+import { db, projectsTable, usersTable, userProjectsTable } from "@workspace/db";
 import { CreateUserBody, UpdateUserBody } from "@workspace/api-zod";
 import { hashPassword, requireAuth, requireRole, toApiUser, type AuthedRequest } from "../lib/auth";
 import { addLog } from "../lib/audit";
@@ -35,6 +35,21 @@ router.post("/users", requireAuth, requireRole("manager"), async (req: AuthedReq
   if (!username || !name) {
     res.status(400).json({ message: "الاسم واسم المستخدم مطلوبان" });
     return;
+  }
+  if (parsed.data.role === "site_engineer") {
+    const projectIds = parsed.data.projectIds ?? [];
+    if (projectIds.length === 0) {
+      res.status(400).json({ message: "اختر مشروعًا واحدًا على الأقل لمهندس الموقع" });
+      return;
+    }
+    const activeProjects = await db
+      .select({ id: projectsTable.id })
+      .from(projectsTable)
+      .where(and(inArray(projectsTable.id, projectIds), eq(projectsTable.status, "active")));
+    if (activeProjects.length !== new Set(projectIds).size) {
+      res.status(400).json({ message: "تأكد من اختيار مشاريع نشطة وصالحة لمهندس الموقع" });
+      return;
+    }
   }
   const [existing] = await db
     .select()
@@ -94,6 +109,22 @@ router.patch("/users/:id", requireAuth, requireRole("manager"), async (req: Auth
   if (existingUser.role === "supplier") {
     res.status(403).json({ message: "تُدار حسابات الموردين من شاشة المورد المرتبط" });
     return;
+  }
+  const nextRole = parsed.data.role ?? existingUser.role;
+  if (nextRole === "site_engineer" && (parsed.data.projectIds !== undefined || existingUser.role !== "site_engineer")) {
+    const projectIds = parsed.data.projectIds ?? [];
+    if (projectIds.length === 0) {
+      res.status(400).json({ message: "اختر مشروعًا واحدًا على الأقل لمهندس الموقع" });
+      return;
+    }
+    const activeProjects = await db
+      .select({ id: projectsTable.id })
+      .from(projectsTable)
+      .where(and(inArray(projectsTable.id, projectIds), eq(projectsTable.status, "active")));
+    if (activeProjects.length !== new Set(projectIds).size) {
+      res.status(400).json({ message: "تأكد من اختيار مشاريع نشطة وصالحة لمهندس الموقع" });
+      return;
+    }
   }
   const { password, projectIds, profitMargin, ...rest } = parsed.data;
   const username = rest.username?.trim();

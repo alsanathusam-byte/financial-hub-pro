@@ -115,11 +115,11 @@ router.get(
     if (to) conditions.push(lte(logsTable.createdAt, new Date(`${to}T23:59:59Z`)));
     if (entityType) conditions.push(eq(logsTable.entityType, entityType));
     if (userId) conditions.push(eq(logsTable.userId, userId));
-    if (userRole && ["formwork_supervisor", "pour_supervisor", "accountant"].includes(userRole)) {
+    if (userRole && ["formwork_supervisor", "pour_supervisor", "accountant", "site_engineer"].includes(userRole)) {
       const usersWithRole = await db
         .select({ id: usersTable.id })
         .from(usersTable)
-        .where(eq(usersTable.role, userRole as "formwork_supervisor" | "pour_supervisor" | "accountant"));
+        .where(eq(usersTable.role, userRole as "formwork_supervisor" | "pour_supervisor" | "accountant" | "site_engineer"));
       conditions.push(
         usersWithRole.length > 0
           ? inArray(logsTable.userId, usersWithRole.map((user) => user.id))

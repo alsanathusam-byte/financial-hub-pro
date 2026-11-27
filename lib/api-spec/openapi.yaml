@@ -251,6 +251,74 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProjectSummary"
+  /projects/{id}/site-measurements:
+    get:
+      operationId: listSiteMeasurements
+      tags: [site-engineer]
+      summary: List site measurements for an assigned project
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Saved measurements
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SiteMeasurement"
+    post:
+      operationId: createSiteMeasurement
+      tags: [site-engineer]
+      summary: Save a measurement and optionally add its total as a project cost
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SiteMeasurementInput"
+      responses:
+        "201":
+          description: Measurement saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SiteMeasurement"
+  /site-measurements/{id}:
+    patch:
+      operationId: updateSiteMeasurement
+      tags: [site-engineer]
+      summary: Update an unlinked site measurement
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SiteMeasurementInput"
+      responses:
+        "200":
+          description: Measurement updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SiteMeasurement"
+    delete:
+      operationId: deleteSiteMeasurement
+      tags: [site-engineer]
+      summary: Delete an unlinked site measurement
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Measurement deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
   /projects/{id}/cost-inquiries:
     get:
       operationId: listCostInquiries
@@ -1506,7 +1574,7 @@ paths:
           description: Filter by the role of the user who performed the action
           schema:
             type: string
-            enum: [formwork_supervisor, pour_supervisor, accountant]
+            enum: [formwork_supervisor, pour_supervisor, accountant, site_engineer]
         - $ref: "#/components/parameters/ProjectIdParam"
       responses:
         "200":
@@ -1726,10 +1794,10 @@ components:
       required: [message]
     UserRole:
       type: string
-      enum: [manager, formwork_supervisor, pour_supervisor, accountant, owner, warehouse_keeper, supplier]
+      enum: [manager, formwork_supervisor, pour_supervisor, accountant, owner, warehouse_keeper, site_engineer, supplier]
     ManagedUserRole:
       type: string
-      enum: [manager, formwork_supervisor, pour_supervisor, accountant, owner, warehouse_keeper]
+      enum: [manager, formwork_supervisor, pour_supervisor, accountant, owner, warehouse_keeper, site_engineer]
     LoginRequest:
       type: object
       properties:
@@ -1796,6 +1864,76 @@ components:
           type: array
           items: { type: integer }
         active: { type: boolean }
+    SiteMeasurementRoomInput:
+      type: object
+      properties:
+        roomName: { type: string, minLength: 1, maxLength: 120 }
+        length: { type: number, nullable: true, minimum: 0 }
+        width: { type: number, nullable: true, minimum: 0 }
+        quantity: { type: number, nullable: true, minimum: 0 }
+      required: [roomName]
+    SiteMeasurementExtraInput:
+      type: object
+      properties:
+        description: { type: string, minLength: 1, maxLength: 160 }
+        amount: { type: number, minimum: 0 }
+      required: [description, amount]
+    SiteMeasurementInput:
+      type: object
+      properties:
+        date: { type: string, format: date }
+        trade: { type: string, minLength: 1, maxLength: 100 }
+        title: { type: string, minLength: 1, maxLength: 180 }
+        unit:
+          type: string
+          enum: [m2, linear_meter, piece, lump_sum]
+        unitPrice: { type: number, minimum: 0 }
+        rooms:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/SiteMeasurementRoomInput"
+        extras:
+          type: array
+          items:
+            $ref: "#/components/schemas/SiteMeasurementExtraInput"
+        notes: { type: string, nullable: true, maxLength: 1000 }
+        addToProjectCosts: { type: boolean }
+      required: [date, trade, title, unit, unitPrice, rooms]
+    SiteMeasurementRoom:
+      allOf:
+        - $ref: "#/components/schemas/SiteMeasurementRoomInput"
+        - type: object
+          properties:
+            calculatedQuantity: { type: number }
+          required: [calculatedQuantity]
+    SiteMeasurement:
+      type: object
+      properties:
+        id: { type: integer }
+        projectId: { type: integer }
+        projectName: { type: string }
+        date: { type: string }
+        trade: { type: string }
+        title: { type: string }
+        unit: { type: string }
+        unitPrice: { type: number }
+        rooms:
+          type: array
+          items:
+            $ref: "#/components/schemas/SiteMeasurementRoom"
+        extras:
+          type: array
+          items:
+            $ref: "#/components/schemas/SiteMeasurementExtraInput"
+        notes: { type: string, nullable: true }
+        totalQuantity: { type: number }
+        extrasTotal: { type: number }
+        total: { type: number }
+        costId: { type: integer, nullable: true }
+        createdBy: { type: integer }
+        createdAt: { type: string }
+      required: [id, projectId, projectName, date, trade, title, unit, unitPrice, rooms, extras, notes, totalQuantity, extrasTotal, total, costId, createdBy, createdAt]
     Project:
       type: object
       properties:

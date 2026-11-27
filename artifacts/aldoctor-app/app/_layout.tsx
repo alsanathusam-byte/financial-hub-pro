@@ -71,6 +71,9 @@ function RootLayoutNav() {
         case 'warehouse_keeper':
           router.replace('/(warehouse)');
           break;
+        case 'site_engineer':
+          router.replace('/(site_engineer)');
+          break;
         case 'supplier':
           router.replace('/(supplier)');
           break;
@@ -97,6 +100,7 @@ function RootLayoutNav() {
       <Stack.Screen name="(accountant)" options={{ headerShown: false }} />
       <Stack.Screen name="(owner)" options={{ headerShown: false }} />
       <Stack.Screen name="(warehouse)" options={{ headerShown: false }} />
+      <Stack.Screen name="(site_engineer)" options={{ headerShown: false }} />
       <Stack.Screen name="(supplier)" options={{ headerShown: false }} />
       <Stack.Screen name="(settings)" options={{ presentation: 'modal', headerShown: false }} />
     </Stack>

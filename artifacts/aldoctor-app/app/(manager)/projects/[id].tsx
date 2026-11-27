@@ -11,6 +11,7 @@ import {
   useExportReport, useListCraftsmen, useListUsers, useUpdateUser, useUpdateProject,
   useListCostInquiries, useCreateCostInquiry,
   useListProjectSupplierInvoices,
+  useListSiteMeasurements,
   CostEntry, CostInvoiceGroup, CostItem, FormworkEntry, PourEntry, SupplierPayment,
   SupplierInvoiceSummary,
   ExportRequestReportType, ExportRequestFormat,
@@ -124,6 +125,7 @@ export default function ManagerProjectDetails() {
 
   const { data: summary, isLoading, refetch } = useGetProjectSummary(projectId);
   const { data: pendingSupplierInvoices = [] } = useListProjectSupplierInvoices(projectId);
+  const { data: siteMeasurements = [], isLoading: isLoadingSiteMeasurements } = useListSiteMeasurements(projectId);
   const { data: allCraftsmen } = useListCraftsmen();
   const { data: allUsers }     = useListUsers();
   const { data: inquiries, refetch: refetchInquiries } = useListCostInquiries(projectId);
@@ -1459,6 +1461,41 @@ export default function ManagerProjectDetails() {
               <Text style={[s.laborTotalLabel, { color: colors.mutedForeground }]}>مجموع المصاريف والفواتير</Text>
               <Text style={[s.laborTotalValue, { color: colors.primary }]}>{formatJOD(totalOtherCosts)}</Text>
             </View>
+            <View style={[s.pendingSupplierInvoices, { backgroundColor: colors.card, borderColor: colors.border, marginTop: 14 }]}>
+              <View style={s.pendingSupplierHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[s.pendingSupplierTitle, { color: colors.foreground }]}>قياسات مهندس الموقع</Text>
+                  <Text style={[s.pendingSupplierHint, { color: colors.mutedForeground }]}>
+                    الكميات والأسعار المحسوبة للمشروع، مع بيان القياسات التي أُضيفت للمصاريف.
+                  </Text>
+                </View>
+                <Feather name="grid" size={18} color={colors.primary} />
+              </View>
+              {isLoadingSiteMeasurements ? (
+                <ActivityIndicator color={colors.primary} />
+              ) : siteMeasurements.map((measurement) => (
+                <View key={measurement.id} style={[s.pendingSupplierRow, { borderColor: colors.border }]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[s.pendingSupplierName, { color: colors.foreground }]}>{measurement.trade} · {measurement.title}</Text>
+                    <Text style={[s.pendingSupplierHint, { color: colors.mutedForeground }]}>
+                      {measurement.date} · {measurement.totalQuantity.toFixed(3)} {measurement.unit === 'm2' ? 'م²' : measurement.unit === 'linear_meter' ? 'م طولي' : measurement.unit === 'piece' ? 'قطعة' : 'مقطوعية'} × {formatJOD(measurement.unitPrice)}
+                    </Text>
+                    {measurement.rooms.map((room, index) => (
+                      <Text key={`${measurement.id}-${index}`} style={[s.pendingSupplierHint, { color: colors.mutedForeground }]}>
+                        {room.roomName}: {room.length ?? '—'} × {room.width ?? '—'} = {room.calculatedQuantity.toFixed(3)}
+                      </Text>
+                    ))}
+                    {measurement.costId !== null && (
+                      <Text style={[s.pendingSupplierHint, { color: colors.accent }]}>أُضيف إلى مصاريف المشروع</Text>
+                    )}
+                  </View>
+                  <Text style={[s.pendingSupplierAmount, { color: colors.primary }]}>{formatJOD(measurement.total)}</Text>
+                </View>
+              ))}
+              {!isLoadingSiteMeasurements && siteMeasurements.length === 0 && (
+                <Text style={[s.emptyLaborText, { color: colors.mutedForeground }]}>لا توجد قياسات مدخلة لهذا المشروع.</Text>
+              )}
+            </View>
             {pendingSupplierInvoices.length > 0 ? (
               <View style={[s.pendingSupplierInvoices, { backgroundColor: colors.accent + '0D', borderColor: colors.accent + '55' }]}>
                 <View style={s.pendingSupplierHeader}>
@@ -1494,7 +1531,7 @@ export default function ManagerProjectDetails() {
                 onEdit={() => openEditCost(cost)} onDelete={() => handleDeleteCost(cost)}
                 onAskInquiry={() => { setInquiryCost(cost); setInquiryMessage(''); setInquiryError(null); }}
                 onViewInvoice={() => { setInvoiceImageIndex(0); setViewingInvoiceImages(invoiceUrlsForCost(cost)); }}
-                editable={cost.transferSourceType !== 'formwork_entry' && cost.transferSourceType !== 'pour_entry'} />
+                editable={cost.transferSourceType !== 'formwork_entry' && cost.transferSourceType !== 'pour_entry' && cost.transferSourceType !== 'site_measurement'} />
             ))}
             {otherCosts.length === 0 && (
               <Text style={{ fontFamily: 'Cairo_400Regular', color: colors.mutedForeground, textAlign: 'center', paddingVertical: 32 }}>لا يوجد مصاريف</Text>
@@ -1877,7 +1914,7 @@ export default function ManagerProjectDetails() {
         formatJOD={formatJOD}
         visible={viewingCostDetails !== null}
         onClose={() => setViewingCostDetails(null)}
-        onEdit={() => {
+        onEdit={viewingCostDetails?.transferSourceType === 'site_measurement' ? undefined : () => {
           if (!viewingCostDetails) return;
           const costToEdit = viewingCostDetails;
           setViewingCostDetails(null);

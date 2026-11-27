@@ -81,6 +81,8 @@ import type {
   Project,
   ProjectSummary,
   ReorderProjectsRequest,
+  SiteMeasurement,
+  SiteMeasurementInput,
   SupervisorReport,
   Supplier,
   SupplierAccount,
@@ -1115,6 +1117,298 @@ export function useGetProjectSummary<TData = Awaited<ReturnType<typeof getProjec
 
 
 
+
+export const getListSiteMeasurementsUrl = (id: number,) => {
+
+
+
+
+  return `/api/projects/${id}/site-measurements`
+}
+
+/**
+ * @summary List site measurements for an assigned project
+ */
+export const listSiteMeasurements = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<SiteMeasurement[]> => {
+
+  return customFetch<SiteMeasurement[]>(getListSiteMeasurementsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListSiteMeasurementsQueryKey = (id: number,) => {
+    return [
+    `/api/projects/${id}/site-measurements`
+    ] as const;
+    }
+
+
+export const getListSiteMeasurementsQueryOptions = <TData = Awaited<ReturnType<typeof listSiteMeasurements>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSiteMeasurements>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListSiteMeasurementsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSiteMeasurements>>> = ({ signal }) => listSiteMeasurements(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSiteMeasurements>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListSiteMeasurementsQueryResult = NonNullable<Awaited<ReturnType<typeof listSiteMeasurements>>>
+export type ListSiteMeasurementsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List site measurements for an assigned project
+ */
+
+export function useListSiteMeasurements<TData = Awaited<ReturnType<typeof listSiteMeasurements>>, TError = ErrorType<unknown>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSiteMeasurements>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListSiteMeasurementsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateSiteMeasurementUrl = (id: number,) => {
+
+
+
+
+  return `/api/projects/${id}/site-measurements`
+}
+
+/**
+ * @summary Save a measurement and optionally add its total as a project cost
+ */
+export const createSiteMeasurement = async (id: number,
+    siteMeasurementInput: SiteMeasurementInput, options?: Parameters<typeof customFetch>[1]): Promise<SiteMeasurement> => {
+
+  return customFetch<SiteMeasurement>(getCreateSiteMeasurementUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(siteMeasurementInput)
+  }
+);}
+
+
+
+
+
+export const getCreateSiteMeasurementMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSiteMeasurement>>, TError,{id: number;data: BodyType<SiteMeasurementInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createSiteMeasurement>>, TError,{id: number;data: BodyType<SiteMeasurementInput>}, TContext> => {
+
+const mutationKey = ['createSiteMeasurement'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createSiteMeasurement>>, {id: number;data: BodyType<SiteMeasurementInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  createSiteMeasurement(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateSiteMeasurementMutationResult = NonNullable<Awaited<ReturnType<typeof createSiteMeasurement>>>
+    export type CreateSiteMeasurementMutationBody = BodyType<SiteMeasurementInput>
+    export type CreateSiteMeasurementMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Save a measurement and optionally add its total as a project cost
+ */
+export const useCreateSiteMeasurement = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSiteMeasurement>>, TError,{id: number;data: BodyType<SiteMeasurementInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createSiteMeasurement>>,
+        TError,
+        {id: number;data: BodyType<SiteMeasurementInput>},
+        TContext
+      > => {
+      return useMutation(getCreateSiteMeasurementMutationOptions(options));
+    }
+
+export const getUpdateSiteMeasurementUrl = (id: number,) => {
+
+
+
+
+  return `/api/site-measurements/${id}`
+}
+
+/**
+ * @summary Update an unlinked site measurement
+ */
+export const updateSiteMeasurement = async (id: number,
+    siteMeasurementInput: SiteMeasurementInput, options?: Parameters<typeof customFetch>[1]): Promise<SiteMeasurement> => {
+
+  return customFetch<SiteMeasurement>(getUpdateSiteMeasurementUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(siteMeasurementInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateSiteMeasurementMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSiteMeasurement>>, TError,{id: number;data: BodyType<SiteMeasurementInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateSiteMeasurement>>, TError,{id: number;data: BodyType<SiteMeasurementInput>}, TContext> => {
+
+const mutationKey = ['updateSiteMeasurement'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateSiteMeasurement>>, {id: number;data: BodyType<SiteMeasurementInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateSiteMeasurement(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateSiteMeasurementMutationResult = NonNullable<Awaited<ReturnType<typeof updateSiteMeasurement>>>
+    export type UpdateSiteMeasurementMutationBody = BodyType<SiteMeasurementInput>
+    export type UpdateSiteMeasurementMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Update an unlinked site measurement
+ */
+export const useUpdateSiteMeasurement = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSiteMeasurement>>, TError,{id: number;data: BodyType<SiteMeasurementInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateSiteMeasurement>>,
+        TError,
+        {id: number;data: BodyType<SiteMeasurementInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateSiteMeasurementMutationOptions(options));
+    }
+
+export const getDeleteSiteMeasurementUrl = (id: number,) => {
+
+
+
+
+  return `/api/site-measurements/${id}`
+}
+
+/**
+ * @summary Delete an unlinked site measurement
+ */
+export const deleteSiteMeasurement = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<OkResponse> => {
+
+  return customFetch<OkResponse>(getDeleteSiteMeasurementUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteSiteMeasurementMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSiteMeasurement>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteSiteMeasurement>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['deleteSiteMeasurement'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteSiteMeasurement>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteSiteMeasurement(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteSiteMeasurementMutationResult = NonNullable<Awaited<ReturnType<typeof deleteSiteMeasurement>>>
+
+    export type DeleteSiteMeasurementMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Delete an unlinked site measurement
+ */
+export const useDeleteSiteMeasurement = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSiteMeasurement>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteSiteMeasurement>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getDeleteSiteMeasurementMutationOptions(options));
+    }
 
 export const getListCostInquiriesUrl = (id: number,) => {
 

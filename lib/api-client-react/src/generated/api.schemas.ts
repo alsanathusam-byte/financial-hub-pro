@@ -27,6 +27,7 @@ export const UserRole = {
   accountant: 'accountant',
   owner: 'owner',
   warehouse_keeper: 'warehouse_keeper',
+  site_engineer: 'site_engineer',
   supplier: 'supplier',
 } as const;
 
@@ -40,6 +41,7 @@ export const ManagedUserRole = {
   accountant: 'accountant',
   owner: 'owner',
   warehouse_keeper: 'warehouse_keeper',
+  site_engineer: 'site_engineer',
 } as const;
 
 export interface LoginRequest {
@@ -97,6 +99,87 @@ export interface UpdateUserRequest {
   profitMargin?: number;
   projectIds?: number[];
   active?: boolean;
+}
+
+export interface SiteMeasurementRoomInput {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  roomName: string;
+  /** @minimum 0 */
+  length?: number | null;
+  /** @minimum 0 */
+  width?: number | null;
+  /** @minimum 0 */
+  quantity?: number | null;
+}
+
+export interface SiteMeasurementExtraInput {
+  /**
+     * @minLength 1
+     * @maxLength 160
+     */
+  description: string;
+  /** @minimum 0 */
+  amount: number;
+}
+
+export type SiteMeasurementInputUnit = typeof SiteMeasurementInputUnit[keyof typeof SiteMeasurementInputUnit];
+
+
+export const SiteMeasurementInputUnit = {
+  m2: 'm2',
+  linear_meter: 'linear_meter',
+  piece: 'piece',
+  lump_sum: 'lump_sum',
+} as const;
+
+export interface SiteMeasurementInput {
+  date: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  trade: string;
+  /**
+     * @minLength 1
+     * @maxLength 180
+     */
+  title: string;
+  unit: SiteMeasurementInputUnit;
+  /** @minimum 0 */
+  unitPrice: number;
+  /** @minItems 1 */
+  rooms: SiteMeasurementRoomInput[];
+  extras?: SiteMeasurementExtraInput[];
+  /** @maxLength 1000 */
+  notes?: string | null;
+  addToProjectCosts?: boolean;
+}
+
+export type SiteMeasurementRoom = SiteMeasurementRoomInput & {
+  calculatedQuantity: number;
+};
+
+export interface SiteMeasurement {
+  id: number;
+  projectId: number;
+  projectName: string;
+  date: string;
+  trade: string;
+  title: string;
+  unit: string;
+  unitPrice: number;
+  rooms: SiteMeasurementRoom[];
+  extras: SiteMeasurementExtraInput[];
+  notes: string | null;
+  totalQuantity: number;
+  extrasTotal: number;
+  total: number;
+  costId: number | null;
+  createdBy: number;
+  createdAt: string;
 }
 
 export type ProjectStatus = typeof ProjectStatus[keyof typeof ProjectStatus];
@@ -1399,6 +1482,7 @@ export const ListLogsUserRole = {
   formwork_supervisor: 'formwork_supervisor',
   pour_supervisor: 'pour_supervisor',
   accountant: 'accountant',
+  site_engineer: 'site_engineer',
 } as const;
 
 export type ListActivityFeedParams = {

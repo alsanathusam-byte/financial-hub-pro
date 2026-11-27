@@ -45,6 +45,7 @@ export default function UsersScreen() {
       case 'accountant': return 'محاسب';
       case 'owner': return 'المالك';
       case 'warehouse_keeper': return 'أمين المستودع';
+      case 'site_engineer': return 'مسؤول مهندس موقع';
       default: return role;
     }
   };
@@ -127,7 +128,7 @@ export default function UsersScreen() {
       }
       data.profitMargin = margin;
     }
-    if (editingUser.role === 'warehouse_keeper') {
+    if (editingUser.role === 'warehouse_keeper' || editingUser.role === 'site_engineer') {
       data.projectIds = editProjectIds;
     }
 
@@ -158,6 +159,11 @@ export default function UsersScreen() {
       return;
     }
 
+    if (newRole === 'site_engineer' && newProjectIds.length === 0) {
+      setError('اختر مشروعًا واحدًا على الأقل لمهندس الموقع');
+      return;
+    }
+
     createUserMutation.mutate(
       { 
         data: { 
@@ -166,7 +172,7 @@ export default function UsersScreen() {
           name: newName, 
            role: newRole,
            ...(newRole === 'owner' ? { profitMargin: Number(newProfitMargin) || 0 } : {}),
-            ...(newRole === 'warehouse_keeper' ? { projectIds: newProjectIds } : {}),
+             ...(['warehouse_keeper', 'site_engineer'].includes(newRole) ? { projectIds: newProjectIds } : {}),
         } 
       },
       {
@@ -316,7 +322,7 @@ export default function UsersScreen() {
           <View style={styles.inputGroup}>
             <Text style={[styles.label, { color: colors.foreground }]}>الدور / الصلاحية</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-               {['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper'].map((role) => (
+                {['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper', 'site_engineer'].map((role) => (
                 <Pressable
                   key={role}
                   style={[
@@ -326,7 +332,11 @@ export default function UsersScreen() {
                       borderColor: newRole === role ? colors.primary : colors.border
                     }
                   ]}
-                  onPress={() => setNewRole(role as ManagedUserRole)}
+                  onPress={() => {
+                    const nextRole = role as ManagedUserRole;
+                    setNewRole(nextRole);
+                    if (!['warehouse_keeper', 'site_engineer'].includes(nextRole)) setNewProjectIds([]);
+                  }}
                 >
                   <Text style={[
                     styles.roleChipText,
@@ -355,12 +365,14 @@ export default function UsersScreen() {
             </View>
           )}
 
-          {newRole === 'warehouse_keeper' && (
+          {['warehouse_keeper', 'site_engineer'].includes(newRole) && (
             <ProjectAssignment
-              projects={projects ?? []}
+              projects={newRole === 'site_engineer' ? (projects ?? []).filter((project) => project.status === 'active') : projects ?? []}
               selected={newProjectIds}
               onChange={setNewProjectIds}
               colors={colors}
+              label={newRole === 'site_engineer' ? 'المشاريع المسموحة لمهندس الموقع' : 'المشاريع المسموحة لأمين المستودع'}
+              helper={newRole === 'site_engineer' ? 'سيظهر للمهندس ويستطيع إدخال المصاريف والقياسات في المشاريع المحددة فقط.' : 'اختر المشاريع التي يستطيع صرف المواد إليها.'}
             />
           )}
 
@@ -443,12 +455,14 @@ export default function UsersScreen() {
             </View>
           )}
 
-          {editingUser?.role === 'warehouse_keeper' && (
+          {editingUser && ['warehouse_keeper', 'site_engineer'].includes(editingUser.role) && (
             <ProjectAssignment
-              projects={projects ?? []}
+              projects={editingUser.role === 'site_engineer' ? (projects ?? []).filter((project) => project.status === 'active') : projects ?? []}
               selected={editProjectIds}
               onChange={setEditProjectIds}
               colors={colors}
+              label={editingUser.role === 'site_engineer' ? 'المشاريع المسموحة لمهندس الموقع' : 'المشاريع المسموحة لأمين المستودع'}
+              helper={editingUser.role === 'site_engineer' ? 'المهندس يستطيع العمل على المشاريع المحددة فقط.' : 'اختر المشاريع التي يستطيع صرف المواد إليها.'}
             />
           )}
 
@@ -476,16 +490,20 @@ function ProjectAssignment({
   selected,
   onChange,
   colors,
+  label = 'المشاريع المسموحة',
+  helper = 'اختر المشاريع التي يستطيع المستخدم العمل عليها.',
 }: {
   projects: Array<{ id: number; name: string }>;
   selected: number[];
   onChange: (ids: number[]) => void;
   colors: ReturnType<typeof useColors>;
+  label?: string;
+  helper?: string;
 }) {
   return (
     <View style={styles.inputGroup}>
-      <Text style={[styles.label, { color: colors.foreground }]}>المشاريع المسموحة لأمين المستودع</Text>
-      <Text style={[styles.helperText, { color: colors.mutedForeground }]}>اختر المشاريع التي يستطيع صرف المواد إليها.</Text>
+      <Text style={[styles.label, { color: colors.foreground }]}>{label}</Text>
+      <Text style={[styles.helperText, { color: colors.mutedForeground }]}>{helper}</Text>
       <View style={styles.projectGrid}>
         {projects.map((project) => {
           const isSelected = selected.includes(project.id);

@@ -35,7 +35,7 @@ export const LoginResponse = zod.object({
   "id": zod.int(),
   "username": zod.string(),
   "name": zod.string(),
-  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper', 'supplier']),
+  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper', 'site_engineer', 'supplier']),
   "profitMargin": zod.number().min(loginResponseUserProfitMarginMin).max(loginResponseUserProfitMarginMax).describe('Owner profit margin percentage'),
   "projectIds": zod.array(zod.int()).describe('For owners, the projects they can view'),
   "supplierId": zod.int().nullable(),
@@ -57,7 +57,7 @@ export const GetMeResponse = zod.object({
   "id": zod.int(),
   "username": zod.string(),
   "name": zod.string(),
-  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper', 'supplier']),
+  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper', 'site_engineer', 'supplier']),
   "profitMargin": zod.number().min(getMeResponseProfitMarginMin).max(getMeResponseProfitMarginMax).describe('Owner profit margin percentage'),
   "projectIds": zod.array(zod.int()).describe('For owners, the projects they can view'),
   "supplierId": zod.int().nullable(),
@@ -95,7 +95,7 @@ export const ListUsersResponseItem = zod.object({
   "id": zod.int(),
   "username": zod.string(),
   "name": zod.string(),
-  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper', 'supplier']),
+  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper', 'site_engineer', 'supplier']),
   "profitMargin": zod.number().min(listUsersResponseProfitMarginMin).max(listUsersResponseProfitMarginMax).describe('Owner profit margin percentage'),
   "projectIds": zod.array(zod.int()).describe('For owners, the projects they can view'),
   "supplierId": zod.int().nullable(),
@@ -119,7 +119,7 @@ export const CreateUserBody = zod.object({
   "username": zod.string(),
   "password": zod.string().min(createUserBodyPasswordMin),
   "name": zod.string(),
-  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper']),
+  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper', 'site_engineer']),
   "profitMargin": zod.number().min(createUserBodyProfitMarginMin).max(createUserBodyProfitMarginMax).optional(),
   "projectIds": zod.array(zod.int()).optional()
 })
@@ -133,7 +133,7 @@ export const CreateUserResponse = zod.object({
   "id": zod.int(),
   "username": zod.string(),
   "name": zod.string(),
-  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper', 'supplier']),
+  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper', 'site_engineer', 'supplier']),
   "profitMargin": zod.number().min(createUserResponseProfitMarginMin).max(createUserResponseProfitMarginMax).describe('Owner profit margin percentage'),
   "projectIds": zod.array(zod.int()).describe('For owners, the projects they can view'),
   "supplierId": zod.int().nullable(),
@@ -160,7 +160,7 @@ export const UpdateUserBody = zod.object({
   "username": zod.string().optional(),
   "password": zod.string().min(updateUserBodyPasswordMin).optional(),
   "name": zod.string().optional(),
-  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper']).optional(),
+  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper', 'site_engineer']).optional(),
   "profitMargin": zod.number().min(updateUserBodyProfitMarginMin).max(updateUserBodyProfitMarginMax).optional(),
   "projectIds": zod.array(zod.int()).optional(),
   "active": zod.boolean().optional()
@@ -175,7 +175,7 @@ export const UpdateUserResponse = zod.object({
   "id": zod.int(),
   "username": zod.string(),
   "name": zod.string(),
-  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper', 'supplier']),
+  "role": zod.enum(['manager', 'formwork_supervisor', 'pour_supervisor', 'accountant', 'owner', 'warehouse_keeper', 'site_engineer', 'supplier']),
   "profitMargin": zod.number().min(updateUserResponseProfitMarginMin).max(updateUserResponseProfitMarginMax).describe('Owner profit margin percentage'),
   "projectIds": zod.array(zod.int()).describe('For owners, the projects they can view'),
   "supplierId": zod.int().nullable(),
@@ -430,6 +430,261 @@ export const GetProjectSummaryResponse = zod.object({
   "createdByName": zod.string(),
   "createdAt": zod.string()
 }))
+})
+
+
+/**
+ * @summary List site measurements for an assigned project
+ */
+export const ListSiteMeasurementsParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const listSiteMeasurementsResponseRoomsItemOneRoomNameMax = 120;
+
+export const listSiteMeasurementsResponseRoomsItemOneLengthMin = 0;
+
+export const listSiteMeasurementsResponseRoomsItemOneWidthMin = 0;
+
+export const listSiteMeasurementsResponseRoomsItemOneQuantityMin = 0;
+
+export const listSiteMeasurementsResponseExtrasItemDescriptionMax = 160;
+
+export const listSiteMeasurementsResponseExtrasItemAmountMin = 0;
+
+
+
+export const ListSiteMeasurementsResponseItem = zod.object({
+  "id": zod.int(),
+  "projectId": zod.int(),
+  "projectName": zod.string(),
+  "date": zod.string(),
+  "trade": zod.string(),
+  "title": zod.string(),
+  "unit": zod.string(),
+  "unitPrice": zod.number(),
+  "rooms": zod.array(zod.object({
+  "roomName": zod.string().min(1).max(listSiteMeasurementsResponseRoomsItemOneRoomNameMax),
+  "length": zod.number().min(listSiteMeasurementsResponseRoomsItemOneLengthMin).nullish(),
+  "width": zod.number().min(listSiteMeasurementsResponseRoomsItemOneWidthMin).nullish(),
+  "quantity": zod.number().min(listSiteMeasurementsResponseRoomsItemOneQuantityMin).nullish()
+}).and(zod.object({
+  "calculatedQuantity": zod.number()
+}))),
+  "extras": zod.array(zod.object({
+  "description": zod.string().min(1).max(listSiteMeasurementsResponseExtrasItemDescriptionMax),
+  "amount": zod.number().min(listSiteMeasurementsResponseExtrasItemAmountMin)
+})),
+  "notes": zod.string().nullable(),
+  "totalQuantity": zod.number(),
+  "extrasTotal": zod.number(),
+  "total": zod.number(),
+  "costId": zod.int().nullable(),
+  "createdBy": zod.int(),
+  "createdAt": zod.string()
+})
+export const ListSiteMeasurementsResponse = zod.array(ListSiteMeasurementsResponseItem)
+
+
+/**
+ * @summary Save a measurement and optionally add its total as a project cost
+ */
+export const CreateSiteMeasurementParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const createSiteMeasurementBodyTradeMax = 100;
+
+export const createSiteMeasurementBodyTitleMax = 180;
+
+export const createSiteMeasurementBodyUnitPriceMin = 0;
+
+export const createSiteMeasurementBodyRoomsItemRoomNameMax = 120;
+
+export const createSiteMeasurementBodyRoomsItemLengthMin = 0;
+
+export const createSiteMeasurementBodyRoomsItemWidthMin = 0;
+
+export const createSiteMeasurementBodyRoomsItemQuantityMin = 0;
+
+
+export const createSiteMeasurementBodyExtrasItemDescriptionMax = 160;
+
+export const createSiteMeasurementBodyExtrasItemAmountMin = 0;
+
+export const createSiteMeasurementBodyNotesMax = 1000;
+
+
+
+export const CreateSiteMeasurementBody = zod.object({
+  "date": zod.coerce.date(),
+  "trade": zod.string().min(1).max(createSiteMeasurementBodyTradeMax),
+  "title": zod.string().min(1).max(createSiteMeasurementBodyTitleMax),
+  "unit": zod.enum(['m2', 'linear_meter', 'piece', 'lump_sum']),
+  "unitPrice": zod.number().min(createSiteMeasurementBodyUnitPriceMin),
+  "rooms": zod.array(zod.object({
+  "roomName": zod.string().min(1).max(createSiteMeasurementBodyRoomsItemRoomNameMax),
+  "length": zod.number().min(createSiteMeasurementBodyRoomsItemLengthMin).nullish(),
+  "width": zod.number().min(createSiteMeasurementBodyRoomsItemWidthMin).nullish(),
+  "quantity": zod.number().min(createSiteMeasurementBodyRoomsItemQuantityMin).nullish()
+})).min(1),
+  "extras": zod.array(zod.object({
+  "description": zod.string().min(1).max(createSiteMeasurementBodyExtrasItemDescriptionMax),
+  "amount": zod.number().min(createSiteMeasurementBodyExtrasItemAmountMin)
+})).optional(),
+  "notes": zod.string().max(createSiteMeasurementBodyNotesMax).nullish(),
+  "addToProjectCosts": zod.boolean().optional()
+})
+
+export const createSiteMeasurementResponseRoomsItemOneRoomNameMax = 120;
+
+export const createSiteMeasurementResponseRoomsItemOneLengthMin = 0;
+
+export const createSiteMeasurementResponseRoomsItemOneWidthMin = 0;
+
+export const createSiteMeasurementResponseRoomsItemOneQuantityMin = 0;
+
+export const createSiteMeasurementResponseExtrasItemDescriptionMax = 160;
+
+export const createSiteMeasurementResponseExtrasItemAmountMin = 0;
+
+
+
+export const CreateSiteMeasurementResponse = zod.object({
+  "id": zod.int(),
+  "projectId": zod.int(),
+  "projectName": zod.string(),
+  "date": zod.string(),
+  "trade": zod.string(),
+  "title": zod.string(),
+  "unit": zod.string(),
+  "unitPrice": zod.number(),
+  "rooms": zod.array(zod.object({
+  "roomName": zod.string().min(1).max(createSiteMeasurementResponseRoomsItemOneRoomNameMax),
+  "length": zod.number().min(createSiteMeasurementResponseRoomsItemOneLengthMin).nullish(),
+  "width": zod.number().min(createSiteMeasurementResponseRoomsItemOneWidthMin).nullish(),
+  "quantity": zod.number().min(createSiteMeasurementResponseRoomsItemOneQuantityMin).nullish()
+}).and(zod.object({
+  "calculatedQuantity": zod.number()
+}))),
+  "extras": zod.array(zod.object({
+  "description": zod.string().min(1).max(createSiteMeasurementResponseExtrasItemDescriptionMax),
+  "amount": zod.number().min(createSiteMeasurementResponseExtrasItemAmountMin)
+})),
+  "notes": zod.string().nullable(),
+  "totalQuantity": zod.number(),
+  "extrasTotal": zod.number(),
+  "total": zod.number(),
+  "costId": zod.int().nullable(),
+  "createdBy": zod.int(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Update an unlinked site measurement
+ */
+export const UpdateSiteMeasurementParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const updateSiteMeasurementBodyTradeMax = 100;
+
+export const updateSiteMeasurementBodyTitleMax = 180;
+
+export const updateSiteMeasurementBodyUnitPriceMin = 0;
+
+export const updateSiteMeasurementBodyRoomsItemRoomNameMax = 120;
+
+export const updateSiteMeasurementBodyRoomsItemLengthMin = 0;
+
+export const updateSiteMeasurementBodyRoomsItemWidthMin = 0;
+
+export const updateSiteMeasurementBodyRoomsItemQuantityMin = 0;
+
+
+export const updateSiteMeasurementBodyExtrasItemDescriptionMax = 160;
+
+export const updateSiteMeasurementBodyExtrasItemAmountMin = 0;
+
+export const updateSiteMeasurementBodyNotesMax = 1000;
+
+
+
+export const UpdateSiteMeasurementBody = zod.object({
+  "date": zod.coerce.date(),
+  "trade": zod.string().min(1).max(updateSiteMeasurementBodyTradeMax),
+  "title": zod.string().min(1).max(updateSiteMeasurementBodyTitleMax),
+  "unit": zod.enum(['m2', 'linear_meter', 'piece', 'lump_sum']),
+  "unitPrice": zod.number().min(updateSiteMeasurementBodyUnitPriceMin),
+  "rooms": zod.array(zod.object({
+  "roomName": zod.string().min(1).max(updateSiteMeasurementBodyRoomsItemRoomNameMax),
+  "length": zod.number().min(updateSiteMeasurementBodyRoomsItemLengthMin).nullish(),
+  "width": zod.number().min(updateSiteMeasurementBodyRoomsItemWidthMin).nullish(),
+  "quantity": zod.number().min(updateSiteMeasurementBodyRoomsItemQuantityMin).nullish()
+})).min(1),
+  "extras": zod.array(zod.object({
+  "description": zod.string().min(1).max(updateSiteMeasurementBodyExtrasItemDescriptionMax),
+  "amount": zod.number().min(updateSiteMeasurementBodyExtrasItemAmountMin)
+})).optional(),
+  "notes": zod.string().max(updateSiteMeasurementBodyNotesMax).nullish(),
+  "addToProjectCosts": zod.boolean().optional()
+})
+
+export const updateSiteMeasurementResponseRoomsItemOneRoomNameMax = 120;
+
+export const updateSiteMeasurementResponseRoomsItemOneLengthMin = 0;
+
+export const updateSiteMeasurementResponseRoomsItemOneWidthMin = 0;
+
+export const updateSiteMeasurementResponseRoomsItemOneQuantityMin = 0;
+
+export const updateSiteMeasurementResponseExtrasItemDescriptionMax = 160;
+
+export const updateSiteMeasurementResponseExtrasItemAmountMin = 0;
+
+
+
+export const UpdateSiteMeasurementResponse = zod.object({
+  "id": zod.int(),
+  "projectId": zod.int(),
+  "projectName": zod.string(),
+  "date": zod.string(),
+  "trade": zod.string(),
+  "title": zod.string(),
+  "unit": zod.string(),
+  "unitPrice": zod.number(),
+  "rooms": zod.array(zod.object({
+  "roomName": zod.string().min(1).max(updateSiteMeasurementResponseRoomsItemOneRoomNameMax),
+  "length": zod.number().min(updateSiteMeasurementResponseRoomsItemOneLengthMin).nullish(),
+  "width": zod.number().min(updateSiteMeasurementResponseRoomsItemOneWidthMin).nullish(),
+  "quantity": zod.number().min(updateSiteMeasurementResponseRoomsItemOneQuantityMin).nullish()
+}).and(zod.object({
+  "calculatedQuantity": zod.number()
+}))),
+  "extras": zod.array(zod.object({
+  "description": zod.string().min(1).max(updateSiteMeasurementResponseExtrasItemDescriptionMax),
+  "amount": zod.number().min(updateSiteMeasurementResponseExtrasItemAmountMin)
+})),
+  "notes": zod.string().nullable(),
+  "totalQuantity": zod.number(),
+  "extrasTotal": zod.number(),
+  "total": zod.number(),
+  "costId": zod.int().nullable(),
+  "createdBy": zod.int(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Delete an unlinked site measurement
+ */
+export const DeleteSiteMeasurementParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const DeleteSiteMeasurementResponse = zod.object({
+  "ok": zod.boolean()
 })
 
 
@@ -2982,7 +3237,7 @@ export const ListLogsQueryParams = zod.object({
   "to": zod.date().optional(),
   "entityType": zod.coerce.string().optional(),
   "userId": zod.coerce.number().int().optional(),
-  "userRole": zod.enum(['formwork_supervisor', 'pour_supervisor', 'accountant']).optional().describe('Filter by the role of the user who performed the action'),
+  "userRole": zod.enum(['formwork_supervisor', 'pour_supervisor', 'accountant', 'site_engineer']).optional().describe('Filter by the role of the user who performed the action'),
   "projectId": zod.coerce.number().int().optional()
 })
 

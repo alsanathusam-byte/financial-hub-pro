@@ -13,6 +13,7 @@ const ROLE_FILTERS: { value: ListLogsUserRole | undefined; label: string }[] = [
   { value: 'formwork_supervisor', label: 'مسؤول الطوبار' },
   { value: 'pour_supervisor', label: 'مسؤول الصب' },
   { value: 'accountant', label: 'المحاسب' },
+  { value: 'site_engineer', label: 'مهندس الموقع' },
 ];
 
 function extractAmount(description: string): string | null {

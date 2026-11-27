@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Response } from "express";
-import { and, eq, gte, lte, desc, isNull, ne, sql, type SQL } from "drizzle-orm";
+import { and, eq, gte, lte, desc, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import {
   accountantPaymentsTable,
   craftsmenTable,
@@ -8,6 +8,7 @@ import {
   budgetsTable,
   formworkEntriesTable,
   paymentsTable,
+  projectsTable,
   suppliersTable,
   pourEntriesTable,
   usersTable,
@@ -25,7 +26,7 @@ import {
   TransferProjectCostBody,
   UpdatePaymentBody,
 } from "@workspace/api-zod";
-import { requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
+import { getUserProjectIds, requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
 import { addLog } from "../lib/audit";
 import {
   compressInvoiceImage,
@@ -671,9 +672,8 @@ function rangeFilters(
   return conditions;
 }
 
-// All methods open to manager, accountant, formwork_supervisor.
-// For PATCH/DELETE, formwork_supervisor may only modify their own records (checked per-handler).
-router.use("/costs", requireAuth, requireRole("manager", "accountant", "formwork_supervisor"));
+// Engineers can add project costs within assigned projects and only manage their own entries.
+router.use("/costs", requireAuth, requireRole("manager", "accountant", "formwork_supervisor", "site_engineer"));
 router.use("/budgets", requireAuth, requireRole("manager", "accountant"));
 router.use("/accountant-payments", requireAuth, requireRole("manager", "accountant"));
 router.use("/payments", requireAuth, requireRole("manager", "accountant"));
@@ -854,6 +854,14 @@ router.get("/costs", async (req: AuthedRequest, res: Response): Promise<void> =>
   const conditions = rangeFilters(req, costsTable);
   const projectId = req.query["projectId"] ? Number(req.query["projectId"]) : undefined;
   if (projectId) conditions.push(eq(costsTable.projectId, projectId));
+  if (req.user!.role === "site_engineer") {
+    const assignedProjectIds = await getUserProjectIds(req.user!.id);
+    if (assignedProjectIds.length === 0) {
+      res.json([]);
+      return;
+    }
+    conditions.push(inArray(costsTable.projectId, assignedProjectIds), eq(costsTable.createdBy, req.user!.id));
+  }
   const rows = await db
     .select()
     .from(costsTable)
@@ -870,6 +878,17 @@ router.post("/costs", async (req: AuthedRequest, res: Response): Promise<void> =
     return;
   }
   const d = parsed.data;
+  if (req.user!.role === "site_engineer") {
+    const assignedProjectIds = await getUserProjectIds(req.user!.id);
+    const [project] = await db
+      .select({ id: projectsTable.id, status: projectsTable.status })
+      .from(projectsTable)
+      .where(eq(projectsTable.id, d.projectId));
+    if (!project || project.status === "archived" || !assignedProjectIds.includes(d.projectId)) {
+      res.status(403).json({ message: "لا يمكنك إدخال مصروف على هذا المشروع" });
+      return;
+    }
+  }
   if (d.isReturned !== undefined && req.user!.role !== "manager") {
     res.status(403).json({ message: "تحديد المصروف كمرتجع متاح للمدير فقط" });
     return;
@@ -951,24 +970,35 @@ router.patch("/costs/:id", async (req: AuthedRequest, res: Response): Promise<vo
     res.status(400).json({ message: "بيانات غير صالحة" });
     return;
   }
-  // Fetch the record first to verify ownership for formwork_supervisor
+  // Fetch the record first to verify ownership for restricted users.
   const [existing] = await db.select().from(costsTable).where(eq(costsTable.id, id));
   if (!existing) {
     res.status(404).json({ message: "غير موجود" });
     return;
   }
   if (
-    (req.user!.role === "formwork_supervisor" || req.user!.role === "accountant") &&
+    (req.user!.role === "formwork_supervisor" || req.user!.role === "accountant" || req.user!.role === "site_engineer") &&
     existing.createdBy !== req.user!.id
   ) {
     res.status(403).json({ message: "غير مصرح — يمكنك فقط تعديل مدخلاتك" });
     return;
   }
-  if (existing.transferSourceType === "formwork_entry" || existing.transferSourceType === "pour_entry") {
-    res.status(409).json({ message: "لا يمكن تعديل تكلفة تم إنشاؤها من سجل طوبار أو صب منقول" });
+  if (req.user!.role === "site_engineer" && !(await getUserProjectIds(req.user!.id)).includes(existing.projectId)) {
+    res.status(403).json({ message: "لم يعد هذا المشروع مخصصًا لك" });
+    return;
+  }
+  if (existing.transferSourceType === "formwork_entry" || existing.transferSourceType === "pour_entry" || existing.transferSourceType === "site_measurement") {
+    res.status(409).json({ message: "لا يمكن تعديل تكلفة مرتبطة بسجل قياس أو عمل محفوظ" });
     return;
   }
   const d = parsed.data;
+  if (req.user!.role === "site_engineer") {
+    const assignedProjectIds = await getUserProjectIds(req.user!.id);
+    if (!assignedProjectIds.includes(d.projectId ?? existing.projectId)) {
+      res.status(403).json({ message: "لا يمكنك نقل المصروف إلى مشروع غير مخصص لك" });
+      return;
+    }
+  }
   if (d.isReturned !== undefined && req.user!.role !== "manager") {
     res.status(403).json({ message: "تحديد المصروف كمرتجع متاح للمدير فقط" });
     return;
@@ -1043,21 +1073,25 @@ router.delete("/costs/:id", async (req: AuthedRequest, res: Response): Promise<v
     res.status(400).json({ message: "معرف غير صالح" });
     return;
   }
-  // Fetch first to verify ownership for formwork_supervisor
+  // Fetch first to verify ownership for restricted users.
   const [existing] = await db.select().from(costsTable).where(eq(costsTable.id, id));
   if (!existing) {
     res.status(404).json({ message: "غير موجود" });
     return;
   }
   if (
-    (req.user!.role === "formwork_supervisor" || req.user!.role === "accountant") &&
+    (req.user!.role === "formwork_supervisor" || req.user!.role === "accountant" || req.user!.role === "site_engineer") &&
     existing.createdBy !== req.user!.id
   ) {
     res.status(403).json({ message: "غير مصرح — يمكنك فقط حذف مدخلاتك" });
     return;
   }
-  if (existing.transferSourceType === "formwork_entry" || existing.transferSourceType === "pour_entry") {
-    res.status(409).json({ message: "لا يمكن حذف تكلفة تم إنشاؤها من سجل طوبار أو صب منقول" });
+  if (req.user!.role === "site_engineer" && !(await getUserProjectIds(req.user!.id)).includes(existing.projectId)) {
+    res.status(403).json({ message: "لم يعد هذا المشروع مخصصًا لك" });
+    return;
+  }
+  if (existing.transferSourceType === "formwork_entry" || existing.transferSourceType === "pour_entry" || existing.transferSourceType === "site_measurement") {
+    res.status(409).json({ message: "لا يمكن حذف تكلفة مرتبطة بسجل قياس أو عمل محفوظ" });
     return;
   }
   let linkedIssueId: number | null = null;

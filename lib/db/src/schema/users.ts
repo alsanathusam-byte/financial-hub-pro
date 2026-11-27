@@ -7,7 +7,7 @@ export const usersTable = pgTable("users", {
   username: text("username").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
   name: text("name").notNull(),
-  role: text("role").notNull(), // manager | formwork_supervisor | pour_supervisor | accountant | owner | warehouse_keeper | supplier
+  role: text("role").notNull(), // manager | formwork_supervisor | pour_supervisor | accountant | owner | warehouse_keeper | site_engineer | supplier
   profitMargin: numeric("profit_margin", { precision: 5, scale: 2 }).notNull().default("0"),
   active: boolean("active").notNull().default(true),
   supplierId: integer("supplier_id"),

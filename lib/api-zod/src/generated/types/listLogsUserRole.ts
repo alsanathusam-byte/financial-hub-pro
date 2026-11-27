@@ -13,4 +13,5 @@ export const ListLogsUserRole = {
   formwork_supervisor: 'formwork_supervisor',
   pour_supervisor: 'pour_supervisor',
   accountant: 'accountant',
+  site_engineer: 'site_engineer',
 } as const;

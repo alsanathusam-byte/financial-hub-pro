@@ -80,6 +80,7 @@ export default function SettingsScreen() {
       case 'pour_supervisor': return 'مسؤول الصب';
       case 'accountant': return 'محاسب';
       case 'owner': return 'المالك';
+      case 'site_engineer': return 'مسؤول مهندس موقع';
       default: return 'مستخدم';
     }
   };
