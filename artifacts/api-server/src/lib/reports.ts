@@ -229,9 +229,12 @@ export async function buildAccountantReport(
   const totalReceived =
     budgets.reduce((s, b) => s + Number(b.amount), 0) +
     accountantPayments.reduce((s, payment) => s + Number(payment.amount), 0);
+  const accountCosts = filters.userId
+    ? costs.filter((cost) => cost.affectsAccountBalance)
+    : costs;
   const totalSpent =
     payments.reduce((s, p) => s + Number(p.amount), 0) +
-    costs.reduce((s, c) => s + signedCostAmount(c), 0) +
+    accountCosts.reduce((s, c) => s + signedCostAmount(c), 0) +
     supplierPayments.reduce((s, payment) => s + Number(payment.amount), 0) +
     employeePayments.reduce((s, { payment }) => s + Number(payment.amount), 0);
 

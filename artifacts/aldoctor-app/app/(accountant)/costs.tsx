@@ -15,7 +15,12 @@ import {
   CostEntry,
 } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
-import { getGetAccountantReportQueryKey, getListCostsQueryKey } from '@workspace/api-client-react';
+import {
+  getGetAccountantReportQueryKey,
+  getGetProjectSummaryQueryKey,
+  getListCostsQueryKey,
+  getListSuppliersQueryKey,
+} from '@workspace/api-client-react';
 import * as ImagePicker from 'expo-image-picker';
 import { prepareInvoiceImage } from '@/lib/invoiceImage';
 import { format } from 'date-fns';
@@ -77,6 +82,7 @@ export default function CostsScreen() {
   const [supplierId, setSupplierId] = useState<number | null>(null);
   const [projectId, setProjectId] = useState<number | null>(null);
   const [category, setCategory] = useState('materials');
+  const [affectsAccountBalance, setAffectsAccountBalance] = useState(false);
   const [invoiceImage, setInvoiceImage] = useState<{ uri: string, base64: string, type: string } | null>(null);
   const [invoiceAnalysis, setInvoiceAnalysis] = useState<InvoiceLineItem[]>([]);
   const [invoiceAnalysisTotal, setInvoiceAnalysisTotal] = useState<number | null>(null);
@@ -109,9 +115,13 @@ export default function CostsScreen() {
     { id: 'other', label: 'أخرى' }
   ];
 
-  const invalidate = () => {
+  const invalidate = (targetProjectId?: number) => {
     queryClient.invalidateQueries({ queryKey: getListCostsQueryKey() });
     queryClient.invalidateQueries({ queryKey: getGetAccountantReportQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getListSuppliersQueryKey() });
+    if (targetProjectId !== undefined) {
+      queryClient.invalidateQueries({ queryKey: getGetProjectSummaryQueryKey(targetProjectId) });
+    }
   };
 
   const formatJOD = (amount: number) =>
@@ -231,6 +241,7 @@ export default function CostsScreen() {
     setSupplierId(null);
     setProjectId(null);
     setCategory('materials');
+    setAffectsAccountBalance(false);
     setInvoiceImage(null);
     setInvoiceAnalysis([]);
     setInvoiceAnalysisTotal(null);
@@ -268,6 +279,7 @@ export default function CostsScreen() {
         projectId,
         description: description.trim(),
         category,
+        affectsAccountBalance,
         supplierId: supplierId ?? undefined,
         items: invoiceAnalysis.length > 0 ? invoiceAnalysis.map((item) => ({
           itemName: item.itemName.trim(),
@@ -298,7 +310,7 @@ export default function CostsScreen() {
         invoicePhotoUrl: photoUrl,
       } },
       {
-        onSuccess: () => { invalidate(); resetCreateForm(); setIsAddMode(false); },
+        onSuccess: () => { invalidate(projectId); resetCreateForm(); setIsAddMode(false); },
         onError: (err) => setError(err.message || 'فشل تسجيل المصروف')
       }
     );
@@ -334,7 +346,7 @@ export default function CostsScreen() {
     updateCostMutation.mutate(
       { id: editingCost.id, data: { amount: finalAmount, description: finalDescription } },
       {
-        onSuccess: () => { setEditingCost(null); invalidate(); },
+        onSuccess: () => { setEditingCost(null); invalidate(editingCost.projectId); },
         onError: () => Alert.alert('خطأ', 'فشل تعديل المصروف')
       }
     );
@@ -345,7 +357,7 @@ export default function CostsScreen() {
       { text: 'إلغاء', style: 'cancel' },
       {
         text: 'حذف', style: 'destructive',
-        onPress: () => deleteCostMutation.mutate({ id: cost.id }, { onSuccess: invalidate, onError: () => Alert.alert('خطأ', 'فشل حذف المصروف') })
+        onPress: () => deleteCostMutation.mutate({ id: cost.id }, { onSuccess: () => invalidate(cost.projectId), onError: () => Alert.alert('خطأ', 'فشل حذف المصروف') })
       }
     ]);
   };
@@ -409,6 +421,20 @@ export default function CostsScreen() {
                 </Pressable>
               ))}
             </View>
+          </View>
+          <View style={[styles.inputGroup, styles.quantityToggle]}>
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={[styles.label, { color: colors.foreground, marginBottom: 2 }]}>خصم المصروف من رصيد المحاسب</Text>
+              <Text style={[styles.analysisHint, { color: colors.mutedForeground }]}>
+                عند الإيقاف، يبقى المصروف ضمن تكاليف المشروع ومستحقات المورد ولا ينقص رصيد المحاسب.
+              </Text>
+            </View>
+            <Switch
+              value={affectsAccountBalance}
+              onValueChange={setAffectsAccountBalance}
+              trackColor={{ false: colors.border, true: colors.primary + '80' }}
+              thumbColor={affectsAccountBalance ? colors.primary : colors.mutedForeground}
+            />
           </View>
           <View style={styles.inputGroup}>
             <Text style={[styles.label, { color: colors.foreground }]}>صورة الفاتورة (اختياري)</Text>
@@ -593,6 +619,9 @@ export default function CostsScreen() {
                 )}
                 {item.isReturned && (
                   <Text style={[styles.costSub, { color: colors.destructive }]}>مرتجع — يُخصم من الإجماليات</Text>
+                )}
+                {!item.affectsAccountBalance && (
+                  <Text style={[styles.costSub, { color: colors.accent }]}>تكلفة مشروع — لا تخصم من رصيد المحاسب</Text>
                 )}
               </View>
               <View style={{ flexDirection: 'row', gap: 8 }}>

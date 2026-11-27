@@ -26,7 +26,7 @@ type RecentTransaction = {
   id: string;
   recordId: number;
   kind: RecentTransactionKind;
-  type: 'in' | 'out';
+  type: 'in' | 'out' | 'project';
   title: string;
   amount: number;
   icon: string;
@@ -126,10 +126,12 @@ export default function AccountantHome() {
       id: `c_${cost.id}`,
       recordId: cost.id,
       kind: 'cost' as const,
-      type: 'out' as const,
-      title: cost.description,
+      type: !cost.affectsAccountBalance ? 'project' as const : cost.isReturned ? 'in' as const : 'out' as const,
+      title: !cost.affectsAccountBalance
+        ? `مصروف مشروع — لا يخصم من الرصيد: ${cost.description}`
+        : cost.isReturned ? `استرداد مصروف: ${cost.description}` : cost.description,
       amount: cost.amount,
-      icon: 'shopping-bag',
+      icon: !cost.affectsAccountBalance ? 'briefcase' : cost.isReturned ? 'corner-up-left' : 'shopping-bag',
       createdAt: cost.createdAt,
       details: cost.projectName,
       description: cost.description,
@@ -330,6 +332,14 @@ export default function AccountantHome() {
           </Pressable>
         </View>
         <Pressable
+          style={[styles.receiveAction, { backgroundColor: colors.card, borderColor: colors.border }]}
+          onPress={() => router.push('/(accountant)/suppliers')}
+        >
+          <Feather name="briefcase" size={19} color={colors.accent} />
+          <Text style={[styles.actionTitle, { color: colors.foreground }]}>مستحقات الموردين</Text>
+          <Feather name="chevron-left" size={18} color={colors.mutedForeground} />
+        </Pressable>
+        <Pressable
           style={[styles.receiveAction, { backgroundColor: '#10B981', borderColor: '#10B981' }]}
           onPress={openReceiptModal}
         >
@@ -348,10 +358,11 @@ export default function AccountantHome() {
 
         {recentTransactions.map((transaction) => {
           const isIncoming = transaction.type === 'in';
-          const amountColor = isIncoming ? '#10B981' : colors.destructive;
+          const isProjectOnly = transaction.type === 'project';
+          const amountColor = isIncoming ? '#10B981' : isProjectOnly ? colors.accent : colors.destructive;
           return (
             <View key={transaction.id} style={[styles.listItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <View style={[styles.listItemIcon, { backgroundColor: isIncoming ? '#10B9811A' : colors.destructive + '1A' }]}>
+              <View style={[styles.listItemIcon, { backgroundColor: isIncoming ? '#10B9811A' : amountColor + '1A' }]}>
                 <Feather name={transaction.icon as any} size={20} color={amountColor} />
               </View>
               <View style={styles.listItemContent}>
@@ -363,7 +374,7 @@ export default function AccountantHome() {
               </View>
               <View style={styles.listItemEnd}>
                 <Text style={[styles.listItemAmount, { color: amountColor }]}>
-                  {isIncoming ? '+' : '-'}{formatJOD(transaction.amount)}
+                  {isProjectOnly ? '' : isIncoming ? '+' : '-'}{formatJOD(transaction.amount)}
                 </Text>
                 {transaction.editable && (
                   <View style={styles.listItemActions}>

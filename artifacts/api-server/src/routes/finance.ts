@@ -598,7 +598,8 @@ export function toApiCost(c: typeof costsTable.$inferSelect, names: Names): Reco
     invoiceGroups,
     invoicePhotoUrl: invoicePhotoUrls[0] ?? null,
     invoicePhotoUrls,
-     isReturned: c.isReturned,
+    isReturned: c.isReturned,
+    affectsAccountBalance: c.affectsAccountBalance,
     movedToCosts: c.movedToCosts,
     transferSourceType: c.transferSourceType,
     transferSourceId: c.transferSourceId,
@@ -873,6 +874,10 @@ router.post("/costs", async (req: AuthedRequest, res: Response): Promise<void> =
     res.status(403).json({ message: "تحديد المصروف كمرتجع متاح للمدير فقط" });
     return;
   }
+  if (d.affectsAccountBalance === false && req.user!.role !== "accountant") {
+    res.status(403).json({ message: "استثناء المصروف من رصيد الحساب متاح للمحاسب فقط" });
+    return;
+  }
   let supplierName = d.supplierName?.trim() || null;
   if (d.supplierId !== undefined && d.supplierId !== null) {
     const [supplier] = await db
@@ -930,6 +935,7 @@ router.post("/costs", async (req: AuthedRequest, res: Response): Promise<void> =
         invoicePhotoUrls,
       ),
        isReturned: d.isReturned ?? false,
+       affectsAccountBalance: d.affectsAccountBalance ?? true,
       createdBy: req.user!.id,
     })
     .returning();

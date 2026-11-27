@@ -424,6 +424,8 @@ router.post(
         accountantPayments: Record<string, unknown>[];
         payments: Record<string, unknown>[];
         costs: Record<string, unknown>[];
+        supplierPayments: Record<string, unknown>[];
+        employeePayments: Record<string, unknown>[];
         totalReceived: number;
         totalSpent: number;
         remaining: number;
@@ -454,9 +456,27 @@ router.post(
             String(p["notes"] ?? ""),
             fmt(Number(p["amount"])),
           ]),
+          ...r.supplierPayments.map((payment) => [
+            String(payment["date"]),
+            "دفعة مورد",
+            String(payment["supplierName"] ?? ""),
+            String(payment["notes"] ?? ""),
+            fmt(Number(payment["amount"])),
+          ]),
+          ...r.employeePayments.map((payment) => [
+            String(payment["date"]),
+            `راتب موظف — ${String(payment["month"] ?? "")}`,
+            String(payment["employeeName"] ?? ""),
+            String(payment["notes"] ?? ""),
+            fmt(Number(payment["amount"])),
+          ]),
           ...r.costs.map((c) => [
             String(c["date"]),
-            c["isReturned"] ? "مرتجع مواد/فاتورة" : "مواد",
+            c["isReturned"]
+              ? "مرتجع مواد/فاتورة"
+              : c["affectsAccountBalance"] === false
+                ? "مصروف مشروع — لا يخصم من رصيد المحاسب"
+                : "مواد",
             String(c["projectName"]),
             String(c["description"]),
             fmt(c["isReturned"] ? -Number(c["amount"]) : Number(c["amount"])),

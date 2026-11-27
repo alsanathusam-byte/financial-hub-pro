@@ -22,4 +22,5 @@ export interface CreateCostRequest {
   invoicePhotoUrl?: string;
   invoicePhotoUrls?: string[];
   isReturned?: boolean;
+  affectsAccountBalance?: boolean;
 }

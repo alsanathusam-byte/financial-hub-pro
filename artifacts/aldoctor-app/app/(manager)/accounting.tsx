@@ -188,10 +188,12 @@ export default function AccountingScreen() {
     ...(report?.costs ?? []).map(c => ({
       ...c,
       transactionKey: `cost-${c.id}`,
-      type: c.isReturned ? 'in' as const : 'out' as const,
-      title: c.isReturned ? `استرداد مصروف: ${c.description}` : c.description,
-      amountStr: `${c.isReturned ? '+' : '-'}${formatJOD(c.amount)}`,
-      icon: c.isReturned ? 'corner-up-left' : 'shopping-bag',
+      type: !c.affectsAccountBalance ? 'project' as const : c.isReturned ? 'in' as const : 'out' as const,
+      title: !c.affectsAccountBalance
+        ? `مصروف مشروع — لا يخصم من رصيد المحاسب: ${c.description}`
+        : c.isReturned ? `استرداد مصروف: ${c.description}` : c.description,
+      amountStr: !c.affectsAccountBalance ? formatJOD(c.amount) : `${c.isReturned ? '+' : '-'}${formatJOD(c.amount)}`,
+      icon: !c.affectsAccountBalance ? 'briefcase' : c.isReturned ? 'corner-up-left' : 'shopping-bag',
       sortDate: new Date(c.date).getTime(),
     })),
     ...(report?.payments ?? []).map(payment => ({
@@ -385,15 +387,17 @@ export default function AccountingScreen() {
           contentContainerStyle={styles.listContent}
           onRefresh={refetchReport}
           refreshing={isRefetchingReport}
-          renderItem={({ item }) => (
+          renderItem={({ item }) => {
+            const itemColor = item.type === 'in' ? '#10B981' : item.type === 'project' ? colors.accent : colors.destructive;
+            return (
             <View style={[styles.transactionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <View style={[styles.txIcon, { backgroundColor: item.type === 'in' ? '#10B9811A' : colors.destructive + '1A' }]}>
-                <Feather name={item.icon as any} size={20} color={item.type === 'in' ? '#10B981' : colors.destructive} />
+              <View style={[styles.txIcon, { backgroundColor: itemColor + '1A' }]}>
+                <Feather name={item.icon as any} size={20} color={itemColor} />
               </View>
               <View style={styles.txContent}>
                 <View style={styles.txHeader}>
                   <Text style={[styles.txTitle, { color: colors.foreground }]}>{item.title}</Text>
-                  <Text style={[styles.txAmount, { color: item.type === 'in' ? '#10B981' : colors.destructive }]}>
+                  <Text style={[styles.txAmount, { color: itemColor }]}>
                     {item.amountStr}
                   </Text>
                 </View>
@@ -403,7 +407,8 @@ export default function AccountingScreen() {
                 </Text>
               </View>
             </View>
-          )}
+            );
+          }}
           ListEmptyComponent={
             <View style={styles.emptyState}>
               <Feather name="file-text" size={48} color={colors.mutedForeground} style={{ marginBottom: 16 }} />

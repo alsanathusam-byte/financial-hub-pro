@@ -26,6 +26,7 @@ export interface CostEntry {
   invoicePhotoUrl?: string | null;
   invoicePhotoUrls?: string[];
   isReturned: boolean;
+  affectsAccountBalance: boolean;
   movedToCosts: boolean;
   transferSourceType?: string | null;
   transferSourceId?: number | null;

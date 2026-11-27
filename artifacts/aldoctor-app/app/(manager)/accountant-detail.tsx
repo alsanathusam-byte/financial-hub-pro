@@ -18,7 +18,7 @@ type Transaction = {
   title: string;
   subtitle: string;
   amount: number;
-  direction: 'in' | 'out';
+  direction: 'in' | 'out' | 'project';
   icon: 'arrow-down-left' | 'shopping-bag' | 'user-check' | 'briefcase' | 'corner-up-left';
 };
 
@@ -118,11 +118,13 @@ export default function AccountantDetailScreen() {
     ...(report?.costs ?? []).map((cost) => ({
       id: `cost-${cost.id}`,
       date: cost.date,
-      title: cost.isReturned ? `استرداد مصروف: ${cost.description}` : cost.description,
+      title: !cost.affectsAccountBalance
+        ? `مصروف مشروع — لا يخصم من رصيد المحاسب: ${cost.description}`
+        : cost.isReturned ? `استرداد مصروف: ${cost.description}` : cost.description,
       subtitle: cost.projectName || 'مصروف مسجل',
       amount: cost.amount,
-      direction: cost.isReturned ? 'in' as const : 'out' as const,
-      icon: cost.isReturned ? 'corner-up-left' as const : 'shopping-bag' as const,
+      direction: !cost.affectsAccountBalance ? 'project' as const : cost.isReturned ? 'in' as const : 'out' as const,
+      icon: !cost.affectsAccountBalance ? 'briefcase' as const : cost.isReturned ? 'corner-up-left' as const : 'shopping-bag' as const,
     })),
     ...(report?.supplierPayments ?? []).map((payment) => ({
       id: `supplier-payment-${payment.id}`,
@@ -220,7 +222,7 @@ export default function AccountantDetailScreen() {
           </>
         }
         renderItem={({ item }) => {
-          const color = item.direction === 'in' ? '#10B981' : colors.destructive;
+          const color = item.direction === 'in' ? '#10B981' : item.direction === 'project' ? colors.accent : colors.destructive;
           return (
             <View style={[styles.transactionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <View style={[styles.transactionIcon, { backgroundColor: color + '1A' }]}>
@@ -233,7 +235,7 @@ export default function AccountantDetailScreen() {
                 </Text>
               </View>
               <Text style={[styles.transactionAmount, { color }]}>
-                {item.direction === 'in' ? '+' : '-'}{formatJOD(item.amount)}
+                {item.direction === 'project' ? '' : item.direction === 'in' ? '+' : '-'}{formatJOD(item.amount)}
               </Text>
             </View>
           );

@@ -2071,6 +2071,12 @@ function CostCard({ cost, colors, formatJOD, onPress, onEdit, onDelete, onTransf
               <Text style={[s.movedBadgeText, { color: colors.destructive }]}>مرتجع — يُخصم</Text>
             </View>
           )}
+          {!cost.affectsAccountBalance && (
+            <View style={[s.movedBadge, { backgroundColor: colors.accent + '16' }]}>
+              <Feather name="briefcase" size={12} color={colors.accent} />
+              <Text style={[s.movedBadgeText, { color: colors.accent }]}>مصروف مشروع — لا يخصم من رصيد المحاسب</Text>
+            </View>
+          )}
           {onTransfer && !cost.movedToCosts && (
             <Pressable onPress={onTransfer} style={[s.transferBtn, { backgroundColor: colors.primary + '14', borderColor: colors.primary + '35' }]}>
               <Feather name="corner-down-left" size={14} color={colors.primary} />

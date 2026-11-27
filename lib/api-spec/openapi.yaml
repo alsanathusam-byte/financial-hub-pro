@@ -2105,6 +2105,7 @@ components:
           type: array
           items: { type: string }
         isReturned: { type: boolean }
+        affectsAccountBalance: { type: boolean }
         movedToCosts: { type: boolean }
         transferSourceType: { type: string, nullable: true }
         transferSourceId: { type: integer, nullable: true }
@@ -2112,7 +2113,7 @@ components:
         createdBy: { type: integer }
         createdByName: { type: string }
         createdAt: { type: string }
-      required: [id, date, projectId, projectName, amount, description, category, isReturned, movedToCosts, createdBy, createdByName, createdAt]
+      required: [id, date, projectId, projectName, amount, description, category, isReturned, affectsAccountBalance, movedToCosts, createdBy, createdByName, createdAt]
     CreateCostRequest:
       type: object
       properties:
@@ -2137,6 +2138,7 @@ components:
           type: array
           items: { type: string }
         isReturned: { type: boolean }
+        affectsAccountBalance: { type: boolean }
       required: [date, projectId, amount, description, category]
     UpdateCostRequest:
       type: object

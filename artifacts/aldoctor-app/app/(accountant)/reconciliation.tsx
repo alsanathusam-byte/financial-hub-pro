@@ -7,6 +7,17 @@ import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { ar } from 'date-fns/locale';
 
+type ReconciliationTransaction = {
+  id: number;
+  createdAt: string;
+  type: 'in' | 'out' | 'project';
+  title: string;
+  amountStr: string;
+  icon: string;
+  sortDate: number;
+  projectName?: string | null;
+};
+
 export default function ReconciliationScreen() {
   const colors = useColors();
   const exportMutation = useExportReport();
@@ -53,25 +64,45 @@ export default function ReconciliationScreen() {
   }
 
   // Combine and sort all transactions
-  const allTransactions = [
+  const allTransactions: ReconciliationTransaction[] = [
     ...(report?.accountantPayments.map(payment => ({
       ...payment,
-      type: 'in',
+      type: 'in' as const,
       title: payment.source === 'manager_payment' ? 'دفعة من المدير' : 'مبلغ مستلم تم تسجيله',
       amountStr: `+${formatJOD(payment.amount)}`,
       icon: 'arrow-down-left',
       sortDate: new Date(payment.createdAt).getTime(),
     })) || []),
-    ...(report?.budgets.map(b => ({ ...b, type: 'in', title: 'ميزانية مستلمة', amountStr: `+${formatJOD(b.amount)}`, icon: 'arrow-down-left', sortDate: new Date(b.createdAt).getTime() })) || []),
-    ...(report?.payments.map(p => ({ ...p, type: 'out', title: `دفعة لـ ${p.craftsmanName || p.payeeUserName || 'مجهول'}`, amountStr: `-${formatJOD(p.amount)}`, icon: 'user-check', sortDate: new Date(p.createdAt).getTime() })) || []),
+    ...(report?.budgets.map(b => ({ ...b, type: 'in' as const, title: 'ميزانية مستلمة', amountStr: `+${formatJOD(b.amount)}`, icon: 'arrow-down-left', sortDate: new Date(b.createdAt).getTime() })) || []),
+    ...(report?.payments.map(p => ({ ...p, type: 'out' as const, title: `دفعة لـ ${p.craftsmanName || p.payeeUserName || 'مجهول'}`, amountStr: `-${formatJOD(p.amount)}`, icon: 'user-check', sortDate: new Date(p.createdAt).getTime() })) || []),
     ...(report?.costs.map(c => ({
       ...c,
-      type: 'out',
-      title: c.isReturned ? `مرتجع — ${c.description}` : c.description,
-      amountStr: c.isReturned ? `+${formatJOD(c.amount)}` : `-${formatJOD(c.amount)}`,
-      icon: c.isReturned ? 'corner-left-up' : 'shopping-bag',
+      type: !c.affectsAccountBalance ? 'project' as const : c.isReturned ? 'in' as const : 'out' as const,
+      title: !c.affectsAccountBalance
+        ? `مصروف مشروع — لا يخصم من رصيد المحاسب: ${c.description}`
+        : c.isReturned ? `مرتجع — ${c.description}` : c.description,
+      amountStr: !c.affectsAccountBalance
+        ? formatJOD(c.amount)
+        : c.isReturned ? `+${formatJOD(c.amount)}` : `-${formatJOD(c.amount)}`,
+      icon: !c.affectsAccountBalance ? 'briefcase' : c.isReturned ? 'corner-left-up' : 'shopping-bag',
       sortDate: new Date(c.createdAt).getTime(),
-    })) || [])
+    })) || []),
+    ...(report?.supplierPayments.map(payment => ({
+      ...payment,
+      type: 'out' as const,
+      title: `دفعة للمورد: ${payment.supplierName}`,
+      amountStr: `-${formatJOD(payment.amount)}`,
+      icon: 'briefcase',
+      sortDate: new Date(payment.createdAt).getTime(),
+    })) || []),
+    ...(report?.employeePayments.map(payment => ({
+      ...payment,
+      type: 'out' as const,
+      title: `راتب الموظف: ${payment.employeeName}`,
+      amountStr: `-${formatJOD(payment.amount)}`,
+      icon: 'briefcase',
+      sortDate: new Date(payment.createdAt).getTime(),
+    })) || []),
   ].sort((a, b) => b.sortDate - a.sortDate);
 
   const filteredTransactions = allTransactions.filter(t => {
@@ -163,15 +194,17 @@ export default function ReconciliationScreen() {
         contentContainerStyle={styles.listContent}
         onRefresh={refetch}
         refreshing={isRefetching}
-        renderItem={({ item }) => (
+        renderItem={({ item }) => {
+          const itemColor = item.type === 'in' ? '#10B981' : item.type === 'project' ? colors.accent : colors.destructive;
+          return (
           <View style={[styles.transactionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={[styles.iconContainer, { backgroundColor: item.type === 'in' ? '#10B9811A' : colors.destructive + '1A' }]}>
-              <Feather name={item.icon as any} size={20} color={item.type === 'in' ? '#10B981' : colors.destructive} />
+            <View style={[styles.iconContainer, { backgroundColor: itemColor + '1A' }]}>
+              <Feather name={item.icon as any} size={20} color={itemColor} />
             </View>
             <View style={styles.transactionContent}>
               <View style={styles.transactionHeader}>
                 <Text style={[styles.transactionTitle, { color: colors.foreground }]}>{item.title}</Text>
-                <Text style={[styles.transactionAmount, { color: item.type === 'in' ? '#10B981' : colors.destructive }]}>
+                <Text style={[styles.transactionAmount, { color: itemColor }]}>
                   {item.amountStr}
                 </Text>
               </View>
@@ -181,7 +214,8 @@ export default function ReconciliationScreen() {
               </Text>
             </View>
           </View>
-        )}
+          );
+        }}
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <Feather name="file-text" size={48} color={colors.mutedForeground} style={{ marginBottom: 16 }} />

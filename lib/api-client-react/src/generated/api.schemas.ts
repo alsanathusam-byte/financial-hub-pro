@@ -205,6 +205,7 @@ export interface CostEntry {
   invoicePhotoUrl?: string | null;
   invoicePhotoUrls?: string[];
   isReturned: boolean;
+  affectsAccountBalance: boolean;
   movedToCosts: boolean;
   transferSourceType?: string | null;
   transferSourceId?: number | null;
@@ -492,6 +493,7 @@ export interface CreateCostRequest {
   invoicePhotoUrl?: string;
   invoicePhotoUrls?: string[];
   isReturned?: boolean;
+  affectsAccountBalance?: boolean;
 }
 
 export interface UpdateCostRequest {
