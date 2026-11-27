@@ -315,11 +315,14 @@ export default function AccountantHome() {
           <Pressable
             style={[styles.actionCard, { backgroundColor: colors.card, borderColor: colors.border }]}
             onPress={() => router.push('/(accountant)/costs')}
+            accessibilityRole="button"
+            accessibilityLabel="إضافة مصروف على مشروع لا يخصم من رصيد المحاسب"
           >
             <View style={[styles.iconContainer, { backgroundColor: colors.accent + '1A' }]}>
               <Feather name="shopping-cart" size={24} color={colors.accent} />
             </View>
-            <Text style={[styles.actionTitle, { color: colors.foreground }]}>شراء مواد / مصاريف</Text>
+            <Text style={[styles.actionTitle, { color: colors.foreground }]}>مصروفات المشاريع</Text>
+            <Text style={[styles.actionSubtitle, { color: colors.mutedForeground }]}>إضافة مصروف لا يخصم من رصيدك</Text>
           </Pressable>
           <Pressable
             style={[styles.actionCard, { backgroundColor: colors.card, borderColor: colors.border }]}
@@ -541,6 +544,7 @@ const styles = StyleSheet.create({
   actionCard: { flex: 1, borderWidth: 1, borderRadius: 16, padding: 16, alignItems: 'center' },
   iconContainer: { width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center', marginBottom: 12 },
   actionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15 },
+  actionSubtitle: { fontFamily: 'Cairo_400Regular', fontSize: 11, textAlign: 'center', marginTop: 4 },
   receiveAction: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 12, paddingVertical: 13, marginTop: 12 },
   receiveActionText: { color: '#FFFFFF', fontFamily: 'Cairo_700Bold', fontSize: 14 },
   section: { padding: 16 },
