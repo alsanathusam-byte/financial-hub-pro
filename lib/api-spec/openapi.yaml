@@ -1864,14 +1864,23 @@ components:
           type: array
           items: { type: integer }
         active: { type: boolean }
-    SiteMeasurementRoomInput:
+    SiteMeasurementMethod:
+      type: string
+      enum: [room_walls, facade, area, floor_skirting, wet_room, volume, linear, count, lump_sum]
+    SiteMeasurementItemInput:
       type: object
       properties:
-        roomName: { type: string, minLength: 1, maxLength: 120 }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        method:
+          $ref: "#/components/schemas/SiteMeasurementMethod"
         length: { type: number, nullable: true, minimum: 0 }
         width: { type: number, nullable: true, minimum: 0 }
+        height: { type: number, nullable: true, minimum: 0 }
         quantity: { type: number, nullable: true, minimum: 0 }
-      required: [roomName]
+        repeat: { type: number, minimum: 0 }
+        deduction: { type: number, minimum: 0 }
+        unitPrice: { type: number, minimum: 0 }
+      required: [name, method, unitPrice]
     SiteMeasurementExtraInput:
       type: object
       properties:
@@ -1884,29 +1893,37 @@ components:
         date: { type: string, format: date }
         trade: { type: string, minLength: 1, maxLength: 100 }
         title: { type: string, minLength: 1, maxLength: 180 }
-        unit:
-          type: string
-          enum: [m2, linear_meter, piece, lump_sum]
-        unitPrice: { type: number, minimum: 0 }
-        rooms:
+        items:
           type: array
           minItems: 1
+          maxItems: 200
           items:
-            $ref: "#/components/schemas/SiteMeasurementRoomInput"
+            $ref: "#/components/schemas/SiteMeasurementItemInput"
         extras:
           type: array
           items:
             $ref: "#/components/schemas/SiteMeasurementExtraInput"
         notes: { type: string, nullable: true, maxLength: 1000 }
+        craftsmanId: { type: integer, nullable: true }
         addToProjectCosts: { type: boolean }
-      required: [date, trade, title, unit, unitPrice, rooms]
-    SiteMeasurementRoom:
-      allOf:
-        - $ref: "#/components/schemas/SiteMeasurementRoomInput"
-        - type: object
-          properties:
-            calculatedQuantity: { type: number }
-          required: [calculatedQuantity]
+      required: [date, trade, title, items]
+    SiteMeasurementItem:
+      type: object
+      properties:
+        name: { type: string }
+        method:
+          $ref: "#/components/schemas/SiteMeasurementMethod"
+        length: { type: number, nullable: true }
+        width: { type: number, nullable: true }
+        height: { type: number, nullable: true }
+        quantity: { type: number, nullable: true }
+        repeat: { type: number }
+        deduction: { type: number }
+        unit: { type: string }
+        calculatedQuantity: { type: number }
+        unitPrice: { type: number }
+        amount: { type: number }
+      required: [name, method, length, width, height, quantity, repeat, deduction, unit, calculatedQuantity, unitPrice, amount]
     SiteMeasurement:
       type: object
       properties:
@@ -1916,24 +1933,24 @@ components:
         date: { type: string }
         trade: { type: string }
         title: { type: string }
-        unit: { type: string }
-        unitPrice: { type: number }
-        rooms:
+        items:
           type: array
           items:
-            $ref: "#/components/schemas/SiteMeasurementRoom"
+            $ref: "#/components/schemas/SiteMeasurementItem"
         extras:
           type: array
           items:
             $ref: "#/components/schemas/SiteMeasurementExtraInput"
         notes: { type: string, nullable: true }
-        totalQuantity: { type: number }
+        itemsTotal: { type: number }
         extrasTotal: { type: number }
         total: { type: number }
+        craftsmanId: { type: integer, nullable: true }
+        craftsmanName: { type: string, nullable: true }
         costId: { type: integer, nullable: true }
         createdBy: { type: integer }
         createdAt: { type: string }
-      required: [id, projectId, projectName, date, trade, title, unit, unitPrice, rooms, extras, notes, totalQuantity, extrasTotal, total, costId, createdBy, createdAt]
+      required: [id, projectId, projectName, date, trade, title, items, extras, notes, itemsTotal, extrasTotal, total, craftsmanId, craftsmanName, costId, createdBy, createdAt]
     Project:
       type: object
       properties:

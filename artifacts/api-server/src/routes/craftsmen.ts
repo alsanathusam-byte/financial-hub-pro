@@ -33,7 +33,7 @@ function toApi(c: typeof craftsmenTable.$inferSelect): Record<string, unknown> {
   };
 }
 
-router.use("/craftsmen", requireAuth, requireRole("manager", "formwork_supervisor", "pour_supervisor", "accountant"));
+router.use("/craftsmen", requireAuth, requireRole("manager", "formwork_supervisor", "pour_supervisor", "accountant", "site_engineer"));
 
 // Mutations: managers and supervisors managing workers in their own category.
 router.use("/craftsmen", (req, res, next) => {

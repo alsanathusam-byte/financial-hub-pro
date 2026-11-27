@@ -17,7 +17,8 @@ export default function SiteEngineerLayout() {
     >
       <Stack.Screen name="index" options={{ title: 'مهندس الموقع' }} />
       <Stack.Screen name="costs" options={{ title: 'مصاريف المشاريع' }} />
-      <Stack.Screen name="measurements/[id]" options={{ title: 'دفتر القياسات' }} />
+      <Stack.Screen name="measurements/[id]" options={{ title: 'دفتر الأكيال' }} />
+      <Stack.Screen name="measurements/editor" options={{ title: 'كيل جديد' }} />
     </Stack>
   );
 }

@@ -15,3 +15,4 @@
 - [Supplier account uniqueness](supplier-account-uniqueness.md) — keep account creation serialized on the supplier row while the existing schema lacks a safe unique constraint.
 - [Data-preserving updates](data-preserving-updates.md) — broad UI/performance updates must retain all entered records and avoid silently changing financial rules.
 - [Site engineer project scope](site-engineer-project-scope.md) — engineers only access active projects explicitly assigned by the manager.
+- [Site measurement rules](site-measurement-methods.md) — user's كيل formulas (walls perimeter×H, floor ×1.5, wet rooms no factor); old rows normalized on read.

@@ -101,18 +101,42 @@ export interface UpdateUserRequest {
   active?: boolean;
 }
 
-export interface SiteMeasurementRoomInput {
+export type SiteMeasurementMethod = typeof SiteMeasurementMethod[keyof typeof SiteMeasurementMethod];
+
+
+export const SiteMeasurementMethod = {
+  room_walls: 'room_walls',
+  facade: 'facade',
+  area: 'area',
+  floor_skirting: 'floor_skirting',
+  wet_room: 'wet_room',
+  volume: 'volume',
+  linear: 'linear',
+  count: 'count',
+  lump_sum: 'lump_sum',
+} as const;
+
+export interface SiteMeasurementItemInput {
   /**
      * @minLength 1
      * @maxLength 120
      */
-  roomName: string;
+  name: string;
+  method: SiteMeasurementMethod;
   /** @minimum 0 */
   length?: number | null;
   /** @minimum 0 */
   width?: number | null;
   /** @minimum 0 */
+  height?: number | null;
+  /** @minimum 0 */
   quantity?: number | null;
+  /** @minimum 0 */
+  repeat?: number;
+  /** @minimum 0 */
+  deduction?: number;
+  /** @minimum 0 */
+  unitPrice: number;
 }
 
 export interface SiteMeasurementExtraInput {
@@ -124,16 +148,6 @@ export interface SiteMeasurementExtraInput {
   /** @minimum 0 */
   amount: number;
 }
-
-export type SiteMeasurementInputUnit = typeof SiteMeasurementInputUnit[keyof typeof SiteMeasurementInputUnit];
-
-
-export const SiteMeasurementInputUnit = {
-  m2: 'm2',
-  linear_meter: 'linear_meter',
-  piece: 'piece',
-  lump_sum: 'lump_sum',
-} as const;
 
 export interface SiteMeasurementInput {
   date: string;
@@ -147,20 +161,32 @@ export interface SiteMeasurementInput {
      * @maxLength 180
      */
   title: string;
-  unit: SiteMeasurementInputUnit;
-  /** @minimum 0 */
-  unitPrice: number;
-  /** @minItems 1 */
-  rooms: SiteMeasurementRoomInput[];
+  /**
+     * @minItems 1
+     * @maxItems 200
+     */
+  items: SiteMeasurementItemInput[];
   extras?: SiteMeasurementExtraInput[];
   /** @maxLength 1000 */
   notes?: string | null;
+  craftsmanId?: number | null;
   addToProjectCosts?: boolean;
 }
 
-export type SiteMeasurementRoom = SiteMeasurementRoomInput & {
+export interface SiteMeasurementItem {
+  name: string;
+  method: SiteMeasurementMethod;
+  length: number | null;
+  width: number | null;
+  height: number | null;
+  quantity: number | null;
+  repeat: number;
+  deduction: number;
+  unit: string;
   calculatedQuantity: number;
-};
+  unitPrice: number;
+  amount: number;
+}
 
 export interface SiteMeasurement {
   id: number;
@@ -169,14 +195,14 @@ export interface SiteMeasurement {
   date: string;
   trade: string;
   title: string;
-  unit: string;
-  unitPrice: number;
-  rooms: SiteMeasurementRoom[];
+  items: SiteMeasurementItem[];
   extras: SiteMeasurementExtraInput[];
   notes: string | null;
-  totalQuantity: number;
+  itemsTotal: number;
   extrasTotal: number;
   total: number;
+  craftsmanId: number | null;
+  craftsmanName: string | null;
   costId: number | null;
   createdBy: number;
   createdAt: string;

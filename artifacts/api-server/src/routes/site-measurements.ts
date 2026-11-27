@@ -1,11 +1,14 @@
 import { Router, type IRouter, type Response } from "express";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import {
   costsTable,
+  craftsmenTable,
   db,
   projectsTable,
   siteMeasurementsTable,
-  type SiteMeasurementRoom,
+  type LegacySiteMeasurementRoom,
+  type SiteMeasurementItem,
+  type SiteMeasurementMethod,
 } from "@workspace/db";
 import { CreateSiteMeasurementBody, UpdateSiteMeasurementBody } from "@workspace/api-zod";
 import { getUserProjectIds, requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
@@ -14,72 +17,192 @@ import { addLog } from "../lib/audit";
 const router: IRouter = Router();
 const MAX_FINANCIAL_VALUE = 999_999_999;
 
+type MeasurementInput = {
+  date: Date;
+  trade: string;
+  title: string;
+  items: Array<{
+    name: string;
+    method: SiteMeasurementMethod;
+    length?: number | null;
+    width?: number | null;
+    height?: number | null;
+    quantity?: number | null;
+    repeat?: number;
+    deduction?: number;
+    unitPrice: number;
+  }>;
+  extras?: Array<{ description: string; amount: number }>;
+  notes?: string | null;
+  craftsmanId?: number | null;
+  addToProjectCosts?: boolean;
+};
+
 type CalculatedMeasurement = {
-  rooms: SiteMeasurementRoom[];
+  items: SiteMeasurementItem[];
+  itemsTotal: number;
   totalQuantity: number;
+  sharedUnit: string;
+  sharedUnitPrice: number;
   extras: Array<{ description: string; amount: number }>;
   extrasTotal: number;
   total: number;
 };
 
+const METHOD_UNITS: Record<SiteMeasurementMethod, string> = {
+  room_walls: "m2",
+  facade: "m2",
+  area: "m2",
+  floor_skirting: "m2",
+  wet_room: "m2",
+  volume: "m3",
+  linear: "linear_meter",
+  count: "piece",
+  lump_sum: "lump_sum",
+};
+
+/** Which dimensions each method needs. Unused dimensions must be empty. */
+const METHOD_DIMENSIONS: Record<SiteMeasurementMethod, { length: boolean; width: boolean; height: boolean; quantity: boolean }> = {
+  room_walls: { length: true, width: true, height: true, quantity: false },
+  facade: { length: true, width: false, height: true, quantity: false },
+  area: { length: true, width: true, height: false, quantity: false },
+  floor_skirting: { length: true, width: true, height: false, quantity: false },
+  wet_room: { length: true, width: true, height: true, quantity: false },
+  volume: { length: true, width: true, height: true, quantity: false },
+  linear: { length: true, width: false, height: false, quantity: false },
+  count: { length: false, width: false, height: false, quantity: true },
+  lump_sum: { length: false, width: false, height: false, quantity: true },
+};
+
+/** Floors of rooms without wall tiles are paid at 1.5 × the area, replacing skirting work. */
+export const FLOOR_SKIRTING_FACTOR = 1.5;
+
 function round3(value: number): number {
   return Math.round((value + Number.EPSILON) * 1000) / 1000;
 }
 
-function calculate(input: {
-  unit: string;
-  unitPrice: number;
-  rooms: Array<{
-    roomName: string;
-    length?: number | null;
-    width?: number | null;
-    quantity?: number | null;
-  }>;
-  extras?: Array<{ description: string; amount: number }>;
-}): CalculatedMeasurement | null {
-  const rooms: SiteMeasurementRoom[] = [];
-  for (const room of input.rooms) {
-    const length = room.length ?? null;
-    const width = room.width ?? null;
-    if (!room.roomName.trim()) return null;
-    let calculatedQuantity: number;
-    if (input.unit === "m2") {
-      if (length === null || width === null || length <= 0 || width <= 0) return null;
-      calculatedQuantity = length * width;
-    } else if (input.unit === "linear_meter") {
-      if (length === null || length <= 0 || width !== null) return null;
-      calculatedQuantity = length;
-    } else {
-      if (length !== null || width !== null) return null;
-      calculatedQuantity = room.quantity ?? 0;
+function baseQuantity(method: SiteMeasurementMethod, l: number, w: number, h: number, q: number): number {
+  switch (method) {
+    case "room_walls": return 2 * (l + w) * h;
+    case "facade": return l * h;
+    case "area": return l * w;
+    case "floor_skirting": return l * w * FLOOR_SKIRTING_FACTOR;
+    case "wet_room": return l * w + 2 * (l + w) * h;
+    case "volume": return l * w * h;
+    case "linear": return l;
+    case "count":
+    case "lump_sum": return q;
+  }
+}
+
+function calculate(input: MeasurementInput): CalculatedMeasurement | null {
+  const items: SiteMeasurementItem[] = [];
+  for (const raw of input.items) {
+    const name = raw.name.trim();
+    if (!name) return null;
+    const needs = METHOD_DIMENSIONS[raw.method];
+    if (!needs) return null;
+    const dims = {
+      length: raw.length ?? null,
+      width: raw.width ?? null,
+      height: raw.height ?? null,
+      quantity: raw.quantity ?? null,
+    };
+    for (const key of ["length", "width", "height", "quantity"] as const) {
+      const value = dims[key];
+      if (needs[key]) {
+        if (value === null || !Number.isFinite(value) || value <= 0) return null;
+      } else {
+        dims[key] = null;
+      }
     }
-    if (!Number.isFinite(calculatedQuantity) || calculatedQuantity <= 0 || calculatedQuantity > MAX_FINANCIAL_VALUE) {
-      return null;
-    }
-    rooms.push({
-      roomName: room.roomName.trim(),
-      length,
-      width,
-      quantity: room.quantity ?? null,
-      calculatedQuantity: round3(calculatedQuantity),
+    const usesRepeat = raw.method !== "count" && raw.method !== "lump_sum";
+    const repeat = usesRepeat ? raw.repeat ?? 1 : 1;
+    const deduction = METHOD_UNITS[raw.method] === "m2" ? raw.deduction ?? 0 : 0;
+    if (!Number.isFinite(repeat) || repeat <= 0 || !Number.isFinite(deduction) || deduction < 0) return null;
+    const unitPrice = raw.unitPrice;
+    if (!Number.isFinite(unitPrice) || unitPrice < 0 || unitPrice > MAX_FINANCIAL_VALUE) return null;
+
+    const quantity = baseQuantity(
+      raw.method,
+      dims.length ?? 0,
+      dims.width ?? 0,
+      dims.height ?? 0,
+      dims.quantity ?? 0,
+    ) * repeat - deduction;
+    if (!Number.isFinite(quantity) || quantity <= 0 || quantity > MAX_FINANCIAL_VALUE) return null;
+    const calculatedQuantity = round3(quantity);
+    const amount = round3(calculatedQuantity * unitPrice);
+    if (amount > MAX_FINANCIAL_VALUE) return null;
+    items.push({
+      name,
+      method: raw.method,
+      ...dims,
+      repeat: round3(repeat),
+      deduction: round3(deduction),
+      unit: METHOD_UNITS[raw.method],
+      calculatedQuantity,
+      unitPrice: round3(unitPrice),
+      amount,
     });
   }
+  if (items.length === 0) return null;
 
   const extras = (input.extras ?? []).map((extra) => ({
     description: extra.description.trim(),
     amount: round3(extra.amount),
   }));
-  if (extras.some((extra) => !extra.description)) return null;
-  const totalQuantity = round3(rooms.reduce((sum, room) => sum + room.calculatedQuantity, 0));
+  if (extras.some((extra) => !extra.description || !Number.isFinite(extra.amount) || extra.amount < 0)) return null;
+  const itemsTotal = round3(items.reduce((sum, item) => sum + item.amount, 0));
   const extrasTotal = round3(extras.reduce((sum, extra) => sum + extra.amount, 0));
-  const total = round3(totalQuantity * input.unitPrice + extrasTotal);
-  if (
-    !Number.isFinite(input.unitPrice) ||
-    input.unitPrice < 0 ||
-    input.unitPrice > MAX_FINANCIAL_VALUE ||
-    total > MAX_FINANCIAL_VALUE
-  ) return null;
-  return { rooms, totalQuantity, extras, extrasTotal, total };
+  const total = round3(itemsTotal + extrasTotal);
+  if (total > MAX_FINANCIAL_VALUE) return null;
+  const units = new Set(items.map((item) => item.unit));
+  const prices = new Set(items.map((item) => item.unitPrice));
+  return {
+    items,
+    itemsTotal,
+    totalQuantity: round3(items.reduce((sum, item) => sum + item.calculatedQuantity, 0)),
+    sharedUnit: units.size === 1 ? items[0]!.unit : "mixed",
+    sharedUnitPrice: prices.size === 1 ? items[0]!.unitPrice : 0,
+    extras,
+    extrasTotal,
+    total,
+  };
+}
+
+const LEGACY_METHODS: Record<string, SiteMeasurementMethod> = {
+  m2: "area",
+  linear_meter: "linear",
+  piece: "count",
+  lump_sum: "lump_sum",
+};
+
+function isLegacyRoom(value: SiteMeasurementItem | LegacySiteMeasurementRoom): value is LegacySiteMeasurementRoom {
+  return "roomName" in value;
+}
+
+/** Older measurements stored one unit/price per record; present them in the item shape without rewriting them. */
+function normalizeItems(row: typeof siteMeasurementsTable.$inferSelect): SiteMeasurementItem[] {
+  const unitPrice = Number(row.unitPrice);
+  return row.rooms.map((entry) => {
+    if (!isLegacyRoom(entry)) return entry;
+    const method = LEGACY_METHODS[row.unit] ?? "lump_sum";
+    return {
+      name: entry.roomName,
+      method,
+      length: entry.length,
+      width: entry.width,
+      height: null,
+      quantity: entry.quantity,
+      repeat: 1,
+      deduction: 0,
+      unit: METHOD_UNITS[method],
+      calculatedQuantity: entry.calculatedQuantity,
+      unitPrice,
+      amount: round3(entry.calculatedQuantity * unitPrice),
+    };
+  });
 }
 
 async function canAccessProject(user: NonNullable<AuthedRequest["user"]>, projectId: number): Promise<boolean> {
@@ -88,92 +211,89 @@ async function canAccessProject(user: NonNullable<AuthedRequest["user"]>, projec
   return (await getUserProjectIds(user.id)).includes(projectId);
 }
 
+async function toApiMeasurements(rows: Array<typeof siteMeasurementsTable.$inferSelect>): Promise<Array<Record<string, unknown>>> {
+  if (rows.length === 0) return [];
+  const projectIds = [...new Set(rows.map((row) => row.projectId))];
+  const craftsmanIds = [...new Set(rows.map((row) => row.craftsmanId).filter((id): id is number => id !== null))];
+  const [projects, craftsmen] = await Promise.all([
+    db.select({ id: projectsTable.id, name: projectsTable.name }).from(projectsTable).where(inArray(projectsTable.id, projectIds)),
+    craftsmanIds.length
+      ? db.select({ id: craftsmenTable.id, name: craftsmenTable.name }).from(craftsmenTable).where(inArray(craftsmenTable.id, craftsmanIds))
+      : Promise.resolve([] as Array<{ id: number; name: string }>),
+  ]);
+  const projectNames = new Map(projects.map((project) => [project.id, project.name]));
+  const craftsmanNames = new Map(craftsmen.map((craftsman) => [craftsman.id, craftsman.name]));
+  return rows.map((row) => {
+    const items = normalizeItems(row);
+    const extrasTotal = Number(row.extrasTotal);
+    return {
+      id: row.id,
+      projectId: row.projectId,
+      projectName: projectNames.get(row.projectId) ?? "مشروع",
+      date: row.date,
+      trade: row.trade,
+      title: row.title,
+      items,
+      extras: row.extras,
+      notes: row.notes,
+      itemsTotal: round3(Number(row.total) - extrasTotal),
+      extrasTotal,
+      total: Number(row.total),
+      craftsmanId: row.craftsmanId,
+      craftsmanName: row.craftsmanId === null ? null : craftsmanNames.get(row.craftsmanId) ?? null,
+      costId: row.costId,
+      createdBy: row.createdBy,
+      createdAt: row.createdAt.toISOString(),
+    };
+  });
+}
+
 async function toApiMeasurement(row: typeof siteMeasurementsTable.$inferSelect): Promise<Record<string, unknown>> {
-  const [project] = await db
-    .select({ name: projectsTable.name })
-    .from(projectsTable)
-    .where(eq(projectsTable.id, row.projectId));
+  return (await toApiMeasurements([row]))[0]!;
+}
+
+async function craftsmanIsUsable(craftsmanId: number | null | undefined): Promise<boolean> {
+  if (craftsmanId == null) return true;
+  const [craftsman] = await db.select({ active: craftsmenTable.active })
+    .from(craftsmenTable).where(eq(craftsmenTable.id, craftsmanId));
+  return Boolean(craftsman?.active);
+}
+
+function measurementColumns(body: MeasurementInput, calculated: CalculatedMeasurement) {
   return {
-    id: row.id,
-    projectId: row.projectId,
-    projectName: project?.name ?? "مشروع",
-    date: row.date,
-    trade: row.trade,
-    title: row.title,
-    unit: row.unit,
-    unitPrice: Number(row.unitPrice),
-    rooms: row.rooms,
-    extras: row.extras,
-    notes: row.notes,
-    totalQuantity: Number(row.totalQuantity),
-    extrasTotal: Number(row.extrasTotal),
-    total: Number(row.total),
-    costId: row.costId,
-    createdBy: row.createdBy,
-    createdAt: row.createdAt.toISOString(),
+    date: body.date.toISOString().slice(0, 10),
+    trade: body.trade.trim(),
+    title: body.title.trim(),
+    unit: calculated.sharedUnit,
+    unitPrice: String(calculated.sharedUnitPrice),
+    rooms: calculated.items,
+    extras: calculated.extras,
+    notes: body.notes?.trim() || null,
+    totalQuantity: String(calculated.totalQuantity),
+    extrasTotal: String(calculated.extrasTotal),
+    total: String(calculated.total),
+    craftsmanId: body.craftsmanId ?? null,
   };
 }
 
-async function saveMeasurement(
-  projectId: number,
-  userId: number,
-  body: {
-    date: Date;
-    trade: string;
-    title: string;
-    unit: string;
-    unitPrice: number;
-    rooms: Array<{
-      roomName: string;
-      length?: number | null;
-      width?: number | null;
-      quantity?: number | null;
-    }>;
-    extras?: Array<{ description: string; amount: number }>;
-    notes?: string | null;
-    addToProjectCosts?: boolean;
-  },
-) {
-  const calculated = calculate(body);
-  if (!calculated) return null;
-  return db.transaction(async (tx) => {
-    const [measurement] = await tx.insert(siteMeasurementsTable).values({
-      projectId,
-      date: body.date.toISOString().slice(0, 10),
-      trade: body.trade.trim(),
-      title: body.title.trim(),
-      unit: body.unit,
-      unitPrice: String(round3(body.unitPrice)),
-      rooms: calculated.rooms,
-      extras: calculated.extras,
-      notes: body.notes?.trim() || null,
-      totalQuantity: String(calculated.totalQuantity),
-      extrasTotal: String(calculated.extrasTotal),
-      total: String(calculated.total),
-      createdBy: userId,
-    }).returning();
-    if (!measurement) throw new Error("تعذر حفظ القياس");
-    if (!body.addToProjectCosts) return measurement;
-
-    const [cost] = await tx.insert(costsTable).values({
-      date: measurement.date,
-      projectId,
-      amount: String(calculated.total),
-      description: `قياس ${measurement.trade} — ${measurement.title}`,
-      category: "other",
-      movedToCosts: true,
-      transferSourceType: "site_measurement",
-      transferSourceId: measurement.id,
-      createdBy: userId,
-    }).returning();
-    if (!cost) throw new Error("تعذر إضافة قيمة القياس إلى مصاريف المشروع");
-    const [linkedMeasurement] = await tx.update(siteMeasurementsTable)
-      .set({ costId: cost.id, updatedAt: new Date() })
-      .where(eq(siteMeasurementsTable.id, measurement.id))
-      .returning();
-    return linkedMeasurement!;
-  });
+/** Posts the measurement total once: to the craftsman's account when one is chosen, and always to project costs. */
+function costValues(measurement: typeof siteMeasurementsTable.$inferSelect, userId: number) {
+  const hasCraftsman = measurement.craftsmanId !== null;
+  return {
+    date: measurement.date,
+    projectId: measurement.projectId,
+    amount: measurement.total,
+    description: `كيل ${measurement.trade} — ${measurement.title}`,
+    category: hasCraftsman ? "other_craftsman" : "other",
+    craftsmanId: measurement.craftsmanId,
+    movedToCosts: true,
+    transferSourceType: "site_measurement",
+    transferSourceId: measurement.id,
+    createdBy: userId,
+  };
 }
+
+const INVALID_VALUES_MESSAGE = "تحقق من الأبعاد والكميات والأسعار؛ يجب أن تكون القيم موجبة وأن تكون الكمية بعد الخصم أكبر من صفر";
 
 router.get(
   "/projects/:id/site-measurements",
@@ -189,7 +309,7 @@ router.get(
       .from(siteMeasurementsTable)
       .where(eq(siteMeasurementsTable.projectId, projectId))
       .orderBy(desc(siteMeasurementsTable.date), desc(siteMeasurementsTable.id));
-    res.json(await Promise.all(rows.map(toApiMeasurement)));
+    res.json(await toApiMeasurements(rows));
   },
 );
 
@@ -201,7 +321,7 @@ router.post(
     const projectId = Number(req.params["id"]);
     const parsed = CreateSiteMeasurementBody.safeParse(req.body);
     if (!Number.isInteger(projectId) || projectId <= 0 || !parsed.success) {
-      res.status(400).json({ message: "بيانات القياس غير صالحة" });
+      res.status(400).json({ message: "بيانات الكيل غير صالحة" });
       return;
     }
     if (!(await canAccessProject(req.user!, projectId))) {
@@ -211,17 +331,37 @@ router.post(
     const [project] = await db.select({ status: projectsTable.status })
       .from(projectsTable).where(eq(projectsTable.id, projectId));
     if (!project || project.status !== "active") {
-      res.status(400).json({ message: "يمكن إدخال القياسات على المشاريع النشطة فقط" });
+      res.status(400).json({ message: "يمكن إدخال الأكيال على المشاريع النشطة فقط" });
       return;
     }
-    const saved = await saveMeasurement(projectId, req.user!.id, parsed.data);
-    if (!saved) {
-      res.status(400).json({ message: "تحقق من الأبعاد والكميات والأسعار؛ يجب أن تكون القيم موجبة وصالحة" });
+    if (!(await craftsmanIsUsable(parsed.data.craftsmanId))) {
+      res.status(400).json({ message: "الصنايعي المختار غير موجود أو غير فعال" });
       return;
     }
-    await addLog(req.user!.id, "create", "site_measurement", saved.id, `قياس ${saved.trade}: ${saved.title}`);
+    const calculated = calculate(parsed.data);
+    if (!calculated) {
+      res.status(400).json({ message: INVALID_VALUES_MESSAGE });
+      return;
+    }
+    const saved = await db.transaction(async (tx) => {
+      const [measurement] = await tx.insert(siteMeasurementsTable).values({
+        projectId,
+        ...measurementColumns(parsed.data, calculated),
+        createdBy: req.user!.id,
+      }).returning();
+      if (!measurement) throw new Error("تعذر حفظ الكيل");
+      if (!parsed.data.addToProjectCosts) return measurement;
+      const [cost] = await tx.insert(costsTable).values(costValues(measurement, req.user!.id)).returning();
+      if (!cost) throw new Error("تعذر ترحيل قيمة الكيل");
+      const [linked] = await tx.update(siteMeasurementsTable)
+        .set({ costId: cost.id, updatedAt: new Date() })
+        .where(eq(siteMeasurementsTable.id, measurement.id))
+        .returning();
+      return linked!;
+    });
+    await addLog(req.user!.id, "create", "site_measurement", saved.id, `كيل ${saved.trade}: ${saved.title}`);
     if (saved.costId) {
-      await addLog(req.user!.id, "create", "cost", saved.costId, `إضافة تكلفة من قياس ${saved.trade}: ${saved.title}`);
+      await addLog(req.user!.id, "create", "cost", saved.costId, `ترحيل كيل ${saved.trade}: ${saved.title}`);
     }
     res.status(201).json(await toApiMeasurement(saved));
   },
@@ -235,69 +375,54 @@ router.patch(
     const id = Number(req.params["id"]);
     const parsed = UpdateSiteMeasurementBody.safeParse(req.body);
     if (!Number.isInteger(id) || id <= 0 || !parsed.success) {
-      res.status(400).json({ message: "بيانات القياس غير صالحة" });
+      res.status(400).json({ message: "بيانات الكيل غير صالحة" });
       return;
     }
     const [existing] = await db.select().from(siteMeasurementsTable).where(eq(siteMeasurementsTable.id, id));
     if (!existing) {
-      res.status(404).json({ message: "القياس غير موجود" });
+      res.status(404).json({ message: "الكيل غير موجود" });
       return;
     }
     if (existing.createdBy !== req.user!.id || !(await canAccessProject(req.user!, existing.projectId))) {
-      res.status(403).json({ message: "يمكنك تعديل قياساتك في المشاريع المخصصة لك فقط" });
+      res.status(403).json({ message: "يمكنك تعديل أكيالك في المشاريع المخصصة لك فقط" });
       return;
     }
     if (existing.costId !== null) {
-      res.status(409).json({ message: "لا يمكن تعديل قياس أضيف بالفعل إلى مصاريف المشروع" });
+      res.status(409).json({ message: "لا يمكن تعديل كيل رُحّل بالفعل إلى المصاريف أو حساب الصنايعي" });
+      return;
+    }
+    if (!(await craftsmanIsUsable(parsed.data.craftsmanId))) {
+      res.status(400).json({ message: "الصنايعي المختار غير موجود أو غير فعال" });
       return;
     }
     const calculated = calculate(parsed.data);
     if (!calculated) {
-      res.status(400).json({ message: "تحقق من الأبعاد والكميات والأسعار؛ يجب أن تكون القيم موجبة وصالحة" });
+      res.status(400).json({ message: INVALID_VALUES_MESSAGE });
       return;
     }
     const updated = await db.transaction(async (tx) => {
       const [measurement] = await tx.update(siteMeasurementsTable).set({
-        date: parsed.data.date.toISOString().slice(0, 10),
-        trade: parsed.data.trade.trim(),
-        title: parsed.data.title.trim(),
-        unit: parsed.data.unit,
-        unitPrice: String(round3(parsed.data.unitPrice)),
-        rooms: calculated.rooms,
-        extras: calculated.extras,
-        notes: parsed.data.notes?.trim() || null,
-        totalQuantity: String(calculated.totalQuantity),
-        extrasTotal: String(calculated.extrasTotal),
-        total: String(calculated.total),
+        ...measurementColumns(parsed.data, calculated),
         updatedAt: new Date(),
       }).where(and(eq(siteMeasurementsTable.id, id), isNull(siteMeasurementsTable.costId))).returning();
       if (!measurement) return null;
       if (!parsed.data.addToProjectCosts) return measurement;
-      const [cost] = await tx.insert(costsTable).values({
-        date: measurement.date,
-        projectId: measurement.projectId,
-        amount: String(calculated.total),
-        description: `قياس ${measurement.trade} — ${measurement.title}`,
-        category: "other",
-        movedToCosts: true,
-        transferSourceType: "site_measurement",
-        transferSourceId: measurement.id,
-        createdBy: req.user!.id,
-      }).returning();
-      if (!cost) throw new Error("تعذر إضافة قيمة القياس إلى مصاريف المشروع");
+      const [cost] = await tx.insert(costsTable).values(costValues(measurement, req.user!.id)).returning();
+      if (!cost) throw new Error("تعذر ترحيل قيمة الكيل");
       const [linked] = await tx.update(siteMeasurementsTable)
         .set({ costId: cost.id, updatedAt: new Date() })
         .where(and(eq(siteMeasurementsTable.id, measurement.id), isNull(siteMeasurementsTable.costId)))
         .returning();
-      return linked ?? null;
+      if (!linked) throw new Error("تغير الكيل أثناء الترحيل");
+      return linked;
     });
     if (!updated) {
-      res.status(409).json({ message: "تغير القياس أو رُبط بمصروف أثناء التعديل؛ حدّث القائمة وحاول مجددًا" });
+      res.status(409).json({ message: "تغير الكيل أو رُحّل أثناء التعديل؛ حدّث القائمة وحاول مجددًا" });
       return;
     }
-    await addLog(req.user!.id, "update", "site_measurement", id, `تعديل قياس: ${updated.title}`);
+    await addLog(req.user!.id, "update", "site_measurement", id, `تعديل كيل: ${updated.title}`);
     if (updated.costId) {
-      await addLog(req.user!.id, "create", "cost", updated.costId, `إضافة تكلفة من قياس ${updated.trade}: ${updated.title}`);
+      await addLog(req.user!.id, "create", "cost", updated.costId, `ترحيل كيل ${updated.trade}: ${updated.title}`);
     }
     res.json(await toApiMeasurement(updated));
   },
@@ -310,25 +435,30 @@ router.delete(
   async (req: AuthedRequest, res: Response): Promise<void> => {
     const id = Number(req.params["id"]);
     if (!Number.isInteger(id) || id <= 0) {
-      res.status(400).json({ message: "معرف القياس غير صالح" });
+      res.status(400).json({ message: "معرف الكيل غير صالح" });
       return;
     }
     const [existing] = await db.select().from(siteMeasurementsTable).where(eq(siteMeasurementsTable.id, id));
     if (!existing) {
-      res.status(404).json({ message: "القياس غير موجود" });
+      res.status(404).json({ message: "الكيل غير موجود" });
       return;
     }
     if (existing.createdBy !== req.user!.id || !(await canAccessProject(req.user!, existing.projectId))) {
-      res.status(403).json({ message: "يمكنك حذف قياساتك في المشاريع المخصصة لك فقط" });
+      res.status(403).json({ message: "يمكنك حذف أكيالك في المشاريع المخصصة لك فقط" });
       return;
     }
     if (existing.costId !== null) {
-      res.status(409).json({ message: "لا يمكن حذف قياس أضيف بالفعل إلى مصاريف المشروع" });
+      res.status(409).json({ message: "لا يمكن حذف كيل رُحّل بالفعل إلى المصاريف أو حساب الصنايعي" });
       return;
     }
-    await db.delete(siteMeasurementsTable)
-      .where(and(eq(siteMeasurementsTable.id, id), isNull(siteMeasurementsTable.costId)));
-    await addLog(req.user!.id, "delete", "site_measurement", id, `حذف قياس: ${existing.title}`);
+    const [deleted] = await db.delete(siteMeasurementsTable)
+      .where(and(eq(siteMeasurementsTable.id, id), isNull(siteMeasurementsTable.costId)))
+      .returning({ id: siteMeasurementsTable.id });
+    if (!deleted) {
+      res.status(409).json({ message: "رُحّل الكيل أثناء الحذف؛ حدّث القائمة" });
+      return;
+    }
+    await addLog(req.user!.id, "delete", "site_measurement", id, `حذف كيل: ${existing.title}`);
     res.json({ ok: true });
   },
 );

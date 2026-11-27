@@ -6,7 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { SiteMeasurementExtraInput } from './siteMeasurementExtraInput';
-import type { SiteMeasurementRoom } from './siteMeasurementRoom';
+import type { SiteMeasurementItem } from './siteMeasurementItem';
 
 export interface SiteMeasurement {
   id: number;
@@ -15,14 +15,14 @@ export interface SiteMeasurement {
   date: string;
   trade: string;
   title: string;
-  unit: string;
-  unitPrice: number;
-  rooms: SiteMeasurementRoom[];
+  items: SiteMeasurementItem[];
   extras: SiteMeasurementExtraInput[];
   notes: string | null;
-  totalQuantity: number;
+  itemsTotal: number;
   extrasTotal: number;
   total: number;
+  craftsmanId: number | null;
+  craftsmanName: string | null;
   costId: number | null;
   createdBy: number;
   createdAt: string;

@@ -6,8 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { SiteMeasurementExtraInput } from './siteMeasurementExtraInput';
-import type { SiteMeasurementInputUnit } from './siteMeasurementInputUnit';
-import type { SiteMeasurementRoomInput } from './siteMeasurementRoomInput';
+import type { SiteMeasurementItemInput } from './siteMeasurementItemInput';
 
 export interface SiteMeasurementInput {
   date: Date;
@@ -21,13 +20,14 @@ export interface SiteMeasurementInput {
      * @maxLength 180
      */
   title: string;
-  unit: SiteMeasurementInputUnit;
-  /** @minimum 0 */
-  unitPrice: number;
-  /** @minItems 1 */
-  rooms: SiteMeasurementRoomInput[];
+  /**
+     * @minItems 1
+     * @maxItems 200
+     */
+  items: SiteMeasurementItemInput[];
   extras?: SiteMeasurementExtraInput[];
   /** @maxLength 1000 */
   notes?: string | null;
+  craftsmanId?: number | null;
   addToProjectCosts?: boolean;
 }

@@ -7,6 +7,7 @@ import { eq, inArray } from "drizzle-orm";
 import app from "../src/app.ts";
 import {
   costsTable,
+  craftsmenTable,
   db,
   logsTable,
   pool,
@@ -25,6 +26,7 @@ let managerId = 0;
 let engineerId = 0;
 let projectId = 0;
 let otherProjectId = 0;
+let craftsmanId = 0;
 
 async function request(path: string, token: string, init: RequestInit = {}) {
   const response = await fetch(`${baseUrl}${path}`, {
@@ -94,12 +96,13 @@ describe("site engineer role and measurements", () => {
       await db.delete(sessionsTable).where(eq(sessionsTable.userId, managerId));
       await db.delete(usersTable).where(eq(usersTable.id, managerId));
     }
+    if (craftsmanId) await db.delete(craftsmenTable).where(eq(craftsmenTable.id, craftsmanId));
     const ids = [projectId, otherProjectId].filter((id) => id > 0);
     if (ids.length) await db.delete(projectsTable).where(inArray(projectsTable.id, ids));
     await pool.end();
   });
 
-  test("limits the engineer to manager-assigned projects and calculates room totals", async () => {
+  test("limits the engineer to assigned projects, calculates each measuring method, and posts to the craftsman account", async () => {
     const missingAssignment = await request("/api/users", managerToken, {
       method: "POST",
       body: JSON.stringify({
@@ -134,57 +137,117 @@ describe("site engineer role and measurements", () => {
     const blockedProject = await request(`/api/projects/${otherProjectId}/site-measurements`, engineerToken);
     assert.equal(blockedProject.status, 403);
 
-    const measurement = await request(`/api/projects/${projectId}/site-measurements`, engineerToken, {
+    // Legacy records (one unit/price per measurement) must still be readable in the new item shape.
+    const [legacy] = await db.insert(siteMeasurementsTable).values({
+      projectId,
+      date: "2026-11-01",
+      trade: "بلاط",
+      title: "قياس قديم",
+      unit: "m2",
+      unitPrice: "5",
+      rooms: [{ roomName: "غرفة قديمة", length: 4, width: 3, quantity: null, calculatedQuantity: 12 }],
+      extras: [],
+      totalQuantity: "12",
+      extrasTotal: "0",
+      total: "60",
+      createdBy: engineerId,
+    }).returning();
+
+    const tiles = await request(`/api/projects/${projectId}/site-measurements`, engineerToken, {
       method: "POST",
       body: JSON.stringify({
         date: "2026-11-27",
         trade: "بلاط",
-        title: "بلاط أرضيات الدور الأول",
-        unit: "m2",
-        unitPrice: 5,
-        rooms: [
-          { roomName: "غرفة النوم", length: 4, width: 3 },
-          { roomName: "الصالة", length: 5, width: 2 },
+        title: "بلاط الطابق الأول",
+        items: [
+          // Floor without wall tiles: 4 × 3 × 1.5 = 18 m²
+          { name: "غرفة النوم", method: "floor_skirting", length: 4, width: 3, unitPrice: 5 },
+          // Bathroom floor + walls: 2×2 + 2×(2+2)×2.5 = 24 m²
+          { name: "الحمام", method: "wet_room", length: 2, width: 2, height: 2.5, unitPrice: 5 },
         ],
         extras: [{ description: "نقل مواد", amount: 3 }],
         addToProjectCosts: false,
       }),
     });
-    assert.equal(measurement.status, 201);
-    assert.equal((measurement.body as Record<string, any>).totalQuantity, 22);
-    assert.equal((measurement.body as Record<string, any>).total, 113);
-    assert.equal((measurement.body as Record<string, any>).costId, null);
+    assert.equal(tiles.status, 201, JSON.stringify(tiles.body));
+    const tilesBody = tiles.body as Record<string, any>;
+    assert.deepEqual(tilesBody.items.map((item: any) => item.calculatedQuantity), [18, 24]);
+    assert.equal(tilesBody.itemsTotal, 210);
+    assert.equal(tilesBody.total, 213);
+    assert.equal(tilesBody.costId, null);
+
+    const invalid = await request(`/api/projects/${projectId}/site-measurements`, engineerToken, {
+      method: "POST",
+      body: JSON.stringify({
+        date: "2026-11-27",
+        trade: "كسارة",
+        title: "ناقص الارتفاع",
+        items: [{ name: "غرفة", method: "room_walls", length: 4, width: 3, unitPrice: 2 }],
+      }),
+    });
+    assert.equal(invalid.status, 400);
 
     const costBeforeLink = await request(`/api/costs?projectId=${projectId}`, engineerToken);
     assert.equal(costBeforeLink.status, 200);
     assert.equal((costBeforeLink.body as unknown[]).length, 0);
 
-    const linkedMeasurement = await request(`/api/projects/${projectId}/site-measurements`, engineerToken, {
+    const [craftsman] = await db.insert(craftsmenTable).values({
+      name: `Test craftsman ${randomUUID()}`,
+      category: "كسارة",
+    }).returning();
+    craftsmanId = craftsman!.id;
+
+    const crushing = await request(`/api/projects/${projectId}/site-measurements`, engineerToken, {
       method: "POST",
       body: JSON.stringify({
         date: "2026-11-27",
-        trade: "تكسير",
-        title: "تكسير جدار داخلي",
-        unit: "m2",
-        unitPrice: 2,
-        rooms: [{ roomName: "المطبخ", length: 3, width: 2 }],
+        trade: "كسارة",
+        title: "كسارة جدران",
+        items: [
+          // Walls by perimeter: 2×(4+3)×3 = 42, minus 2 m² door = 40 m²
+          { name: "الصالة", method: "room_walls", length: 4, width: 3, height: 3, deduction: 2, unitPrice: 1 },
+          // Facade: 5 × 3 = 15 m²
+          { name: "الواجهة الخلفية", method: "facade", length: 5, height: 3, unitPrice: 1 },
+          // Footings: 1 × 1 × 0.5 × 4 = 2 m³
+          { name: "قواعد", method: "volume", length: 1, width: 1, height: 0.5, repeat: 4, unitPrice: 10 },
+          { name: "عدد قواعد", method: "count", quantity: 3, unitPrice: 2 },
+        ],
+        craftsmanId,
         addToProjectCosts: true,
       }),
     });
-    assert.equal(linkedMeasurement.status, 201);
-    assert.notEqual((linkedMeasurement.body as Record<string, any>).costId, null);
+    assert.equal(crushing.status, 201, JSON.stringify(crushing.body));
+    const crushingBody = crushing.body as Record<string, any>;
+    assert.deepEqual(crushingBody.items.map((item: any) => item.calculatedQuantity), [40, 15, 2, 3]);
+    assert.deepEqual(crushingBody.items.map((item: any) => item.unit), ["m2", "m2", "m3", "piece"]);
+    assert.equal(crushingBody.total, 81);
+    assert.equal(crushingBody.craftsmanName, craftsman!.name);
+    assert.notEqual(crushingBody.costId, null);
+
+    const lockedEdit = await request(`/api/site-measurements/${crushingBody.id}`, engineerToken, {
+      method: "DELETE",
+    });
+    assert.equal(lockedEdit.status, 409);
 
     const costs = await request(`/api/costs?projectId=${projectId}`, engineerToken);
     assert.equal(costs.status, 200);
-    assert.equal((costs.body as Array<Record<string, any>>).length, 1);
-    assert.equal((costs.body as Array<Record<string, any>>)[0]!.amount, 12);
+    const costRows = costs.body as Array<Record<string, any>>;
+    assert.equal(costRows.length, 1);
+    assert.equal(costRows[0]!.amount, 81);
+    assert.equal(costRows[0]!.craftsmanId, craftsmanId);
+    assert.equal(costRows[0]!.category, "other_craftsman");
+
+    const craftsmanReport = await request(`/api/reports/craftsman/${craftsmanId}`, managerToken);
+    assert.equal(craftsmanReport.status, 200);
+    assert.equal((craftsmanReport.body as Record<string, any>).totalEarned, 81);
 
     const managerMeasurements = await request(`/api/projects/${projectId}/site-measurements`, managerToken);
     assert.equal(managerMeasurements.status, 200);
-    assert.equal((managerMeasurements.body as unknown[]).length, 2);
-
-    const managerCosts = await request(`/api/costs?projectId=${projectId}`, managerToken);
-    assert.equal(managerCosts.status, 200);
-    assert.equal((managerCosts.body as unknown[]).length, 1);
+    const managerRows = managerMeasurements.body as Array<Record<string, any>>;
+    assert.equal(managerRows.length, 3);
+    const legacyRow = managerRows.find((row) => row.id === legacy!.id)!;
+    assert.equal(legacyRow.items[0].method, "area");
+    assert.equal(legacyRow.items[0].amount, 60);
+    assert.equal(legacyRow.total, 60);
   });
 });

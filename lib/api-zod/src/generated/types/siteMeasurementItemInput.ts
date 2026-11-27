@@ -5,17 +5,27 @@
  * Al-Doctor Housing engineering project management API
  * OpenAPI spec version: 0.1.0
  */
+import type { SiteMeasurementMethod } from './siteMeasurementMethod';
 
-export interface SiteMeasurementRoomInput {
+export interface SiteMeasurementItemInput {
   /**
      * @minLength 1
      * @maxLength 120
      */
-  roomName: string;
+  name: string;
+  method: SiteMeasurementMethod;
   /** @minimum 0 */
   length?: number | null;
   /** @minimum 0 */
   width?: number | null;
   /** @minimum 0 */
+  height?: number | null;
+  /** @minimum 0 */
   quantity?: number | null;
+  /** @minimum 0 */
+  repeat?: number;
+  /** @minimum 0 */
+  deduction?: number;
+  /** @minimum 0 */
+  unitPrice: number;
 }

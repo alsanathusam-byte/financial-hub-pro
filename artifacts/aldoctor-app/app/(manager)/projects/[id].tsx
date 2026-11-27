@@ -4,6 +4,7 @@ import {
   TextInput, ActivityIndicator, Alert, Modal, Linking, Switch, Image,
 } from 'react-native';
 import { useColors } from '@/hooks/useColors';
+import { dimensionSummary, formatQty, methodInfo, unitLabel } from '@/lib/siteMeasurements';
 import {
   useGetProjectSummary, useCreateCost, useUploadInvoicePhoto, useAnalyzeInvoicePhoto,
   useUpdateCost, useDeleteCost,
@@ -1464,9 +1465,9 @@ export default function ManagerProjectDetails() {
             <View style={[s.pendingSupplierInvoices, { backgroundColor: colors.card, borderColor: colors.border, marginTop: 14 }]}>
               <View style={s.pendingSupplierHeader}>
                 <View style={{ flex: 1 }}>
-                  <Text style={[s.pendingSupplierTitle, { color: colors.foreground }]}>قياسات مهندس الموقع</Text>
+                  <Text style={[s.pendingSupplierTitle, { color: colors.foreground }]}>أكيال مهندس الموقع</Text>
                   <Text style={[s.pendingSupplierHint, { color: colors.mutedForeground }]}>
-                    الكميات والأسعار المحسوبة للمشروع، مع بيان القياسات التي أُضيفت للمصاريف.
+                    الكميات والأسعار المحسوبة، مع بيان الأكيال المرحّلة للمصاريف وحسابات الصنايعية.
                   </Text>
                 </View>
                 <Feather name="grid" size={18} color={colors.primary} />
@@ -1478,22 +1479,27 @@ export default function ManagerProjectDetails() {
                   <View style={{ flex: 1 }}>
                     <Text style={[s.pendingSupplierName, { color: colors.foreground }]}>{measurement.trade} · {measurement.title}</Text>
                     <Text style={[s.pendingSupplierHint, { color: colors.mutedForeground }]}>
-                      {measurement.date} · {measurement.totalQuantity.toFixed(3)} {measurement.unit === 'm2' ? 'م²' : measurement.unit === 'linear_meter' ? 'م طولي' : measurement.unit === 'piece' ? 'قطعة' : 'مقطوعية'} × {formatJOD(measurement.unitPrice)}
+                      {measurement.date}{measurement.craftsmanName ? ` · الصنايعي: ${measurement.craftsmanName}` : ''}
                     </Text>
-                    {measurement.rooms.map((room, index) => (
+                    {measurement.items.map((item, index) => (
                       <Text key={`${measurement.id}-${index}`} style={[s.pendingSupplierHint, { color: colors.mutedForeground }]}>
-                        {room.roomName}: {room.length ?? '—'} × {room.width ?? '—'} = {room.calculatedQuantity.toFixed(3)}
+                        {item.name} ({methodInfo(item.method).short}): {dimensionSummary(item)} = {formatQty(item.calculatedQuantity)} {unitLabel(item.unit)} × {formatJOD(item.unitPrice)}
                       </Text>
                     ))}
-                    {measurement.costId !== null && (
-                      <Text style={[s.pendingSupplierHint, { color: colors.accent }]}>أُضيف إلى مصاريف المشروع</Text>
+                    {measurement.extrasTotal > 0 && (
+                      <Text style={[s.pendingSupplierHint, { color: colors.mutedForeground }]}>إضافات: {formatJOD(measurement.extrasTotal)}</Text>
                     )}
+                    <Text style={[s.pendingSupplierHint, { color: measurement.costId !== null ? colors.accent : colors.mutedForeground }]}>
+                      {measurement.costId !== null
+                        ? (measurement.craftsmanName ? 'مرحّل إلى حساب الصنايعي ومصاريف المشروع' : 'مرحّل إلى مصاريف المشروع')
+                        : 'غير مرحّل'}
+                    </Text>
                   </View>
                   <Text style={[s.pendingSupplierAmount, { color: colors.primary }]}>{formatJOD(measurement.total)}</Text>
                 </View>
               ))}
               {!isLoadingSiteMeasurements && siteMeasurements.length === 0 && (
-                <Text style={[s.emptyLaborText, { color: colors.mutedForeground }]}>لا توجد قياسات مدخلة لهذا المشروع.</Text>
+                <Text style={[s.emptyLaborText, { color: colors.mutedForeground }]}>لا توجد أكيال مدخلة لهذا المشروع.</Text>
               )}
             </View>
             {pendingSupplierInvoices.length > 0 ? (
