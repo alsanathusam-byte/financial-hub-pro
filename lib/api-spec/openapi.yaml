@@ -2319,6 +2319,7 @@ components:
           type: array
           items: { type: string }
         isReturned: { type: boolean }
+        affectsAccountBalance: { type: boolean }
     WarehouseMaterial:
       type: object
       properties:

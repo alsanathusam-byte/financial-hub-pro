@@ -1003,12 +1003,17 @@ router.patch("/costs/:id", async (req: AuthedRequest, res: Response): Promise<vo
     res.status(403).json({ message: "تحديد المصروف كمرتجع متاح للمدير فقط" });
     return;
   }
+  if (d.affectsAccountBalance !== undefined && req.user!.role !== "accountant") {
+    res.status(403).json({ message: "تعديل تأثير المصروف على رصيد الحساب متاح للمحاسب فقط" });
+    return;
+  }
   const update: Record<string, unknown> = {};
   if (d.date !== undefined) update["date"] = d.date;
   if (d.projectId !== undefined) update["projectId"] = d.projectId;
   if (d.description !== undefined) update["description"] = d.description;
   if (d.category !== undefined) update["category"] = d.category;
   if (d.isReturned !== undefined) update["isReturned"] = d.isReturned;
+  if (d.affectsAccountBalance !== undefined) update["affectsAccountBalance"] = d.affectsAccountBalance;
   if (d.craftsmanId !== undefined) update["craftsmanId"] = d.craftsmanId;
   if (d.supplierId !== undefined) {
     if (d.supplierId === null) {

@@ -619,6 +619,7 @@ export interface UpdateCostRequest {
   invoicePhotoUrl?: string;
   invoicePhotoUrls?: string[];
   isReturned?: boolean;
+  affectsAccountBalance?: boolean;
 }
 
 export interface WarehouseMaterial {

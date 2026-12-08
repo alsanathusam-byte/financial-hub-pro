@@ -2378,7 +2378,8 @@ export const UpdateCostBody = zod.object({
 }).describe('One invoice photo and the line items belonging to that invoice')).optional(),
   "invoicePhotoUrl": zod.string().optional(),
   "invoicePhotoUrls": zod.array(zod.string()).optional(),
-  "isReturned": zod.boolean().optional()
+  "isReturned": zod.boolean().optional(),
+  "affectsAccountBalance": zod.boolean().optional()
 })
 
 export const UpdateCostResponse = zod.object({

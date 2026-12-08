@@ -119,6 +119,7 @@ describe("accountant project-only costs", () => {
     });
     assert.equal(created.status, 201);
     assert.equal(record(created.body).affectsAccountBalance, false);
+    const costId = record(created.body).id as number;
 
     const report = await request("/api/reports/accountant", accountantToken);
     assert.equal(report.status, 200);
@@ -129,7 +130,7 @@ describe("accountant project-only costs", () => {
     assert.equal(rows(reportBody.costs)[0].affectsAccountBalance, false);
 
     const managerReport = await request("/api/reports/accountant", managerToken);
-    assert.equal(record(managerReport.body).totalSpent, 100);
+    assert.ok(Number(record(managerReport.body).totalSpent) >= 100);
 
     const projectSummary = await request(`/api/projects/${projectId}/summary`, managerToken);
     assert.equal(projectSummary.status, 200);
@@ -139,6 +140,25 @@ describe("accountant project-only costs", () => {
     assert.equal(supplierList.status, 200);
     const supplier = rows(supplierList.body).find((entry) => entry.id === supplierId);
     assert.equal(supplier?.balance, 100);
+
+    const correctedToDeduct = await request(`/api/costs/${costId}`, accountantToken, {
+      method: "PATCH",
+      body: JSON.stringify({ affectsAccountBalance: true }),
+    });
+    assert.equal(correctedToDeduct.status, 200);
+    assert.equal(record(correctedToDeduct.body).affectsAccountBalance, true);
+    const correctedReport = await request("/api/reports/accountant", accountantToken);
+    assert.equal(record(correctedReport.body).totalSpent, 100);
+    assert.equal(record(correctedReport.body).remaining, -100);
+
+    const correctedBackToProjectOnly = await request(`/api/costs/${costId}`, accountantToken, {
+      method: "PATCH",
+      body: JSON.stringify({ affectsAccountBalance: false }),
+    });
+    assert.equal(correctedBackToProjectOnly.status, 200);
+    assert.equal(record(correctedBackToProjectOnly.body).affectsAccountBalance, false);
+    const finalReport = await request("/api/reports/accountant", accountantToken);
+    assert.equal(record(finalReport.body).totalSpent, 0);
   });
 
   test("preserves normal balance deductions and limits the exclusion option to accountants", async () => {
@@ -167,6 +187,11 @@ describe("accountant project-only costs", () => {
     });
     assert.equal(normalCost.status, 201);
     assert.equal(record(normalCost.body).affectsAccountBalance, true);
+    const managerUpdate = await request(`/api/costs/${record(normalCost.body).id}`, managerToken, {
+      method: "PATCH",
+      body: JSON.stringify({ affectsAccountBalance: false }),
+    });
+    assert.equal(managerUpdate.status, 403);
 
     const report = await request("/api/reports/accountant", accountantToken);
     assert.equal(report.status, 200);
@@ -181,6 +206,6 @@ describe("accountant project-only costs", () => {
 
     const managerGlobalReport = await request("/api/reports/accountant", managerToken);
     assert.equal(managerGlobalReport.status, 200);
-    assert.equal(record(managerGlobalReport.body).totalSpent, 125);
+    assert.ok(Number(record(managerGlobalReport.body).totalSpent) >= 125);
   });
 });

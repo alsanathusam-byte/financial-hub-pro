@@ -82,7 +82,7 @@ export default function CostsScreen() {
   const [supplierId, setSupplierId] = useState<number | null>(null);
   const [projectId, setProjectId] = useState<number | null>(null);
   const [category, setCategory] = useState('materials');
-  const [affectsAccountBalance, setAffectsAccountBalance] = useState(false);
+  const [showBalanceConfirmation, setShowBalanceConfirmation] = useState(false);
   const [invoiceImage, setInvoiceImage] = useState<{ uri: string, base64: string, type: string } | null>(null);
   const [invoiceAnalysis, setInvoiceAnalysis] = useState<InvoiceLineItem[]>([]);
   const [invoiceAnalysisTotal, setInvoiceAnalysisTotal] = useState<number | null>(null);
@@ -97,6 +97,7 @@ export default function CostsScreen() {
   const [editHasQty, setEditHasQty] = useState(false);
   const [editQty, setEditQty] = useState('');
   const [editUnitPrice, setEditUnitPrice] = useState('');
+  const [editAffectsAccountBalance, setEditAffectsAccountBalance] = useState(true);
   const [viewingInvoiceImages, setViewingInvoiceImages] = useState<string[] | null>(null);
   const [invoiceImageIndex, setInvoiceImageIndex] = useState(0);
   const [viewingCostDetails, setViewingCostDetails] = useState<CostEntry | null>(null);
@@ -241,7 +242,7 @@ export default function CostsScreen() {
     setSupplierId(null);
     setProjectId(null);
     setCategory('materials');
-    setAffectsAccountBalance(false);
+    setShowBalanceConfirmation(false);
     setInvoiceImage(null);
     setInvoiceAnalysis([]);
     setInvoiceAnalysisTotal(null);
@@ -250,7 +251,7 @@ export default function CostsScreen() {
     setError(null);
   };
 
-  const handleCreate = async () => {
+  const handleCreate = () => {
     setError(null);
     if (!description.trim()) { setError('الرجاء إدخال وصف المصروف'); return; }
     if (!projectId) { setError('الرجاء اختيار المشروع'); return; }
@@ -263,7 +264,16 @@ export default function CostsScreen() {
     }
     const finalAmount = derivedInvoiceTotal !== null ? derivedInvoiceTotal : parseFloat(amount);
     if (!Number.isFinite(finalAmount) || finalAmount <= 0) { setError('الرجاء إدخال مبلغ صحيح'); return; }
+    setShowBalanceConfirmation(true);
+  };
 
+  const confirmCreate = async (deductFromBalance: boolean) => {
+    if (!projectId) return;
+    setShowBalanceConfirmation(false);
+    const derivedInvoiceTotal = invoiceAnalysis.length > 0
+      ? invoiceAnalysis.reduce((sum, item) => sum + (getLineItemTotal(item) ?? 0), 0)
+      : null;
+    const finalAmount = derivedInvoiceTotal !== null ? derivedInvoiceTotal : parseFloat(amount);
     let photoUrl;
     if (invoiceImage) {
       try {
@@ -279,7 +289,7 @@ export default function CostsScreen() {
         projectId,
         description: description.trim(),
         category,
-        affectsAccountBalance,
+        affectsAccountBalance: deductFromBalance,
         supplierId: supplierId ?? undefined,
         items: invoiceAnalysis.length > 0 ? invoiceAnalysis.map((item) => ({
           itemName: item.itemName.trim(),
@@ -318,6 +328,7 @@ export default function CostsScreen() {
 
   const openEdit = (cost: CostEntry) => {
     setEditingCost(cost);
+    setEditAffectsAccountBalance(cost.affectsAccountBalance);
     setEditAmount(cost.amount.toString());
     const quantityMatch = cost.description.match(/^(.*?)\s*\((\d+(?:\.\d+)?)\s*×\s*(\d+(?:\.\d+)?)\s*د\.أ\)\s*$/);
     if (quantityMatch) {
@@ -344,7 +355,7 @@ export default function CostsScreen() {
       : description;
 
     updateCostMutation.mutate(
-      { id: editingCost.id, data: { amount: finalAmount, description: finalDescription } },
+      { id: editingCost.id, data: { amount: finalAmount, description: finalDescription, affectsAccountBalance: editAffectsAccountBalance } },
       {
         onSuccess: () => { setEditingCost(null); invalidate(editingCost.projectId); },
         onError: () => Alert.alert('خطأ', 'فشل تعديل المصروف')
@@ -422,19 +433,11 @@ export default function CostsScreen() {
               ))}
             </View>
           </View>
-          <View style={[styles.inputGroup, styles.quantityToggle]}>
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={[styles.label, { color: colors.foreground, marginBottom: 2 }]}>خصم المصروف من رصيد المحاسب</Text>
-              <Text style={[styles.analysisHint, { color: colors.mutedForeground }]}>
-                عند الإيقاف، يبقى المصروف ضمن تكاليف المشروع ومستحقات المورد ولا ينقص رصيد المحاسب.
-              </Text>
-            </View>
-            <Switch
-              value={affectsAccountBalance}
-              onValueChange={setAffectsAccountBalance}
-              trackColor={{ false: colors.border, true: colors.primary + '80' }}
-              thumbColor={affectsAccountBalance ? colors.primary : colors.mutedForeground}
-            />
+          <View style={[styles.balanceNotice, { backgroundColor: colors.primary + '10', borderColor: colors.primary + '35' }]}>
+            <Feather name="help-circle" size={18} color={colors.primary} />
+            <Text style={[styles.analysisHint, { color: colors.foreground, flex: 1 }]}>
+              قبل الحفظ ستختار هل يُخصم هذا المصروف من رصيدك أم يبقى تكلفة على المشروع فقط.
+            </Text>
           </View>
           <View style={styles.inputGroup}>
             <Text style={[styles.label, { color: colors.foreground }]}>صورة الفاتورة (اختياري)</Text>
@@ -620,9 +623,11 @@ export default function CostsScreen() {
                 {item.isReturned && (
                   <Text style={[styles.costSub, { color: colors.destructive }]}>مرتجع — يُخصم من الإجماليات</Text>
                 )}
-                {!item.affectsAccountBalance && (
-                  <Text style={[styles.costSub, { color: colors.accent }]}>تكلفة مشروع — لا تخصم من رصيد المحاسب</Text>
-                )}
+                <Text style={[styles.costSub, { color: item.affectsAccountBalance ? colors.destructive : colors.accent }]}>
+                  {item.affectsAccountBalance
+                    ? 'يُخصم من رصيد المحاسب'
+                    : 'تكلفة مشروع — لا تخصم من رصيد المحاسب'}
+                </Text>
               </View>
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 {(item.invoicePhotoUrls?.length || item.invoicePhotoUrl) ? (
@@ -742,8 +747,74 @@ export default function CostsScreen() {
               <Text style={[styles.label, { color: colors.foreground }]}>الوصف</Text>
               <TextInput style={[styles.input, { backgroundColor: colors.background, color: colors.foreground, borderColor: colors.border }]} value={editDescription} onChangeText={setEditDescription} textAlign="right" />
             </View>
+            <View style={[styles.inputGroup, styles.quantityToggle, styles.editBalanceToggle, { borderColor: colors.border }]}>
+              <View style={{ flex: 1, marginLeft: 10 }}>
+                <Text style={[styles.label, { color: colors.foreground, marginBottom: 2 }]}>يُخصم من رصيد المحاسب</Text>
+                <Text style={[styles.analysisHint, { color: colors.mutedForeground }]}>
+                  {editAffectsAccountBalance
+                    ? 'نعم، هذا المصروف محسوب ضمن المبالغ الخارجة من الرصيد.'
+                    : 'لا، يبقى تكلفة للمشروع ولا يُنقص رصيد المحاسب.'}
+                </Text>
+              </View>
+              <Switch
+                value={editAffectsAccountBalance}
+                onValueChange={setEditAffectsAccountBalance}
+                trackColor={{ false: colors.border, true: colors.primary + '80' }}
+                thumbColor={editAffectsAccountBalance ? colors.primary : colors.mutedForeground}
+                accessibilityLabel="تغيير خصم المصروف من رصيد المحاسب"
+              />
+            </View>
             <Pressable style={[styles.button, { backgroundColor: updateCostMutation.isPending ? colors.muted : colors.primary }]} onPress={handleSaveEdit} disabled={updateCostMutation.isPending}>
               {updateCostMutation.isPending ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>حفظ</Text>}
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Confirm whether this new cost should reduce the accountant's balance. */}
+      <Modal
+        visible={showBalanceConfirmation}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setShowBalanceConfirmation(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.confirmModal, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={[styles.confirmIcon, { backgroundColor: colors.primary + '16' }]}>
+              <Feather name="help-circle" size={23} color={colors.primary} />
+            </View>
+            <Text style={[styles.confirmTitle, { color: colors.foreground }]}>تأكيد تأثير المصروف على الرصيد</Text>
+            <Text style={[styles.confirmBody, { color: colors.mutedForeground }]}>
+              المصروف {formatJOD(invoiceAnalysis.length > 0
+                ? invoiceAnalysis.reduce((sum, item) => sum + (getLineItemTotal(item) ?? 0), 0)
+                : (parseFloat(amount) || 0))} لمشروع {projects?.find((project) => project.id === projectId)?.name ?? ''}.
+              {'\\n'}هل تريد خصم هذا المبلغ من رصيد المحاسب؟
+            </Text>
+            <View style={styles.confirmChoices}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="نعم، اخصم المصروف من الرصيد"
+                disabled={isPending}
+                onPress={() => confirmCreate(true)}
+                style={[styles.confirmChoice, { backgroundColor: colors.primary, opacity: isPending ? 0.6 : 1 }]}
+              >
+                <Feather name="minus-circle" size={17} color={colors.primaryForeground} />
+                <Text style={[styles.confirmChoiceText, { color: colors.primaryForeground }]}>نعم، يُخصم</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="لا، لا تخصم المصروف من الرصيد"
+                disabled={isPending}
+                onPress={() => confirmCreate(false)}
+                style={[styles.confirmChoice, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, opacity: isPending ? 0.6 : 1 }]}
+              >
+                <Feather name="briefcase" size={17} color={colors.primary} />
+                <Text style={[styles.confirmChoiceText, { color: colors.foreground }]}>لا، للمشروع فقط</Text>
+              </Pressable>
+            </View>
+            {isPending ? <ActivityIndicator color={colors.primary} /> : null}
+            <Pressable onPress={() => setShowBalanceConfirmation(false)} disabled={isPending} style={styles.confirmCancel}>
+              <Text style={[styles.confirmCancelText, { color: colors.mutedForeground }]}>رجوع للتعديل</Text>
             </Pressable>
           </View>
         </View>
@@ -840,6 +911,17 @@ const styles = StyleSheet.create({
   modalOverlay: { flex: 1, backgroundColor: '#00000060', justifyContent: 'center', alignItems: 'center', padding: 20 },
   editModal: { width: '100%', maxWidth: 480, borderRadius: 16, padding: 20 },
   editHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  balanceNotice: { flexDirection: 'row', alignItems: 'center', gap: 9, borderWidth: 1, borderRadius: 11, padding: 11 },
+  editBalanceToggle: { borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: 10 },
+  confirmModal: { width: '100%', maxWidth: 420, borderWidth: 1, borderRadius: 18, padding: 20, alignItems: 'center', gap: 10 },
+  confirmIcon: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  confirmTitle: { fontFamily: 'Cairo_700Bold', fontSize: 17, textAlign: 'center' },
+  confirmBody: { fontFamily: 'Cairo_400Regular', fontSize: 13, lineHeight: 21, textAlign: 'center', marginBottom: 3 },
+  confirmChoices: { width: '100%', gap: 8, marginTop: 2 },
+  confirmChoice: { minHeight: 46, borderRadius: 11, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  confirmChoiceText: { fontFamily: 'Cairo_700Bold', fontSize: 13 },
+  confirmCancel: { paddingVertical: 8, paddingHorizontal: 12 },
+  confirmCancelText: { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
   editTitle: { fontFamily: 'Cairo_700Bold', fontSize: 17 },
   quantityToggle: { flexDirection: 'row', alignItems: 'center' },
   totalBox: { borderWidth: 1, borderRadius: 8, padding: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
