@@ -42,10 +42,15 @@ export const DIMENSION_LABELS: Record<Dimension, string> = {
   quantity: 'العدد / الكمية',
 };
 
-/** Starter trades with the method each one usually begins with. Engineers can add any other trade. */
+/** Ready-to-start trades. The engineer can change the method for every individual item. */
 export const DEFAULT_TRADES: Array<{ name: string; method: SiteMeasurementMethod }> = [
-  { name: 'كسارة', method: 'room_walls' },
+  { name: 'عظم البناء', method: 'area' },
+  { name: 'عظم السور', method: 'facade' },
+  { name: 'طوب', method: 'facade' },
+  { name: 'طمم', method: 'volume' },
+  { name: 'الاكستارة', method: 'area' },
   { name: 'بلاط', method: 'floor_skirting' },
+  { name: 'كسارة', method: 'room_walls' },
 ];
 
 /** Suggested new trades shown when adding a trade (any name is accepted). */
@@ -53,7 +58,8 @@ export const TRADE_SUGGESTIONS: Array<{ name: string; method: SiteMeasurementMet
   { name: 'دهان', method: 'room_walls' },
   { name: 'جبس بورد', method: 'area' },
   { name: 'حفر قواعد', method: 'volume' },
-  { name: 'طمم', method: 'volume' },
+  { name: 'قصارة', method: 'room_walls' },
+  { name: 'عزل', method: 'area' },
 ];
 
 export const numberFromText = (value: string): number | null => {

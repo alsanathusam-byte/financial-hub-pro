@@ -2114,12 +2114,6 @@ function CostCard({ cost, colors, formatJOD, onPress, onEdit, onDelete, onTransf
               <Text style={[s.movedBadgeText, { color: colors.destructive }]}>مرتجع — يُخصم</Text>
             </View>
           )}
-          {!cost.affectsAccountBalance && (
-            <View style={[s.movedBadge, { backgroundColor: colors.accent + '16' }]}>
-              <Feather name="briefcase" size={12} color={colors.accent} />
-              <Text style={[s.movedBadgeText, { color: colors.accent }]}>مصروف مشروع — لا يخصم من رصيد المحاسب</Text>
-            </View>
-          )}
           {onTransfer && !cost.movedToCosts && (
             <Pressable onPress={onTransfer} style={[s.transferBtn, { backgroundColor: colors.primary + '14', borderColor: colors.primary + '35' }]}>
               <Feather name="corner-down-left" size={14} color={colors.primary} />
@@ -2156,6 +2150,14 @@ function CostCard({ cost, colors, formatJOD, onPress, onEdit, onDelete, onTransf
           )}
         </View>
       </View>
+        {!cost.affectsAccountBalance && (
+          <View style={[s.projectOnlyBadge, { backgroundColor: colors.accent + '16' }]}>
+            <Feather name="briefcase" size={12} color={colors.accent} />
+            <Text style={[s.projectOnlyBadgeText, { color: colors.accent }]} numberOfLines={1}>
+              على المشروع فقط · لا يخصم من رصيد المحاسب
+            </Text>
+          </View>
+        )}
     </Pressable>
   );
 }
@@ -2326,6 +2328,8 @@ const s = StyleSheet.create({
   transferBtnText:  { fontFamily: 'Cairo_700Bold', fontSize: 11 },
   movedBadge:       { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8 },
   movedBadgeText:   { fontFamily: 'Cairo_600SemiBold', fontSize: 10 },
+  projectOnlyBadge: { alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 4, marginTop: 7, borderRadius: 8 },
+  projectOnlyBadgeText: { flexShrink: 1, fontFamily: 'Cairo_600SemiBold', fontSize: 10 },
   // Add forms
   addContainer:     { padding: 16 },
   addHeader:        { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },

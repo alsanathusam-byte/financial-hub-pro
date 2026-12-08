@@ -32,7 +32,7 @@ export default function SiteEngineerHome() {
         <View style={{ flex: 1 }}>
           <Text style={[styles.heroTitle, { color: colors.foreground }]}>إدارة الموقع</Text>
           <Text style={[styles.heroText, { color: colors.mutedForeground }]}>
-            سجّل مصاريف المشروع، وكِل أعمال الكسارة والبلاط وغيرها، ورحّلها لحساب الصنايعية.
+            كِل العظم والطوب والطمم والاكستارة والبلاط والكسارة، أو أضف نوعًا جديدًا. اختر المساحة أو الطول أو العدد.
           </Text>
         </View>
       </View>
@@ -68,7 +68,7 @@ export default function SiteEngineerHome() {
             accessibilityRole="button"
           >
             <Feather name="grid" size={18} color={colors.primary} />
-            <Text style={[styles.secondaryActionText, { color: colors.foreground }]}>الأكيال (كسارة، بلاط، وغيرها)</Text>
+            <Text style={[styles.secondaryActionText, { color: colors.foreground }]}>دفتر الأكيال</Text>
             <Feather name="chevron-left" size={17} color={colors.mutedForeground} />
           </Pressable>
         </View>

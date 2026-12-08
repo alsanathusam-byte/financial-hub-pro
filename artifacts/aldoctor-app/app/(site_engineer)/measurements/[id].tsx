@@ -144,7 +144,7 @@ export default function SiteMeasurementsScreen() {
         <View style={styles.quickRow}>
           {DEFAULT_TRADES.map((trade) => (
             <Pressable key={trade.name} onPress={() => openEditor({ trade: trade.name })} style={[styles.quickCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <Feather name={trade.method === 'room_walls' ? 'square' : 'grid'} size={20} color={colors.primary} />
+              <Feather name={methodInfo(trade.method).icon} size={20} color={colors.primary} />
               <Text style={[styles.quickTitle, { color: colors.foreground }]}>{trade.name}</Text>
             </Pressable>
           ))}
@@ -282,8 +282,8 @@ const styles = StyleSheet.create({
   statLabel: { fontFamily: 'Cairo_400Regular', fontSize: 10 },
   statValue: { fontFamily: 'Cairo_700Bold', fontSize: 12 },
   sectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 14, textAlign: 'right', marginTop: 2 },
-  quickRow: { flexDirection: 'row', gap: 8 },
-  quickCard: { flex: 1, borderWidth: 1, borderRadius: 14, paddingVertical: 13, alignItems: 'center', gap: 5 },
+  quickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  quickCard: { flexBasis: '31%', flexGrow: 1, minHeight: 72, borderWidth: 1, borderRadius: 14, paddingVertical: 11, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', gap: 5 },
   quickTitle: { fontFamily: 'Cairo_700Bold', fontSize: 13 },
   filterRow: { gap: 7, paddingVertical: 2 },
   filterChip: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 6, alignItems: 'center' },
