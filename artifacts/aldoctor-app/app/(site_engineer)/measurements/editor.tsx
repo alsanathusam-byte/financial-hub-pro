@@ -21,10 +21,8 @@ import { ArabicDatePicker } from '@/components/ArabicDatePicker';
 import { CraftsmanPicker } from '@/components/CraftsmanPicker';
 import { useColors } from '@/hooks/useColors';
 import {
-  DEFAULT_TRADES,
   DIMENSION_LABELS,
   METHODS,
-  TRADE_SUGGESTIONS,
   calculateQuantity,
   formatAmount,
   formatQty,
@@ -51,14 +49,17 @@ type ExtraDraft = { key: string; description: string; amount: string };
 
 const newKey = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 const toText = (value: number | null | undefined) => (value == null ? '' : String(value));
-const defaultMethodFor = (trade: string): SiteMeasurementMethod =>
-  [...DEFAULT_TRADES, ...TRADE_SUGGESTIONS].find((item) => item.name === trade)?.method ?? 'area';
+const ENGINEER_METHODS = METHODS.filter((item) =>
+  ['area', 'room_walls', 'linear', 'count'].includes(item.value),
+);
+const isEngineerMethod = (method: SiteMeasurementMethod) =>
+  ENGINEER_METHODS.some((item) => item.value === method);
 const emptyItem = (method: SiteMeasurementMethod, unitPrice = '', height = ''): ItemDraft => ({
   key: newKey(), name: '', method, length: '', width: '', height, quantity: '', repeat: '', deduction: '', unitPrice, showOptions: false,
 });
 
 export default function MeasurementEditorScreen() {
-  const params = useLocalSearchParams<{ projectId: string; measurementId?: string; trade?: string }>();
+  const params = useLocalSearchParams<{ projectId: string; measurementId?: string }>();
   const projectId = Number(params.projectId);
   const measurementId = params.measurementId ? Number(params.measurementId) : null;
   const colors = useColors();
@@ -72,14 +73,10 @@ export default function MeasurementEditorScreen() {
   const updateMeasurement = useUpdateSiteMeasurement();
   const editing = measurementId ? measurements?.find((item) => item.id === measurementId) ?? null : null;
 
-  const initialTrade = params.trade || DEFAULT_TRADES[0]!.name;
-  const [trade, setTrade] = useState(initialTrade);
-  const [customTrades, setCustomTrades] = useState<string[]>([]);
-  const [addingTrade, setAddingTrade] = useState(false);
-  const [newTrade, setNewTrade] = useState('');
-  const [title, setTitle] = useState('');
+  const [trade, setTrade] = useState('قياسات الموقع');
+  const [title, setTitle] = useState('قياسات الموقع');
   const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'));
-  const [items, setItems] = useState<ItemDraft[]>([emptyItem(defaultMethodFor(initialTrade))]);
+  const [items, setItems] = useState<ItemDraft[]>([emptyItem('area')]);
   const [extras, setExtras] = useState<ExtraDraft[]>([]);
   const [notes, setNotes] = useState('');
   const [craftsmanId, setCraftsmanId] = useState<number | null>(null);
@@ -110,16 +107,6 @@ export default function MeasurementEditorScreen() {
     setNotes(editing.notes ?? '');
     setCraftsmanId(editing.craftsmanId);
   }, [editing, hydratedId]);
-
-  const tradeOptions = useMemo(() => {
-    const names = [
-      ...DEFAULT_TRADES.map((item) => item.name),
-      ...(measurements ?? []).map((item) => item.trade),
-      ...customTrades,
-      trade,
-    ];
-    return [...new Set(names.filter(Boolean))];
-  }, [measurements, customTrades, trade]);
 
   const computed = useMemo(() => items.map((item) => {
     const quantity = calculateQuantity({
@@ -155,41 +142,16 @@ export default function MeasurementEditorScreen() {
   const updateExtra = (key: string, patch: Partial<ExtraDraft>) =>
     setExtras((current) => current.map((extra) => (extra.key === key ? { ...extra, ...patch } : extra)));
 
-  const selectTrade = (name: string) => {
-    setTrade(name);
-    const method = defaultMethodFor(name);
-    // Only switch the method of rows that are still untouched.
-    setItems((current) => current.map((item) => (
-      !item.name && !item.length && !item.width && !item.height && !item.quantity ? { ...item, method } : item
-    )));
-  };
-  const confirmNewTrade = (name = newTrade) => {
-    const value = name.trim();
-    if (!value) return;
-    setCustomTrades((current) => (current.includes(value) ? current : [...current, value]));
-    selectTrade(value);
-    setNewTrade('');
-    setAddingTrade(false);
-  };
   const addItem = () => {
     const last = items[items.length - 1];
-    setItems((current) => [...current, emptyItem(last?.method ?? defaultMethodFor(trade), last?.unitPrice ?? '', last?.height ?? '')]);
-  };
-  const duplicateItem = (item: ItemDraft) => {
-    setItems((current) => {
-      const index = current.findIndex((entry) => entry.key === item.key);
-      const copy = { ...item, key: newKey(), name: item.name ? `${item.name} (نسخة)` : '' };
-      return [...current.slice(0, index + 1), copy, ...current.slice(index + 1)];
-    });
+    setItems((current) => [...current, emptyItem(last?.method ?? 'area', last?.unitPrice ?? '')]);
   };
 
   const save = () => {
     setError(null);
-    if (!trade.trim()) return setError('اختر نوع الكيل أو أضف نوعًا جديدًا.');
     for (const [index, item] of computed.entries()) {
-      const label = item.name.trim() || `البند ${index + 1}`;
-      if (!item.name.trim()) return setError(`اكتب اسم الغرفة أو البند رقم ${index + 1}.`);
-      if (item.calculated === null) return setError(`أكمل أبعاد «${label}» بقيم أكبر من صفر، وتأكد أن الخصم أقل من الكمية.`);
+      const label = `القياس ${index + 1}`;
+      if (item.calculated === null) return setError(`أكمل قيم «${label}» بأرقام أكبر من صفر.`);
       if (item.price === null || item.price < 0) return setError(`أدخل السعر الإفرادي لـ «${label}».`);
     }
     if (extras.some((extra) => !extra.description.trim() || numberFromText(extra.amount) === null || (numberFromText(extra.amount) ?? 0) < 0)) {
@@ -197,13 +159,13 @@ export default function MeasurementEditorScreen() {
     }
     const data: SiteMeasurementInput = {
       date,
-      trade: trade.trim(),
-      title: title.trim() || `كيل ${trade.trim()}`,
-      items: computed.map((item) => {
+      trade,
+      title,
+      items: computed.map((item, index) => {
         const info = methodInfo(item.method);
         const dimension = (dim: Dimension, value: string) => (info.dims.includes(dim) ? numberFromText(value) : null);
         return {
-          name: item.name.trim(),
+          name: item.name.trim() || info.short || `القياس ${index + 1}`,
           method: item.method,
           length: dimension('length', item.length),
           width: dimension('width', item.width),
@@ -260,92 +222,43 @@ export default function MeasurementEditorScreen() {
           <Text style={[styles.projectName, { color: colors.foreground }]} numberOfLines={1}>{project?.name ?? 'المشروع'}</Text>
         </View>
 
-        {/* 1. Trade */}
+        {/* 1. Date */}
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <SectionTitle number="1" title="نوع الكيل" colors={colors} />
-          <View style={styles.chips}>
-            {tradeOptions.map((name) => {
-              const active = name === trade;
-              return (
-                <Pressable key={name} onPress={() => selectTrade(name)} style={[styles.chip, {
-                  backgroundColor: active ? colors.primary : colors.background,
-                  borderColor: active ? colors.primary : colors.border,
-                }]}>
-                  <Text style={[styles.chipText, { color: active ? colors.primaryForeground : colors.foreground }]}>{name}</Text>
-                </Pressable>
-              );
-            })}
-            <Pressable onPress={() => setAddingTrade((value) => !value)} style={[styles.chip, styles.addChip, { borderColor: colors.primary }]}>
-              <Feather name={addingTrade ? 'x' : 'plus'} size={13} color={colors.primary} />
-              <Text style={[styles.chipText, { color: colors.primary }]}>نوع جديد</Text>
-            </Pressable>
-          </View>
-          {addingTrade ? (
-            <View style={[styles.newTradeBox, { borderColor: colors.border, backgroundColor: colors.background }]}>
-              <View style={styles.row}>
-                <TextInput
-                  value={newTrade}
-                  onChangeText={setNewTrade}
-                  placeholder="اسم نوع الكيل، مثل: دهان"
-                  placeholderTextColor={colors.mutedForeground}
-                  textAlign="right"
-                  autoFocus
-                  onSubmitEditing={() => confirmNewTrade()}
-                  style={[...inputStyle, { flex: 1, backgroundColor: colors.card }]}
-                />
-                <Pressable onPress={() => confirmNewTrade()} style={[styles.iconButton, { backgroundColor: colors.primary }]} accessibilityLabel="إضافة النوع">
-                  <Feather name="check" size={18} color={colors.primaryForeground} />
-                </Pressable>
-              </View>
-              <Text style={[styles.helper, { color: colors.mutedForeground }]}>اقتراحات:</Text>
-              <View style={styles.chips}>
-                {TRADE_SUGGESTIONS.filter((item) => !tradeOptions.includes(item.name)).map((item) => (
-                  <Pressable key={item.name} onPress={() => confirmNewTrade(item.name)} style={[styles.chip, { borderColor: colors.border, backgroundColor: colors.card }]}>
-                    <Text style={[styles.chipText, { color: colors.foreground }]}>{item.name}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          ) : null}
-          <Text style={[styles.label, { color: colors.foreground }]}>وصف الكيل (اختياري)</Text>
-          <TextInput value={title} onChangeText={setTitle} placeholder={`مثال: ${trade || 'بلاط'} الطابق الأول`} placeholderTextColor={colors.mutedForeground} textAlign="right" style={inputStyle} />
+          <SectionTitle number="1" title="بيانات القياس" hint="اختر طريقة الحساب من القياسات أدناه" colors={colors} />
           <ArabicDatePicker key={hydratedId ?? 'new'} value={date} onChange={setDate} label="تاريخ الكيل" />
         </View>
 
-        {/* 2. Items */}
+        {/* 2. Measurements */}
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <SectionTitle number="2" title="الغرف والبنود" hint="لكل بند طريقة كيل وسعر خاص به" colors={colors} />
+          <SectionTitle number="2" title="القياسات" hint="مساحة، جدران غرفة، متر طولي، أو عدد" colors={colors} />
           {computed.map((item, index) => {
             const info = methodInfo(item.method);
+            const methodOptions = isEngineerMethod(item.method)
+              ? ENGINEER_METHODS
+              : [...ENGINEER_METHODS, info];
             return (
               <View key={item.key} style={[styles.itemCard, { borderColor: colors.border, backgroundColor: colors.background }]}>
                 <View style={styles.itemHeader}>
                   <View style={[styles.itemBadge, { backgroundColor: colors.primary + '18' }]}>
                     <Text style={[styles.itemBadgeText, { color: colors.primary }]}>{index + 1}</Text>
                   </View>
-                  <TextInput
-                    value={item.name}
-                    onChangeText={(value) => updateItem(item.key, { name: value })}
-                    placeholder="اسم الغرفة / البند (مثل: غرفة نوم 1)"
-                    placeholderTextColor={colors.mutedForeground}
-                    textAlign="right"
-                    style={[...inputStyle, { flex: 1, backgroundColor: colors.card }]}
-                  />
-                  <Pressable onPress={() => duplicateItem(items[index]!)} hitSlop={8} accessibilityLabel="نسخ البند">
-                    <Feather name="copy" size={17} color={colors.mutedForeground} />
-                  </Pressable>
+                  <Text style={[styles.measurementHeader, { color: colors.foreground }]}>قياس {index + 1}</Text>
                   {items.length > 1 ? (
-                    <Pressable onPress={() => setItems((current) => current.filter((entry) => entry.key !== item.key))} hitSlop={8} accessibilityLabel="حذف البند">
+                    <Pressable onPress={() => setItems((current) => current.filter((entry) => entry.key !== item.key))} hitSlop={8} accessibilityLabel="حذف القياس">
                       <Feather name="trash-2" size={17} color={colors.destructive} />
                     </Pressable>
                   ) : null}
                 </View>
 
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.methodRow}>
-                  {METHODS.map((method) => {
+                  {methodOptions.map((method) => {
                     const active = method.value === item.method;
                     return (
-                      <Pressable key={method.value} onPress={() => updateItem(item.key, { method: method.value })} style={[styles.methodChip, {
+                      <Pressable key={method.value} onPress={() => updateItem(item.key, {
+                        method: method.value,
+                        name: method.short,
+                        ...(method.value !== item.method ? { repeat: '', deduction: '', showOptions: false } : {}),
+                      })} style={[styles.methodChip, {
                         backgroundColor: active ? colors.primary + '18' : colors.card,
                         borderColor: active ? colors.primary : colors.border,
                       }]}>
@@ -378,7 +291,7 @@ export default function MeasurementEditorScreen() {
                   ))}
                 </View>
 
-                {info.repeat || info.deduction ? (
+                {!isEngineerMethod(item.method) && (info.repeat || info.deduction) ? (
                   item.showOptions ? (
                     <View style={styles.dimsRow}>
                       {info.repeat ? (
@@ -423,7 +336,7 @@ export default function MeasurementEditorScreen() {
           })}
           <Pressable onPress={addItem} style={[styles.addRowButton, { borderColor: colors.primary }]}>
             <Feather name="plus" size={17} color={colors.primary} />
-            <Text style={[styles.addRowText, { color: colors.primary }]}>إضافة غرفة / بند</Text>
+              <Text style={[styles.addRowText, { color: colors.primary }]}>إضافة قياس</Text>
           </Pressable>
         </View>
 
@@ -431,7 +344,7 @@ export default function MeasurementEditorScreen() {
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={styles.row}>
             <View style={{ flex: 1 }}>
-              <SectionTitle number="3" title="مبالغ إضافية" hint="مثل نقل، مواد مساعدة، أو أجور إضافية" colors={colors} />
+          <SectionTitle number="3" title="مبالغ إضافية" hint="مثل النقل أو الأجور الإضافية" colors={colors} />
             </View>
             <Pressable onPress={() => setExtras((current) => [...current, { key: newKey(), description: '', amount: '' }])} style={[styles.iconButton, { borderWidth: 1, borderColor: colors.border }]} accessibilityLabel="إضافة مبلغ">
               <Feather name="plus" size={18} color={colors.primary} />
@@ -537,11 +450,6 @@ const styles = StyleSheet.create({
   sectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15, textAlign: 'right' },
   label: { fontFamily: 'Cairo_600SemiBold', fontSize: 12, textAlign: 'right', marginTop: 2 },
   helper: { fontFamily: 'Cairo_400Regular', fontSize: 10.5, lineHeight: 17, textAlign: 'right' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  chip: { borderWidth: 1, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 6 },
-  addChip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderStyle: 'dashed' },
-  chipText: { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
-  newTradeBox: { borderWidth: 1, borderRadius: 12, padding: 10, gap: 7 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   iconButton: { width: 40, height: 40, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   input: { minHeight: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, fontFamily: 'Cairo_400Regular', fontSize: 13 },
@@ -549,6 +457,7 @@ const styles = StyleSheet.create({
   itemHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   itemBadge: { width: 26, height: 26, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   itemBadgeText: { fontFamily: 'Cairo_700Bold', fontSize: 12 },
+  measurementHeader: { flex: 1, fontFamily: 'Cairo_700Bold', fontSize: 13, textAlign: 'right' },
   methodRow: { gap: 6, paddingVertical: 2 },
   methodChip: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6 },
   methodText: { fontFamily: 'Cairo_600SemiBold', fontSize: 11 },

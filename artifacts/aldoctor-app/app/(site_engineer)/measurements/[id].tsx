@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -14,9 +14,7 @@ import {
   type SiteMeasurement,
 } from '@workspace/api-client-react';
 import { useColors } from '@/hooks/useColors';
-import { DEFAULT_TRADES, dimensionSummary, formatAmount, formatQty, methodInfo, unitLabel } from '@/lib/siteMeasurements';
-
-const ALL = '__all__';
+import { dimensionSummary, formatAmount, formatQty, methodInfo, unitLabel } from '@/lib/siteMeasurements';
 
 export default function SiteMeasurementsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -29,20 +27,8 @@ export default function SiteMeasurementsScreen() {
   const { data: measurements = [], isLoading, isRefetching, refetch } = useListSiteMeasurements(projectId);
   const deleteMeasurement = useDeleteSiteMeasurement();
   const updateMeasurement = useUpdateSiteMeasurement();
-  const [tradeFilter, setTradeFilter] = useState(ALL);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
 
-  const trades = useMemo(() => {
-    const totals = new Map<string, { total: number; count: number }>();
-    for (const measurement of measurements) {
-      const entry = totals.get(measurement.trade) ?? { total: 0, count: 0 };
-      entry.total += measurement.total;
-      entry.count += 1;
-      totals.set(measurement.trade, entry);
-    }
-    return [...totals.entries()].map(([name, value]) => ({ name, ...value }));
-  }, [measurements]);
-  const visible = tradeFilter === ALL ? measurements : measurements.filter((item) => item.trade === tradeFilter);
   const grandTotal = measurements.reduce((sum, item) => sum + item.total, 0);
   const postedTotal = measurements.filter((item) => item.costId !== null).reduce((sum, item) => sum + item.total, 0);
 
@@ -51,13 +37,12 @@ export default function SiteMeasurementsScreen() {
     queryClient.invalidateQueries({ queryKey: getListCostsQueryKey() });
     queryClient.invalidateQueries({ queryKey: getListProjectsQueryKey() });
   };
-  const openEditor = (params: { measurementId?: number; trade?: string } = {}) => {
+  const openEditor = (params: { measurementId?: number } = {}) => {
     router.push({
       pathname: '/(site_engineer)/measurements/editor',
       params: {
         projectId: String(projectId),
         ...(params.measurementId ? { measurementId: String(params.measurementId) } : {}),
-        ...(params.trade ? { trade: params.trade } : {}),
       },
     });
   };
@@ -142,39 +127,14 @@ export default function SiteMeasurementsScreen() {
 
         <Text style={[styles.sectionTitle, { color: colors.foreground }]}>ابدأ كيلًا جديدًا</Text>
         <View style={styles.quickRow}>
-          {DEFAULT_TRADES.map((trade) => (
-            <Pressable key={trade.name} onPress={() => openEditor({ trade: trade.name })} style={[styles.quickCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <Feather name={methodInfo(trade.method).icon} size={20} color={colors.primary} />
-              <Text style={[styles.quickTitle, { color: colors.foreground }]}>{trade.name}</Text>
-            </Pressable>
-          ))}
           <Pressable onPress={() => openEditor()} style={[styles.quickCard, { backgroundColor: colors.primary, borderColor: colors.primary }]}>
             <Feather name="plus" size={20} color={colors.primaryForeground} />
-            <Text style={[styles.quickTitle, { color: colors.primaryForeground }]}>نوع آخر</Text>
+            <Text style={[styles.quickTitle, { color: colors.primaryForeground }]}>إضافة قياس</Text>
           </Pressable>
         </View>
 
-        {trades.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-            {[{ name: ALL, total: grandTotal, count: measurements.length }, ...trades].map((trade) => {
-              const active = tradeFilter === trade.name;
-              return (
-                <Pressable key={trade.name} onPress={() => setTradeFilter(trade.name)} style={[styles.filterChip, {
-                  backgroundColor: active ? colors.primary : colors.card,
-                  borderColor: active ? colors.primary : colors.border,
-                }]}>
-                  <Text style={[styles.filterName, { color: active ? colors.primaryForeground : colors.foreground }]}>
-                    {trade.name === ALL ? 'الكل' : trade.name} ({trade.count})
-                  </Text>
-                  <Text style={[styles.filterTotal, { color: active ? colors.primaryForeground : colors.mutedForeground }]}>{formatAmount(trade.total)}</Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        ) : null}
-
         {isLoading ? <ActivityIndicator color={colors.primary} style={{ marginTop: 20 }} /> : null}
-        {visible.map((measurement) => {
+        {measurements.map((measurement) => {
           const open = expanded.has(measurement.id);
           const posted = measurement.costId !== null;
           return (
@@ -182,9 +142,6 @@ export default function SiteMeasurementsScreen() {
               <Pressable onPress={() => toggle(measurement.id)} style={styles.cardHeader}>
                 <View style={{ flex: 1, gap: 3 }}>
                   <View style={styles.badgeRow}>
-                    <View style={[styles.tradeBadge, { backgroundColor: colors.primary + '15' }]}>
-                      <Text style={[styles.tradeBadgeText, { color: colors.primary }]}>{measurement.trade}</Text>
-                    </View>
                     <View style={[styles.tradeBadge, { backgroundColor: (posted ? colors.accent : colors.mutedForeground) + '18' }]}>
                       <Feather name={posted ? 'check-circle' : 'clock'} size={11} color={posted ? colors.accent : colors.mutedForeground} />
                       <Text style={[styles.tradeBadgeText, { color: posted ? colors.accent : colors.mutedForeground }]}>{posted ? 'مرحّل' : 'غير مرحّل'}</Text>
@@ -192,7 +149,7 @@ export default function SiteMeasurementsScreen() {
                   </View>
                   <Text style={[styles.cardTitle, { color: colors.foreground }]}>{measurement.title}</Text>
                   <Text style={[styles.helper, { color: colors.mutedForeground }]}>
-                    {measurement.date} · {measurement.items.length} بند{measurement.craftsmanName ? ` · ${measurement.craftsmanName}` : ''}
+                    {measurement.date} · {measurement.items.length} قياس{measurement.craftsmanName ? ` · ${measurement.craftsmanName}` : ''}
                   </Text>
                 </View>
                 <View style={{ alignItems: 'flex-start', gap: 4 }}>
@@ -206,7 +163,7 @@ export default function SiteMeasurementsScreen() {
                   {measurement.items.map((item, index) => (
                     <View key={`${measurement.id}-${index}`} style={[styles.itemRow, { borderBottomColor: colors.border }]}>
                       <View style={{ flex: 1 }}>
-                        <Text style={[styles.itemName, { color: colors.foreground }]}>{item.name}</Text>
+                        <Text style={[styles.itemName, { color: colors.foreground }]}>{methodInfo(item.method).short}</Text>
                         <Text style={[styles.helper, { color: colors.mutedForeground }]}>
                           {methodInfo(item.method).short}: {dimensionSummary(item)}
                         </Text>
@@ -249,11 +206,11 @@ export default function SiteMeasurementsScreen() {
             </View>
           );
         })}
-        {!isLoading && visible.length === 0 ? (
+        {!isLoading && measurements.length === 0 ? (
           <View style={[styles.empty, { borderColor: colors.border }]}>
             <Feather name="clipboard" size={24} color={colors.mutedForeground} />
             <Text style={[styles.helper, { color: colors.mutedForeground, textAlign: 'center' }]}>
-              لا توجد أكيال بعد. اختر نوع الكيل أعلاه للبدء.
+              لا توجد قياسات بعد. أضف قياسًا جديدًا للبدء.
             </Text>
           </View>
         ) : null}
@@ -285,10 +242,6 @@ const styles = StyleSheet.create({
   quickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   quickCard: { flexBasis: '31%', flexGrow: 1, minHeight: 72, borderWidth: 1, borderRadius: 14, paddingVertical: 11, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', gap: 5 },
   quickTitle: { fontFamily: 'Cairo_700Bold', fontSize: 13 },
-  filterRow: { gap: 7, paddingVertical: 2 },
-  filterChip: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 6, alignItems: 'center' },
-  filterName: { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
-  filterTotal: { fontFamily: 'Cairo_400Regular', fontSize: 10 },
   card: { borderWidth: 1, borderRadius: 14, overflow: 'hidden' },
   cardHeader: { flexDirection: 'row', gap: 10, padding: 12 },
   badgeRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },

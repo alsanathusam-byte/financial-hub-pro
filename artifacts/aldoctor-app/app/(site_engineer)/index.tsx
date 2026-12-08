@@ -32,7 +32,7 @@ export default function SiteEngineerHome() {
         <View style={{ flex: 1 }}>
           <Text style={[styles.heroTitle, { color: colors.foreground }]}>إدارة الموقع</Text>
           <Text style={[styles.heroText, { color: colors.mutedForeground }]}>
-            كِل العظم والطوب والطمم والاكستارة والبلاط والكسارة، أو أضف نوعًا جديدًا. اختر المساحة أو الطول أو العدد.
+            أدخل القياسات مباشرةً: مساحة، جدران غرفة، متر طولي، أو عدد.
           </Text>
         </View>
       </View>
