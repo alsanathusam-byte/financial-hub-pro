@@ -223,12 +223,14 @@ describe("accountant project-only costs", () => {
       body: JSON.stringify({
         date: "2026-11-27",
         amount: 31,
+        projectId,
         affectsAccountBalance: false,
         notes: "دفعة من مصدر آخر",
       }),
     });
     assert.equal(workerPayment.status, 201);
     assert.equal(record(workerPayment.body).affectsAccountBalance, false);
+    assert.equal(record(workerPayment.body).projectId, projectId);
 
     const supplierPayment = await request(`/api/suppliers/${supplierId}/payments`, accountantToken, {
       method: "POST",
@@ -249,6 +251,10 @@ describe("accountant project-only costs", () => {
     ));
     assert.ok(rows(noDeductionReport.supplierPayments).some((payment) =>
       payment.id === record(supplierPayment.body).id && payment.affectsAccountBalance === false,
+    ));
+    const projectSummary = await request(`/api/projects/${projectId}/summary`, managerToken);
+    assert.ok(rows(record(projectSummary.body).payments).some((payment) =>
+      payment.id === record(workerPayment.body).id,
     ));
 
     const normalPayment = await request("/api/payments", accountantToken, {

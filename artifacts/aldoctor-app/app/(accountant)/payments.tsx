@@ -12,6 +12,7 @@ import {
   useListCraftsmen, useListUsers, useListProjects,
   useGetAccountantReport, Payment,
   getListPaymentsQueryKey, getGetAccountantReportQueryKey, getListSuppliersQueryKey,
+  getGetProjectSummaryQueryKey,
 } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
@@ -85,10 +86,13 @@ export default function PaymentsScreen() {
   const [editNotes, setEditNotes] = useState('');
   const [editAffectsAccountBalance, setEditAffectsAccountBalance] = useState(true);
 
-  const invalidate = () => {
+  const invalidate = (targetProjectId?: number | null) => {
     queryClient.invalidateQueries({ queryKey: getListPaymentsQueryKey() });
     queryClient.invalidateQueries({ queryKey: getGetAccountantReportQueryKey() });
     queryClient.invalidateQueries({ queryKey: getListSuppliersQueryKey() });
+    if (targetProjectId != null) {
+      queryClient.invalidateQueries({ queryKey: getGetProjectSummaryQueryKey(targetProjectId) });
+    }
   };
 
   const formatJOD = (n: number) =>
@@ -139,7 +143,7 @@ export default function PaymentsScreen() {
 
   const handleCreate = () => {
     setError(null);
-    if (!amount || isNaN(parseFloat(amount))) {
+    if (!amount || !Number.isFinite(parseFloat(amount)) || parseFloat(amount) <= 0) {
       setError('الرجاء إدخال مبلغ صحيح');
       return;
     }
@@ -189,8 +193,16 @@ export default function PaymentsScreen() {
     createPaymentMutation.mutate(
       { data: body },
       {
-        onSuccess: () => { invalidate(); resetCreateForm(); setIsAddMode(false); },
-        onError: (err: any) => setError(err.message || 'فشل تسجيل الدفعة'),
+        onSuccess: () => {
+          invalidate(projectId);
+          resetCreateForm();
+          setIsAddMode(false);
+          Alert.alert(
+            'تم الحفظ',
+            projectId ? 'تم تسجيل الدفعة وتحديث بيانات المشروع.' : 'تم تسجيل الدفعة بنجاح.',
+          );
+        },
+        onError: (err: Error) => setError(err.message || 'فشل تسجيل الدفعة'),
       }
     );
   };
@@ -214,7 +226,7 @@ export default function PaymentsScreen() {
         },
       },
       {
-        onSuccess: () => { setEditingPayment(null); invalidate(); },
+        onSuccess: () => { setEditingPayment(null); invalidate(editingPayment.projectId); },
         onError: () => Alert.alert('خطأ', 'فشل تعديل الدفعة'),
       }
     );
@@ -229,7 +241,7 @@ export default function PaymentsScreen() {
         onPress: () =>
           deletePaymentMutation.mutate(
             { id: payment.id },
-            { onSuccess: invalidate, onError: () => Alert.alert('خطأ', 'فشل حذف الدفعة') }
+            { onSuccess: () => invalidate(payment.projectId), onError: () => Alert.alert('خطأ', 'فشل حذف الدفعة') }
           ),
       },
     ]);
@@ -393,6 +405,9 @@ export default function PaymentsScreen() {
             {error && <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>}
 
             <Pressable
+              testID="accountant-payment-submit"
+              accessibilityRole="button"
+              accessibilityLabel="تسجيل الدفعة"
               style={[styles.button, { backgroundColor: (addMode === 'supplier' ? createSupplierPaymentMutation.isPending : createPaymentMutation.isPending) ? colors.muted : colors.primary }]}
               onPress={handleCreate}
               disabled={addMode === 'supplier' ? createSupplierPaymentMutation.isPending : createPaymentMutation.isPending}
