@@ -374,6 +374,56 @@ export default function CostsScreen() {
   };
 
   const isPending = createCostMutation.isPending || uploadPhotoMutation.isPending || analyzePhotoMutation.isPending;
+  const confirmationAmount = invoiceAnalysis.length > 0
+    ? invoiceAnalysis.reduce((sum, item) => sum + (getLineItemTotal(item) ?? 0), 0)
+    : (parseFloat(amount) || 0);
+  const balanceConfirmationModal = (
+    <Modal
+      visible={showBalanceConfirmation}
+      animationType="fade"
+      transparent
+      onRequestClose={() => setShowBalanceConfirmation(false)}
+    >
+      <View style={styles.modalOverlay}>
+        <View style={[styles.confirmModal, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={[styles.confirmIcon, { backgroundColor: colors.primary + '16' }]}>
+            <Feather name="help-circle" size={23} color={colors.primary} />
+          </View>
+          <Text style={[styles.confirmTitle, { color: colors.foreground }]}>تأكيد تأثير المصروف على الرصيد</Text>
+          <Text style={[styles.confirmBody, { color: colors.mutedForeground }]}>
+            المصروف {formatJOD(confirmationAmount)} لمشروع {projects?.find((project) => project.id === projectId)?.name ?? ''}.
+            {'\n'}هل تريد خصم هذا المبلغ من رصيد المحاسب؟
+          </Text>
+          <View style={styles.confirmChoices}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="نعم، اخصم المصروف من الرصيد"
+              disabled={isPending}
+              onPress={() => confirmCreate(true)}
+              style={[styles.confirmChoice, { backgroundColor: colors.primary, opacity: isPending ? 0.6 : 1 }]}
+            >
+              <Feather name="minus-circle" size={17} color={colors.primaryForeground} />
+              <Text style={[styles.confirmChoiceText, { color: colors.primaryForeground }]}>نعم، يُخصم</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="لا، لا تخصم المصروف من الرصيد"
+              disabled={isPending}
+              onPress={() => confirmCreate(false)}
+              style={[styles.confirmChoice, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, opacity: isPending ? 0.6 : 1 }]}
+            >
+              <Feather name="briefcase" size={17} color={colors.primary} />
+              <Text style={[styles.confirmChoiceText, { color: colors.foreground }]}>لا، للمشروع فقط</Text>
+            </Pressable>
+          </View>
+          {isPending ? <ActivityIndicator color={colors.primary} /> : null}
+          <Pressable onPress={() => setShowBalanceConfirmation(false)} disabled={isPending} style={styles.confirmCancel}>
+            <Text style={[styles.confirmCancelText, { color: colors.mutedForeground }]}>رجوع للتعديل</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
   const costs = report?.costs || [];
   const filteredCosts = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase();
@@ -395,6 +445,7 @@ export default function CostsScreen() {
 
   if (isAddMode) {
     return (
+      <>
       <KeyboardAwareScrollViewCompat style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: 16 }} bottomOffset={20}>
         <View style={styles.addHeader}>
           <Text style={[styles.addTitle, { color: colors.foreground }]}>إضافة مصروف جديد</Text>
@@ -534,11 +585,13 @@ export default function CostsScreen() {
             )}
           </View>
           {error && <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>}
-          <Pressable style={[styles.button, { backgroundColor: isPending ? colors.muted : colors.primary }]} onPress={handleCreate} disabled={isPending}>
+          <Pressable testID="accountant-cost-submit" accessibilityRole="button" accessibilityLabel="تسجيل المصروف" style={[styles.button, { backgroundColor: isPending ? colors.muted : colors.primary }]} onPress={handleCreate} disabled={isPending}>
             {isPending ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>تسجيل المصروف</Text>}
           </Pressable>
         </View>
       </KeyboardAwareScrollViewCompat>
+      {balanceConfirmationModal}
+      </>
     );
   }
 
@@ -771,54 +824,7 @@ export default function CostsScreen() {
         </View>
       </Modal>
 
-      {/* Confirm whether this new cost should reduce the accountant's balance. */}
-      <Modal
-        visible={showBalanceConfirmation}
-        animationType="fade"
-        transparent
-        onRequestClose={() => setShowBalanceConfirmation(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={[styles.confirmModal, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={[styles.confirmIcon, { backgroundColor: colors.primary + '16' }]}>
-              <Feather name="help-circle" size={23} color={colors.primary} />
-            </View>
-            <Text style={[styles.confirmTitle, { color: colors.foreground }]}>تأكيد تأثير المصروف على الرصيد</Text>
-            <Text style={[styles.confirmBody, { color: colors.mutedForeground }]}>
-              المصروف {formatJOD(invoiceAnalysis.length > 0
-                ? invoiceAnalysis.reduce((sum, item) => sum + (getLineItemTotal(item) ?? 0), 0)
-                : (parseFloat(amount) || 0))} لمشروع {projects?.find((project) => project.id === projectId)?.name ?? ''}.
-              {'\\n'}هل تريد خصم هذا المبلغ من رصيد المحاسب؟
-            </Text>
-            <View style={styles.confirmChoices}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="نعم، اخصم المصروف من الرصيد"
-                disabled={isPending}
-                onPress={() => confirmCreate(true)}
-                style={[styles.confirmChoice, { backgroundColor: colors.primary, opacity: isPending ? 0.6 : 1 }]}
-              >
-                <Feather name="minus-circle" size={17} color={colors.primaryForeground} />
-                <Text style={[styles.confirmChoiceText, { color: colors.primaryForeground }]}>نعم، يُخصم</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="لا، لا تخصم المصروف من الرصيد"
-                disabled={isPending}
-                onPress={() => confirmCreate(false)}
-                style={[styles.confirmChoice, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, opacity: isPending ? 0.6 : 1 }]}
-              >
-                <Feather name="briefcase" size={17} color={colors.primary} />
-                <Text style={[styles.confirmChoiceText, { color: colors.foreground }]}>لا، للمشروع فقط</Text>
-              </Pressable>
-            </View>
-            {isPending ? <ActivityIndicator color={colors.primary} /> : null}
-            <Pressable onPress={() => setShowBalanceConfirmation(false)} disabled={isPending} style={styles.confirmCancel}>
-              <Text style={[styles.confirmCancelText, { color: colors.mutedForeground }]}>رجوع للتعديل</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+      {balanceConfirmationModal}
 
       <CostDetailsModal
         cost={viewingCostDetails}
