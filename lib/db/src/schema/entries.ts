@@ -90,6 +90,7 @@ export const paymentsTable = pgTable("payments", {
   id: serial("id").primaryKey(),
   date: date("date", { mode: "string" }).notNull(),
   amount: numeric("amount", { precision: 12, scale: 3 }).notNull(),
+  affectsAccountBalance: boolean("affects_account_balance").notNull().default(true),
   craftsmanId: integer("craftsman_id"),
   payeeUserId: integer("payee_user_id"),
   projectId: integer("project_id"),

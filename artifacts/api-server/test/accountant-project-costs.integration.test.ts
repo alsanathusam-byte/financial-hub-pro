@@ -9,9 +9,11 @@ import {
   costsTable,
   db,
   logsTable,
+  paymentsTable,
   pool,
   projectsTable,
   sessionsTable,
+  supplierPaymentsTable,
   suppliersTable,
   usersTable,
 } from "@workspace/db";
@@ -94,6 +96,8 @@ describe("accountant project-only costs", () => {
       await once(server, "close");
     }
     await db.delete(costsTable).where(eq(costsTable.createdBy, accountantId));
+    await db.delete(paymentsTable).where(eq(paymentsTable.createdBy, accountantId));
+    await db.delete(supplierPaymentsTable).where(eq(supplierPaymentsTable.createdBy, accountantId));
     await db.delete(logsTable).where(eq(logsTable.userId, accountantId));
     await db.delete(sessionsTable).where(eq(sessionsTable.userId, accountantId));
     await db.delete(sessionsTable).where(eq(sessionsTable.userId, managerId));
@@ -207,5 +211,72 @@ describe("accountant project-only costs", () => {
     const managerGlobalReport = await request("/api/reports/accountant", managerToken);
     assert.equal(managerGlobalReport.status, 200);
     assert.ok(Number(record(managerGlobalReport.body).totalSpent) >= 125);
+  });
+
+  test("lets accountants record worker and supplier payments without reducing their balance", async () => {
+    const baselineReport = await request("/api/reports/accountant", accountantToken);
+    assert.equal(baselineReport.status, 200);
+    const baselineSpent = Number(record(baselineReport.body).totalSpent);
+
+    const workerPayment = await request("/api/payments", accountantToken, {
+      method: "POST",
+      body: JSON.stringify({
+        date: "2026-11-27",
+        amount: 31,
+        affectsAccountBalance: false,
+        notes: "دفعة من مصدر آخر",
+      }),
+    });
+    assert.equal(workerPayment.status, 201);
+    assert.equal(record(workerPayment.body).affectsAccountBalance, false);
+
+    const supplierPayment = await request(`/api/suppliers/${supplierId}/payments`, accountantToken, {
+      method: "POST",
+      body: JSON.stringify({
+        date: "2026-11-27",
+        amount: 19,
+        affectsAccountBalance: false,
+      }),
+    });
+    assert.equal(supplierPayment.status, 201);
+    assert.equal(record(supplierPayment.body).affectsAccountBalance, false);
+
+    const withoutDeduction = await request("/api/reports/accountant", accountantToken);
+    const noDeductionReport = record(withoutDeduction.body);
+    assert.equal(Number(noDeductionReport.totalSpent), baselineSpent);
+    assert.ok(rows(noDeductionReport.payments).some((payment) =>
+      payment.id === record(workerPayment.body).id && payment.affectsAccountBalance === false,
+    ));
+    assert.ok(rows(noDeductionReport.supplierPayments).some((payment) =>
+      payment.id === record(supplierPayment.body).id && payment.affectsAccountBalance === false,
+    ));
+
+    const normalPayment = await request("/api/payments", accountantToken, {
+      method: "POST",
+      body: JSON.stringify({ date: "2026-11-27", amount: 13 }),
+    });
+    assert.equal(normalPayment.status, 201);
+    assert.equal(record(normalPayment.body).affectsAccountBalance, true);
+    const afterNormalPayment = await request("/api/reports/accountant", accountantToken);
+    assert.equal(Number(record(afterNormalPayment.body).totalSpent), baselineSpent + 13);
+
+    const correctedPayment = await request(`/api/payments/${record(normalPayment.body).id}`, accountantToken, {
+      method: "PATCH",
+      body: JSON.stringify({ affectsAccountBalance: false }),
+    });
+    assert.equal(correctedPayment.status, 200);
+    assert.equal(record(correctedPayment.body).affectsAccountBalance, false);
+    const afterCorrection = await request("/api/reports/accountant", accountantToken);
+    assert.equal(Number(record(afterCorrection.body).totalSpent), baselineSpent);
+
+    const managerCannotSkipDeduction = await request("/api/payments", managerToken, {
+      method: "POST",
+      body: JSON.stringify({
+        date: "2026-11-27",
+        amount: 5,
+        affectsAccountBalance: false,
+      }),
+    });
+    assert.equal(managerCannotSkipDeduction.status, 403);
   });
 });

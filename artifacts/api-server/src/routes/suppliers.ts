@@ -64,6 +64,7 @@ export function toApiPayment(
     projectName: payment.projectId ? (names.projects.get(payment.projectId) ?? null) : null,
     date: payment.date,
     amount: Number(payment.amount),
+    affectsAccountBalance: payment.affectsAccountBalance,
     notes: payment.notes,
     createdBy: payment.createdBy,
     createdByName: names.users.get(payment.createdBy) ?? "",
@@ -321,6 +322,10 @@ router.post("/suppliers/:id/payments", requireRole("manager", "accountant"), asy
     res.status(404).json({ message: "المورد غير موجود" });
     return;
   }
+  if (parsed.data.affectsAccountBalance === false && req.user!.role !== "accountant") {
+    res.status(403).json({ message: "خيار عدم الخصم من رصيد المحاسب متاح للمحاسب فقط" });
+    return;
+  }
   if (req.user!.role === "accountant" && parsed.data.projectId != null) {
     res.status(400).json({ message: "لا يمكن للمحاسب ربط دفعة المورد بمشروع" });
     return;
@@ -334,6 +339,7 @@ router.post("/suppliers/:id/payments", requireRole("manager", "accountant"), asy
     projectId: parsed.data.projectId ?? null,
     date: parsed.data.date,
     amount: String(parsed.data.amount),
+    affectsAccountBalance: parsed.data.affectsAccountBalance ?? true,
     notes: parsed.data.notes?.trim() || null,
     createdBy: req.user!.id,
   }).returning();
@@ -359,6 +365,10 @@ router.patch("/supplier-payments/:id", requireAuth, requireRole("manager", "acco
     res.status(403).json({ message: "يمكنك فقط تعديل دفعات الموردين التي سجلتها بنفسك" });
     return;
   }
+  if (parsed.data.affectsAccountBalance !== undefined && req.user!.role !== "accountant") {
+    res.status(403).json({ message: "يمكن للمحاسب فقط تعديل تأثير الدفعة على رصيده" });
+    return;
+  }
   if (parsed.data.projectId !== undefined) {
     if (req.user!.role === "accountant" && parsed.data.projectId !== null) {
       res.status(400).json({ message: "لا يمكن للمحاسب ربط دفعة المورد بمشروع" });
@@ -372,6 +382,7 @@ router.patch("/supplier-payments/:id", requireAuth, requireRole("manager", "acco
   }
   if (parsed.data.date !== undefined) update["date"] = parsed.data.date;
   if (parsed.data.amount !== undefined) update["amount"] = String(parsed.data.amount);
+  if (parsed.data.affectsAccountBalance !== undefined) update["affectsAccountBalance"] = parsed.data.affectsAccountBalance;
   if (parsed.data.notes !== undefined) update["notes"] = parsed.data.notes.trim() || null;
   const [row] = await db.update(supplierPaymentsTable).set(update).where(eq(supplierPaymentsTable.id, id)).returning();
   await addLog(req.user!.id, "update", "supplier_payment", id, `تعديل دفعة المورد (${Number(row.amount)} د.أ)`);

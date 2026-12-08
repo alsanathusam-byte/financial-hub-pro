@@ -9,6 +9,7 @@
 export interface CreatePaymentRequest {
   date: string;
   amount: number;
+  affectsAccountBalance?: boolean;
   craftsmanId?: number;
   payeeUserId?: number;
   projectId?: number;

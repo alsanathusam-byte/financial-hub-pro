@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import {
   View, Text, StyleSheet, Pressable, TextInput, ScrollView,
-  ActivityIndicator, Alert, FlatList, Modal,
+  ActivityIndicator, Alert, FlatList, Modal, Switch,
 } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { Feather } from '@expo/vector-icons';
@@ -46,6 +46,7 @@ type PaymentRow = {
   projectId?: number | null;
   projectName?: string | null;
   notes?: string | null;
+  affectsAccountBalance: boolean;
   payment?: Payment;
 };
 
@@ -74,6 +75,7 @@ export default function PaymentsScreen() {
   const [selectedSupplierId, setSelectedSupplierId] = useState<number | null>(null);
   const [projectId, setProjectId] = useState<number | null>(null);
   const [notes, setNotes] = useState('');
+  const [affectsAccountBalance, setAffectsAccountBalance] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [payeeModalVisible, setPayeeModalVisible] = useState(false);
 
@@ -81,6 +83,7 @@ export default function PaymentsScreen() {
   const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
   const [editAmount, setEditAmount] = useState('');
   const [editNotes, setEditNotes] = useState('');
+  const [editAffectsAccountBalance, setEditAffectsAccountBalance] = useState(true);
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: getListPaymentsQueryKey() });
@@ -97,6 +100,7 @@ export default function PaymentsScreen() {
     setSelectedSupplierId(null);
     setProjectId(null);
     setNotes('');
+    setAffectsAccountBalance(true);
     setError(null);
   };
 
@@ -151,6 +155,7 @@ export default function PaymentsScreen() {
             amount: parseFloat(amount),
             date: todayDateOnly(),
             notes: notes.trim() || undefined,
+            affectsAccountBalance,
           },
         },
         {
@@ -173,6 +178,7 @@ export default function PaymentsScreen() {
     const body = {
       amount: parseFloat(amount),
       date: todayDateOnly(),
+      affectsAccountBalance,
       projectId: projectId ?? undefined,
       notes: notes.trim() || undefined,
       ...(selectedPayee.kind === 'craftsman'
@@ -193,12 +199,20 @@ export default function PaymentsScreen() {
     setEditingPayment(payment);
     setEditAmount(payment.amount.toString());
     setEditNotes(payment.notes || '');
+    setEditAffectsAccountBalance(payment.affectsAccountBalance);
   };
 
   const handleSaveEdit = () => {
     if (!editingPayment) return;
     updatePaymentMutation.mutate(
-      { id: editingPayment.id, data: { amount: parseFloat(editAmount), notes: editNotes.trim() || undefined } },
+      {
+        id: editingPayment.id,
+        data: {
+          amount: parseFloat(editAmount),
+          notes: editNotes.trim() || undefined,
+          affectsAccountBalance: editAffectsAccountBalance,
+        },
+      },
       {
         onSuccess: () => { setEditingPayment(null); invalidate(); },
         onError: () => Alert.alert('خطأ', 'فشل تعديل الدفعة'),
@@ -232,6 +246,7 @@ export default function PaymentsScreen() {
       projectId: payment.projectId,
       projectName: payment.projectName,
       notes: payment.notes,
+      affectsAccountBalance: payment.affectsAccountBalance,
       payment,
     })),
     ...(report?.supplierPayments ?? []).map((payment) => ({
@@ -244,6 +259,7 @@ export default function PaymentsScreen() {
       projectId: payment.projectId,
       projectName: payment.projectName,
       notes: payment.notes,
+      affectsAccountBalance: payment.affectsAccountBalance,
     })),
   ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()), [report]);
 
@@ -341,6 +357,27 @@ export default function PaymentsScreen() {
                 </View>
               </View>
             )}
+
+            <View style={[styles.balanceChoice, { borderColor: colors.border, backgroundColor: colors.background }]}>
+              <View style={styles.balanceChoiceText}>
+                <Text style={[styles.label, { color: colors.foreground, marginBottom: 2, textAlign: 'right' }]}>
+                  تُخصم من رصيد المحاسب
+                </Text>
+                <Text style={[styles.balanceHint, { color: colors.mutedForeground }]}>
+                  {affectsAccountBalance
+                    ? 'سيتم احتساب الدفعة ضمن المصروف من الرصيد'
+                    : 'تُسجل الدفعة، لكن لا تُنقص رصيد المحاسب'}
+                </Text>
+              </View>
+              <Switch
+                testID="payment-affects-account-balance"
+                accessibilityLabel="تُخصم من رصيد المحاسب"
+                value={affectsAccountBalance}
+                onValueChange={setAffectsAccountBalance}
+                trackColor={{ false: colors.muted, true: colors.primary }}
+                thumbColor={colors.card}
+              />
+            </View>
 
             {/* Notes */}
             <View style={styles.inputGroup}>
@@ -502,8 +539,15 @@ export default function PaymentsScreen() {
               <Text style={[styles.paymentTo, { color: colors.foreground }]}>
                 {item.kind === 'supplier' ? `دفعة للمورد: ${item.recipientName}` : `دفعة لـ ${item.recipientName}`}
               </Text>
-              <Text style={[styles.paymentAmount, { color: colors.destructive }]}>-{formatJOD(item.amount)}</Text>
+              <Text style={[styles.paymentAmount, { color: item.affectsAccountBalance ? colors.destructive : colors.accent }]}>
+                {item.affectsAccountBalance ? '-' : ''}{formatJOD(item.amount)}
+              </Text>
             </View>
+            {!item.affectsAccountBalance && (
+              <Text style={[styles.noDeductionBadge, { color: colors.accent, backgroundColor: colors.accent + '18' }]}>
+                لا تُخصم من رصيد المحاسب
+              </Text>
+            )}
             <View style={styles.paymentFooter}>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.paymentSub, { color: colors.mutedForeground }]}>
@@ -569,6 +613,26 @@ export default function PaymentsScreen() {
                 multiline numberOfLines={3} textAlign="right"
               />
             </View>
+            <View style={[styles.balanceChoice, { borderColor: colors.border, backgroundColor: colors.background }]}>
+              <View style={styles.balanceChoiceText}>
+                <Text style={[styles.label, { color: colors.foreground, marginBottom: 2, textAlign: 'right' }]}>
+                  تُخصم من رصيد المحاسب
+                </Text>
+                <Text style={[styles.balanceHint, { color: colors.mutedForeground }]}>
+                  {editAffectsAccountBalance
+                    ? 'سيتم احتساب الدفعة ضمن المصروف من الرصيد'
+                    : 'تُسجل الدفعة، لكن لا تُنقص رصيد المحاسب'}
+                </Text>
+              </View>
+              <Switch
+                testID="edit-payment-affects-account-balance"
+                accessibilityLabel="تُخصم من رصيد المحاسب"
+                value={editAffectsAccountBalance}
+                onValueChange={setEditAffectsAccountBalance}
+                trackColor={{ false: colors.muted, true: colors.primary }}
+                thumbColor={colors.card}
+              />
+            </View>
             <Pressable
               style={[styles.button, { backgroundColor: updatePaymentMutation.isPending ? colors.muted : colors.primary }]}
               onPress={handleSaveEdit} disabled={updatePaymentMutation.isPending}
@@ -603,6 +667,9 @@ const styles = StyleSheet.create({
   filterChipText:         { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },
   filterResultText:       { fontFamily: 'Cairo_400Regular', fontSize: 12, marginTop: 10, textAlign: 'right' },
   inputGroup:             { marginBottom: 20 },
+  balanceChoice:          { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 20 },
+  balanceChoiceText:      { flex: 1, marginRight: 10 },
+  balanceHint:            { fontFamily: 'Cairo_400Regular', fontSize: 12, textAlign: 'right' },
   label:                  { fontFamily: 'Cairo_600SemiBold', fontSize: 15, marginBottom: 12, textAlign: 'left' },
   input:                  { fontFamily: 'Cairo_400Regular', height: 52, borderWidth: 1, borderRadius: 8, paddingHorizontal: 16, fontSize: 16 },
   textArea:               { fontFamily: 'Cairo_400Regular', height: 100, borderWidth: 1, borderRadius: 8, padding: 16, fontSize: 16, textAlignVertical: 'top' },
@@ -632,6 +699,7 @@ const styles = StyleSheet.create({
   paymentHeader:          { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   paymentTo:              { fontFamily: 'Cairo_700Bold', fontSize: 15, flex: 1 },
   paymentAmount:          { fontFamily: 'Cairo_700Bold', fontSize: 15 },
+  noDeductionBadge:       { alignSelf: 'flex-start', fontFamily: 'Cairo_600SemiBold', fontSize: 11, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, marginBottom: 8 },
   paymentFooter:          { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   paymentSub:             { fontFamily: 'Cairo_400Regular', fontSize: 12 },
   actionBtn:              { width: 30, height: 30, borderRadius: 15, justifyContent: 'center', alignItems: 'center' },

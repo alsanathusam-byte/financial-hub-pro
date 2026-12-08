@@ -10,6 +10,7 @@ export interface Payment {
   id: number;
   date: string;
   amount: number;
+  affectsAccountBalance: boolean;
   craftsmanId?: number | null;
   craftsmanName?: string | null;
   payeeUserId?: number | null;

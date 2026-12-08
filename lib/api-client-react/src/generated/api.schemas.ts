@@ -263,6 +263,7 @@ export interface SupplierPayment {
   projectName: string | null;
   date: string;
   amount: number;
+  affectsAccountBalance: boolean;
   notes?: string | null;
   createdBy: number;
   createdByName: string;
@@ -388,6 +389,7 @@ export interface Payment {
   id: number;
   date: string;
   amount: number;
+  affectsAccountBalance: boolean;
   craftsmanId?: number | null;
   craftsmanName?: string | null;
   payeeUserId?: number | null;
@@ -840,6 +842,7 @@ export interface SupplierPaymentInput {
   date: string;
   /** @exclusiveMinimum 0 */
   amount: number;
+  affectsAccountBalance?: boolean;
   projectId?: number | null;
   notes?: string;
 }
@@ -848,6 +851,7 @@ export interface SupplierPaymentUpdate {
   date?: string;
   /** @exclusiveMinimum 0 */
   amount?: number;
+  affectsAccountBalance?: boolean;
   projectId?: number | null;
   notes?: string;
 }
@@ -1171,6 +1175,7 @@ export interface UpdateAccountantPaymentRequest {
 export interface CreatePaymentRequest {
   date: string;
   amount: number;
+  affectsAccountBalance?: boolean;
   craftsmanId?: number;
   payeeUserId?: number;
   projectId?: number;
@@ -1180,6 +1185,7 @@ export interface CreatePaymentRequest {
 export interface UpdatePaymentRequest {
   date?: string;
   amount?: number;
+  affectsAccountBalance?: boolean;
   craftsmanId?: number;
   payeeUserId?: number;
   projectId?: number;

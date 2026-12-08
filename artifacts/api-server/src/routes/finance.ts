@@ -647,6 +647,7 @@ export function toApiPayment(p: typeof paymentsTable.$inferSelect, names: Names)
     id: p.id,
     date: p.date,
     amount: Number(p.amount),
+    affectsAccountBalance: p.affectsAccountBalance,
     craftsmanId: p.craftsmanId,
     craftsmanName: p.craftsmanId == null ? null : (names.craftsmen.get(p.craftsmanId) ?? null),
     payeeUserId: p.payeeUserId,
@@ -1413,11 +1414,16 @@ router.post("/payments", async (req: AuthedRequest, res: Response): Promise<void
     return;
   }
   const d = parsed.data;
+  if (d.affectsAccountBalance === false && req.user!.role !== "accountant") {
+    res.status(403).json({ message: "خيار عدم الخصم من رصيد المحاسب متاح للمحاسب فقط" });
+    return;
+  }
   const [row] = await db
     .insert(paymentsTable)
     .values({
       date: d.date,
       amount: String(d.amount),
+      affectsAccountBalance: d.affectsAccountBalance ?? true,
       craftsmanId: d.craftsmanId ?? null,
       payeeUserId: d.payeeUserId ?? null,
       projectId: d.projectId ?? null,
@@ -1453,9 +1459,14 @@ router.patch("/payments/:id", async (req: AuthedRequest, res: Response): Promise
     return;
   }
   const d = parsed.data;
+  if (d.affectsAccountBalance !== undefined && req.user!.role !== "accountant") {
+    res.status(403).json({ message: "يمكن للمحاسب فقط تعديل تأثير الدفعة على رصيده" });
+    return;
+  }
   const update: Record<string, unknown> = {};
   if (d.date !== undefined) update["date"] = d.date;
   if (d.amount !== undefined) update["amount"] = String(d.amount);
+  if (d.affectsAccountBalance !== undefined) update["affectsAccountBalance"] = d.affectsAccountBalance;
   if (d.craftsmanId !== undefined) update["craftsmanId"] = d.craftsmanId;
   if (d.payeeUserId !== undefined) update["payeeUserId"] = d.payeeUserId;
   if (d.projectId !== undefined) update["projectId"] = d.projectId;

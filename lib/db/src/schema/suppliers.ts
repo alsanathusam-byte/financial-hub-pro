@@ -21,6 +21,7 @@ export const supplierPaymentsTable = pgTable("supplier_payments", {
   projectId: integer("project_id"),
   date: date("date", { mode: "string" }).notNull(),
   amount: numeric("amount", { precision: 12, scale: 3 }).notNull(),
+  affectsAccountBalance: boolean("affects_account_balance").notNull().default(true),
   notes: text("notes"),
   createdBy: integer("created_by").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

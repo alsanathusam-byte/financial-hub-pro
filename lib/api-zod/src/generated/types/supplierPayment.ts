@@ -14,6 +14,7 @@ export interface SupplierPayment {
   projectName: string | null;
   date: string;
   amount: number;
+  affectsAccountBalance: boolean;
   notes?: string | null;
   createdBy: number;
   createdByName: string;

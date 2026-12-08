@@ -232,10 +232,16 @@ export async function buildAccountantReport(
   const accountCosts = filters.userId
     ? costs.filter((cost) => cost.affectsAccountBalance)
     : costs;
+  const accountPayments = filters.userId
+    ? payments.filter((payment) => payment.affectsAccountBalance)
+    : payments;
+  const accountSupplierPayments = filters.userId
+    ? supplierPayments.filter((payment) => payment.affectsAccountBalance)
+    : supplierPayments;
   const totalSpent =
-    payments.reduce((s, p) => s + Number(p.amount), 0) +
+    accountPayments.reduce((s, p) => s + Number(p.amount), 0) +
     accountCosts.reduce((s, c) => s + signedCostAmount(c), 0) +
-    supplierPayments.reduce((s, payment) => s + Number(payment.amount), 0) +
+    accountSupplierPayments.reduce((s, payment) => s + Number(payment.amount), 0) +
     employeePayments.reduce((s, { payment }) => s + Number(payment.amount), 0);
 
   return {

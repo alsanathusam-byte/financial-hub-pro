@@ -2558,16 +2558,18 @@ components:
         projectName: { type: string, nullable: true }
         date: { type: string }
         amount: { type: number }
+        affectsAccountBalance: { type: boolean }
         notes: { type: string, nullable: true }
         createdBy: { type: integer }
         createdByName: { type: string }
         createdAt: { type: string }
-      required: [id, supplierId, supplierName, projectId, projectName, date, amount, createdBy, createdByName, createdAt]
+      required: [id, supplierId, supplierName, projectId, projectName, date, amount, affectsAccountBalance, createdBy, createdByName, createdAt]
     SupplierPaymentInput:
       type: object
       properties:
         date: { type: string }
         amount: { type: number, exclusiveMinimum: 0 }
+        affectsAccountBalance: { type: boolean }
         projectId: { type: integer, nullable: true }
         notes: { type: string }
       required: [date, amount]
@@ -2576,6 +2578,7 @@ components:
       properties:
         date: { type: string }
         amount: { type: number, exclusiveMinimum: 0 }
+        affectsAccountBalance: { type: boolean }
         projectId: { type: integer, nullable: true }
         notes: { type: string }
     SupplierAccount:
@@ -2917,6 +2920,7 @@ components:
         id: { type: integer }
         date: { type: string }
         amount: { type: number }
+        affectsAccountBalance: { type: boolean }
         craftsmanId: { type: integer, nullable: true }
         craftsmanName: { type: string, nullable: true }
         payeeUserId: { type: integer, nullable: true }
@@ -2927,12 +2931,13 @@ components:
         createdBy: { type: integer }
         createdByName: { type: string }
         createdAt: { type: string }
-      required: [id, date, amount, createdBy, createdByName, createdAt]
+      required: [id, date, amount, affectsAccountBalance, createdBy, createdByName, createdAt]
     CreatePaymentRequest:
       type: object
       properties:
         date: { type: string }
         amount: { type: number }
+        affectsAccountBalance: { type: boolean }
         craftsmanId: { type: integer }
         payeeUserId: { type: integer }
         projectId: { type: integer }
@@ -2943,6 +2948,7 @@ components:
       properties:
         date: { type: string }
         amount: { type: number }
+        affectsAccountBalance: { type: boolean }
         craftsmanId: { type: integer }
         payeeUserId: { type: integer }
         projectId: { type: integer }
