@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, RefreshControl, Modal, TextInput, Alert } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, RefreshControl, Modal, TextInput, Alert, Switch } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { LoadingState, ErrorState } from '@/components/ScreenState';
 import {
@@ -34,6 +34,7 @@ type RecentTransaction = {
   details?: string | null;
   notes?: string | null;
   description?: string;
+  affectsAccountBalance?: boolean;
   editable: boolean;
 };
 
@@ -47,6 +48,7 @@ export default function AccountantHome() {
   const [editingTransaction, setEditingTransaction] = useState<RecentTransaction | null>(null);
   const [editAmount, setEditAmount] = useState('');
   const [editDetails, setEditDetails] = useState('');
+  const [editAffectsAccountBalance, setEditAffectsAccountBalance] = useState(true);
   const [editError, setEditError] = useState<string | null>(null);
 
   const { data: report, isLoading, isError, error, refetch, isRefetching } = useGetAccountantReport();
@@ -135,6 +137,7 @@ export default function AccountantHome() {
       createdAt: cost.createdAt,
       details: cost.projectName,
       description: cost.description,
+      affectsAccountBalance: cost.affectsAccountBalance,
       editable: true,
     })),
     ...(report?.supplierPayments ?? []).map((payment) => ({
@@ -169,6 +172,7 @@ export default function AccountantHome() {
     setEditingTransaction(transaction);
     setEditAmount(transaction.amount.toString());
     setEditDetails(transaction.kind === 'cost' ? transaction.description ?? '' : transaction.notes ?? '');
+    setEditAffectsAccountBalance(transaction.affectsAccountBalance ?? true);
     setEditError(null);
   };
 
@@ -211,7 +215,14 @@ export default function AccountantHome() {
         break;
       case 'cost':
         updateCostMutation.mutate(
-          { id: editingTransaction.recordId, data: { amount, description: editDetails.trim() } },
+          {
+            id: editingTransaction.recordId,
+            data: {
+              amount,
+              description: editDetails.trim(),
+              affectsAccountBalance: editAffectsAccountBalance,
+            },
+          },
           callbacks,
         );
         break;
@@ -509,6 +520,26 @@ export default function AccountantHome() {
               textAlignVertical="top"
             />
           </View>
+          {editingTransaction?.kind === 'cost' && (
+            <View style={[styles.balanceToggleRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={styles.balanceToggleText}>
+                <Text style={[styles.inputLabel, { color: colors.foreground, marginBottom: 2 }]}>
+                  يُخصم من رصيد المحاسب
+                </Text>
+                <Text style={[styles.balanceToggleHint, { color: colors.mutedForeground }]}>
+                  أوقف الخيار إذا كان المصروف للمشروع فقط.
+                </Text>
+              </View>
+              <Switch
+                testID="recent-cost-balance-toggle"
+                accessibilityLabel="خصم المصروف من رصيد المحاسب"
+                value={editAffectsAccountBalance}
+                onValueChange={setEditAffectsAccountBalance}
+                trackColor={{ false: colors.border, true: colors.primary + '80' }}
+                thumbColor={editAffectsAccountBalance ? colors.primary : colors.mutedForeground}
+              />
+            </View>
+          )}
           {editError && <Text style={[styles.receiptError, { color: colors.destructive }]}>{editError}</Text>}
           <Pressable
             style={[styles.submitReceiptButton, { backgroundColor: isEditPending ? colors.muted : colors.primary }]}
@@ -566,6 +597,9 @@ const styles = StyleSheet.create({
   inputLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 14, marginBottom: 8 },
   input: { fontFamily: 'Cairo_400Regular', height: 48, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontSize: 15 },
   textArea: { fontFamily: 'Cairo_400Regular', height: 100, borderWidth: 1, borderRadius: 8, padding: 12, fontSize: 15 },
+  balanceToggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 16 },
+  balanceToggleText: { flex: 1 },
+  balanceToggleHint: { fontFamily: 'Cairo_400Regular', fontSize: 12, lineHeight: 18 },
   receiptError: { fontFamily: 'Cairo_400Regular', fontSize: 14, marginBottom: 14 },
   submitReceiptButton: { height: 48, borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginTop: 8 },
   submitReceiptButtonText: { color: '#FFFFFF', fontFamily: 'Cairo_700Bold', fontSize: 16 },
