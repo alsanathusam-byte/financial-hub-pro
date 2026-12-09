@@ -270,7 +270,7 @@ paths:
     post:
       operationId: createSiteMeasurement
       tags: [site-engineer]
-      summary: Save a measurement and optionally add its total as a project cost
+      summary: Save an unpriced measurement for manager pricing
       parameters:
         - $ref: "#/components/parameters/IdParam"
       requestBody:
@@ -319,6 +319,26 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OkResponse"
+  /site-measurements/{id}/pricing:
+    patch:
+      operationId: priceSiteMeasurement
+      tags: [projects]
+      summary: Set prices for a pending site measurement and post its cost
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SiteMeasurementPricingInput"
+      responses:
+        "200":
+          description: Prices saved and cost posted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SiteMeasurement"
   /projects/{id}/cost-inquiries:
     get:
       operationId: listCostInquiries
@@ -1905,8 +1925,22 @@ components:
             $ref: "#/components/schemas/SiteMeasurementExtraInput"
         notes: { type: string, nullable: true, maxLength: 1000 }
         craftsmanId: { type: integer, nullable: true }
-        addToProjectCosts: { type: boolean }
+        addToProjectCosts:
+          type: boolean
+          deprecated: true
+          description: Ignored. The manager sets prices and the API posts the cost automatically.
       required: [date, trade, title, items]
+    SiteMeasurementPricingInput:
+      type: object
+      properties:
+        unitPrices:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: number
+            exclusiveMinimum: 0
+      required: [unitPrices]
     SiteMeasurementItem:
       type: object
       properties:

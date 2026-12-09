@@ -170,7 +170,20 @@ export interface SiteMeasurementInput {
   /** @maxLength 1000 */
   notes?: string | null;
   craftsmanId?: number | null;
+  /**
+     * Ignored. The manager sets prices and the API posts the cost automatically.
+     * @deprecated
+     */
   addToProjectCosts?: boolean;
+}
+
+export interface SiteMeasurementPricingInput {
+  /**
+     * @minItems 1
+     * @maxItems 200
+     * @items.exclusiveMinimum 0
+     */
+  unitPrices: number[];
 }
 
 export interface SiteMeasurementItem {

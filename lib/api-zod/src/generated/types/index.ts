@@ -99,6 +99,7 @@ export * from './siteMeasurementInput';
 export * from './siteMeasurementItem';
 export * from './siteMeasurementItemInput';
 export * from './siteMeasurementMethod';
+export * from './siteMeasurementPricingInput';
 export * from './supervisorReport';
 export * from './supervisorReportWorkerTotalsItem';
 export * from './supplier';

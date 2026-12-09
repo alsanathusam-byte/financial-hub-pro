@@ -31,6 +31,7 @@ import { InvoiceImageViewer } from '@/components/InvoiceImageViewer';
 import { SupplierPicker } from '@/components/SupplierPicker';
 import { CostInquiryThread } from '@/components/CostInquiryThread';
 import { WarehouseIssueModal } from '@/components/WarehouseIssueModal';
+import { SiteMeasurementPricingPanel } from '@/components/SiteMeasurementPricingPanel';
 
 const todayDateOnly = () => format(new Date(), 'yyyy-MM-dd');
 
@@ -1475,7 +1476,7 @@ export default function ManagerProjectDetails() {
               {isLoadingSiteMeasurements ? (
                 <ActivityIndicator color={colors.primary} />
               ) : siteMeasurements.map((measurement) => (
-                <View key={measurement.id} style={[s.pendingSupplierRow, { borderColor: colors.border }]}>
+                <View key={measurement.id} style={[s.pendingSupplierRow, { borderColor: colors.border, flexDirection: 'column', alignItems: 'stretch' }]}>
                   <View style={{ flex: 1 }}>
                     <Text style={[s.pendingSupplierName, { color: colors.foreground }]}>{measurement.trade} · {measurement.title}</Text>
                     <Text style={[s.pendingSupplierHint, { color: colors.mutedForeground }]}>
@@ -1483,19 +1484,11 @@ export default function ManagerProjectDetails() {
                     </Text>
                     {measurement.items.map((item, index) => (
                       <Text key={`${measurement.id}-${index}`} style={[s.pendingSupplierHint, { color: colors.mutedForeground }]}>
-                        {item.name} ({methodInfo(item.method).short}): {dimensionSummary(item)} = {formatQty(item.calculatedQuantity)} {unitLabel(item.unit)} × {formatJOD(item.unitPrice)}
+                        {item.name} ({methodInfo(item.method).short}): {formatQty(item.calculatedQuantity)} {unitLabel(item.unit)}
                       </Text>
                     ))}
-                    {measurement.extrasTotal > 0 && (
-                      <Text style={[s.pendingSupplierHint, { color: colors.mutedForeground }]}>إضافات: {formatJOD(measurement.extrasTotal)}</Text>
-                    )}
-                    <Text style={[s.pendingSupplierHint, { color: measurement.costId !== null ? colors.accent : colors.mutedForeground }]}>
-                      {measurement.costId !== null
-                        ? (measurement.craftsmanName ? 'مرحّل إلى حساب الصنايعي ومصاريف المشروع' : 'مرحّل إلى مصاريف المشروع')
-                        : 'غير مرحّل'}
-                    </Text>
                   </View>
-                  <Text style={[s.pendingSupplierAmount, { color: colors.primary }]}>{formatJOD(measurement.total)}</Text>
+                  <SiteMeasurementPricingPanel measurement={measurement} />
                 </View>
               ))}
               {!isLoadingSiteMeasurements && siteMeasurements.length === 0 && (

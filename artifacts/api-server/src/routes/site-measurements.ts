@@ -10,7 +10,7 @@ import {
   type SiteMeasurementItem,
   type SiteMeasurementMethod,
 } from "@workspace/db";
-import { CreateSiteMeasurementBody, UpdateSiteMeasurementBody } from "@workspace/api-zod";
+import { CreateSiteMeasurementBody, PriceSiteMeasurementBody, UpdateSiteMeasurementBody } from "@workspace/api-zod";
 import { getUserProjectIds, requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
 import { addLog } from "../lib/audit";
 
@@ -293,7 +293,7 @@ function costValues(measurement: typeof siteMeasurementsTable.$inferSelect, user
   };
 }
 
-const INVALID_VALUES_MESSAGE = "تحقق من الأبعاد والكميات والأسعار؛ يجب أن تكون القيم موجبة وأن تكون الكمية بعد الخصم أكبر من صفر";
+const INVALID_VALUES_MESSAGE = "تحقق من الأبعاد والكميات؛ يجب أن تكون القيم موجبة وأن تكون الكمية بعد الخصم أكبر من صفر";
 
 router.get(
   "/projects/:id/site-measurements",
@@ -338,7 +338,12 @@ router.post(
       res.status(400).json({ message: "الصنايعي المختار غير موجود أو غير فعال" });
       return;
     }
-    const calculated = calculate(parsed.data);
+    const engineerInput: MeasurementInput = {
+      ...parsed.data,
+      items: parsed.data.items.map((item) => ({ ...item, unitPrice: 0 })),
+      addToProjectCosts: false,
+    };
+    const calculated = calculate(engineerInput);
     if (!calculated) {
       res.status(400).json({ message: INVALID_VALUES_MESSAGE });
       return;
@@ -346,23 +351,13 @@ router.post(
     const saved = await db.transaction(async (tx) => {
       const [measurement] = await tx.insert(siteMeasurementsTable).values({
         projectId,
-        ...measurementColumns(parsed.data, calculated),
+        ...measurementColumns(engineerInput, calculated),
         createdBy: req.user!.id,
       }).returning();
       if (!measurement) throw new Error("تعذر حفظ الكيل");
-      if (!parsed.data.addToProjectCosts) return measurement;
-      const [cost] = await tx.insert(costsTable).values(costValues(measurement, req.user!.id)).returning();
-      if (!cost) throw new Error("تعذر ترحيل قيمة الكيل");
-      const [linked] = await tx.update(siteMeasurementsTable)
-        .set({ costId: cost.id, updatedAt: new Date() })
-        .where(eq(siteMeasurementsTable.id, measurement.id))
-        .returning();
-      return linked!;
+      return measurement;
     });
     await addLog(req.user!.id, "create", "site_measurement", saved.id, `كيل ${saved.trade}: ${saved.title}`);
-    if (saved.costId) {
-      await addLog(req.user!.id, "create", "cost", saved.costId, `ترحيل كيل ${saved.trade}: ${saved.title}`);
-    }
     res.status(201).json(await toApiMeasurement(saved));
   },
 );
@@ -395,36 +390,115 @@ router.patch(
       res.status(400).json({ message: "الصنايعي المختار غير موجود أو غير فعال" });
       return;
     }
-    const calculated = calculate(parsed.data);
+    const existingItems = normalizeItems(existing);
+    const engineerInput: MeasurementInput = {
+      ...parsed.data,
+      items: parsed.data.items.map((item) => ({
+        ...item,
+        unitPrice: existingItems.find((prior) => prior.name === item.name && prior.method === item.method)?.unitPrice ?? 0,
+      })),
+      addToProjectCosts: false,
+    };
+    const calculated = calculate(engineerInput);
     if (!calculated) {
       res.status(400).json({ message: INVALID_VALUES_MESSAGE });
       return;
     }
     const updated = await db.transaction(async (tx) => {
       const [measurement] = await tx.update(siteMeasurementsTable).set({
-        ...measurementColumns(parsed.data, calculated),
+        ...measurementColumns(engineerInput, calculated),
         updatedAt: new Date(),
       }).where(and(eq(siteMeasurementsTable.id, id), isNull(siteMeasurementsTable.costId))).returning();
       if (!measurement) return null;
-      if (!parsed.data.addToProjectCosts) return measurement;
-      const [cost] = await tx.insert(costsTable).values(costValues(measurement, req.user!.id)).returning();
-      if (!cost) throw new Error("تعذر ترحيل قيمة الكيل");
-      const [linked] = await tx.update(siteMeasurementsTable)
-        .set({ costId: cost.id, updatedAt: new Date() })
-        .where(and(eq(siteMeasurementsTable.id, measurement.id), isNull(siteMeasurementsTable.costId)))
-        .returning();
-      if (!linked) throw new Error("تغير الكيل أثناء الترحيل");
-      return linked;
+      return measurement;
     });
     if (!updated) {
       res.status(409).json({ message: "تغير الكيل أو رُحّل أثناء التعديل؛ حدّث القائمة وحاول مجددًا" });
       return;
     }
     await addLog(req.user!.id, "update", "site_measurement", id, `تعديل كيل: ${updated.title}`);
-    if (updated.costId) {
-      await addLog(req.user!.id, "create", "cost", updated.costId, `ترحيل كيل ${updated.trade}: ${updated.title}`);
-    }
     res.json(await toApiMeasurement(updated));
+  },
+);
+
+router.patch(
+  "/site-measurements/:id/pricing",
+  requireAuth,
+  requireRole("manager"),
+  async (req: AuthedRequest, res: Response): Promise<void> => {
+    const id = Number(req.params["id"]);
+    const parsed = PriceSiteMeasurementBody.safeParse(req.body);
+    if (!Number.isInteger(id) || id <= 0 || !parsed.success) {
+      res.status(400).json({ message: "بيانات أسعار الكيل غير صالحة" });
+      return;
+    }
+
+    const result = await db.transaction(async (tx) => {
+      const [existing] = await tx.select().from(siteMeasurementsTable)
+        .where(eq(siteMeasurementsTable.id, id))
+        .for("update");
+      if (!existing) return { error: "not_found" as const };
+      if (existing.costId !== null) return { error: "already_posted" as const };
+
+      const currentItems = normalizeItems(existing);
+      if (parsed.data.unitPrices.length !== currentItems.length) return { error: "price_count" as const };
+      if (parsed.data.unitPrices.some((price) => !Number.isFinite(price) || price <= 0 || price > MAX_FINANCIAL_VALUE)) {
+        return { error: "invalid_price" as const };
+      }
+
+      const pricedItems = currentItems.map((item, index) => {
+        const unitPrice = round3(parsed.data.unitPrices[index]!);
+        return {
+          ...item,
+          unitPrice,
+          amount: round3(item.calculatedQuantity * unitPrice),
+        };
+      });
+      const total = round3(pricedItems.reduce((sum, item) => sum + item.amount, 0) + Number(existing.extrasTotal));
+      if (!Number.isFinite(total) || total <= 0 || total > MAX_FINANCIAL_VALUE) {
+        return { error: "invalid_total" as const };
+      }
+      const units = new Set(pricedItems.map((item) => item.unit));
+      const prices = new Set(pricedItems.map((item) => item.unitPrice));
+      const [priced] = await tx.update(siteMeasurementsTable).set({
+        rooms: pricedItems,
+        unit: units.size === 1 ? pricedItems[0]!.unit : "mixed",
+        unitPrice: prices.size === 1 ? String(pricedItems[0]!.unitPrice) : "0",
+        total: String(total),
+        updatedAt: new Date(),
+      }).where(and(eq(siteMeasurementsTable.id, id), isNull(siteMeasurementsTable.costId))).returning();
+      if (!priced) return { error: "already_posted" as const };
+
+      const [cost] = await tx.insert(costsTable).values(costValues(priced, req.user!.id)).returning();
+      if (!cost) throw new Error("تعذر ترحيل قيمة الكيل");
+      const [linked] = await tx.update(siteMeasurementsTable)
+        .set({ costId: cost.id, updatedAt: new Date() })
+        .where(and(eq(siteMeasurementsTable.id, id), isNull(siteMeasurementsTable.costId)))
+        .returning();
+      if (!linked) throw new Error("تغير الكيل أثناء التسعير");
+      return { measurement: linked, costId: cost.id };
+    });
+
+    if ("error" in result) {
+      if (result.error === "not_found") {
+        res.status(404).json({ message: "الكيل غير موجود" });
+        return;
+      }
+      if (result.error === "already_posted") {
+        res.status(409).json({ message: "تم تسعير هذا الكيل وترحيله مسبقًا" });
+        return;
+      }
+      if (result.error === "price_count") {
+        res.status(400).json({ message: "أدخل سعرًا إفراديًا لكل بند في الكيل" });
+        return;
+      }
+      res.status(400).json({ message: "يجب أن تكون الأسعار أكبر من صفر وأن يكون إجمالي الكيل ضمن الحد المسموح" });
+      return;
+    }
+
+    await addLog(req.user!.id, "update", "site_measurement", id, `تسعير وترحيل كيل: ${result.measurement.title}`);
+    await addLog(req.user!.id, "create", "cost", result.costId, `ترحيل كيل ${result.measurement.trade}: ${result.measurement.title}`);
+    res.json(await toApiMeasurement(result.measurement));
   },
 );
 

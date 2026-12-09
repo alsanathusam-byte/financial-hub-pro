@@ -83,6 +83,7 @@ import type {
   ReorderProjectsRequest,
   SiteMeasurement,
   SiteMeasurementInput,
+  SiteMeasurementPricingInput,
   SupervisorReport,
   Supplier,
   SupplierAccount,
@@ -1204,7 +1205,7 @@ export const getCreateSiteMeasurementUrl = (id: number,) => {
 }
 
 /**
- * @summary Save a measurement and optionally add its total as a project cost
+ * @summary Save an unpriced measurement for manager pricing
  */
 export const createSiteMeasurement = async (id: number,
     siteMeasurementInput: SiteMeasurementInput, options?: Parameters<typeof customFetch>[1]): Promise<SiteMeasurement> => {
@@ -1254,7 +1255,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateSiteMeasurementMutationError = ErrorType<unknown>
 
     /**
- * @summary Save a measurement and optionally add its total as a project cost
+ * @summary Save an unpriced measurement for manager pricing
  */
 export const useCreateSiteMeasurement = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSiteMeasurement>>, TError,{id: number;data: BodyType<SiteMeasurementInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
@@ -1408,6 +1409,78 @@ export const useDeleteSiteMeasurement = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getDeleteSiteMeasurementMutationOptions(options));
+    }
+
+export const getPriceSiteMeasurementUrl = (id: number,) => {
+
+
+
+
+  return `/api/site-measurements/${id}/pricing`
+}
+
+/**
+ * @summary Set prices for a pending site measurement and post its cost
+ */
+export const priceSiteMeasurement = async (id: number,
+    siteMeasurementPricingInput: SiteMeasurementPricingInput, options?: Parameters<typeof customFetch>[1]): Promise<SiteMeasurement> => {
+
+  return customFetch<SiteMeasurement>(getPriceSiteMeasurementUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(siteMeasurementPricingInput)
+  }
+);}
+
+
+
+
+
+export const getPriceSiteMeasurementMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof priceSiteMeasurement>>, TError,{id: number;data: BodyType<SiteMeasurementPricingInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof priceSiteMeasurement>>, TError,{id: number;data: BodyType<SiteMeasurementPricingInput>}, TContext> => {
+
+const mutationKey = ['priceSiteMeasurement'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof priceSiteMeasurement>>, {id: number;data: BodyType<SiteMeasurementPricingInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  priceSiteMeasurement(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PriceSiteMeasurementMutationResult = NonNullable<Awaited<ReturnType<typeof priceSiteMeasurement>>>
+    export type PriceSiteMeasurementMutationBody = BodyType<SiteMeasurementPricingInput>
+    export type PriceSiteMeasurementMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Set prices for a pending site measurement and post its cost
+ */
+export const usePriceSiteMeasurement = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof priceSiteMeasurement>>, TError,{id: number;data: BodyType<SiteMeasurementPricingInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof priceSiteMeasurement>>,
+        TError,
+        {id: number;data: BodyType<SiteMeasurementPricingInput>},
+        TContext
+      > => {
+      return useMutation(getPriceSiteMeasurementMutationOptions(options));
     }
 
 export const getListCostInquiriesUrl = (id: number,) => {

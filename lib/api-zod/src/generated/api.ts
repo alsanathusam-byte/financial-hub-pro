@@ -487,7 +487,7 @@ export const ListSiteMeasurementsResponse = zod.array(ListSiteMeasurementsRespon
 
 
 /**
- * @summary Save a measurement and optionally add its total as a project cost
+ * @summary Save an unpriced measurement for manager pricing
  */
 export const CreateSiteMeasurementParams = zod.object({
   "id": zod.coerce.number().int()
@@ -544,7 +544,7 @@ export const CreateSiteMeasurementBody = zod.object({
 })).optional(),
   "notes": zod.string().max(createSiteMeasurementBodyNotesMax).nullish(),
   "craftsmanId": zod.int().nullish(),
-  "addToProjectCosts": zod.boolean().optional()
+  "addToProjectCosts": zod.boolean().optional().describe('Ignored. The manager sets prices and the API posts the cost automatically.')
 })
 
 export const createSiteMeasurementResponseExtrasItemDescriptionMax = 160;
@@ -648,7 +648,7 @@ export const UpdateSiteMeasurementBody = zod.object({
 })).optional(),
   "notes": zod.string().max(updateSiteMeasurementBodyNotesMax).nullish(),
   "craftsmanId": zod.int().nullish(),
-  "addToProjectCosts": zod.boolean().optional()
+  "addToProjectCosts": zod.boolean().optional().describe('Ignored. The manager sets prices and the API posts the cost automatically.')
 })
 
 export const updateSiteMeasurementResponseExtrasItemDescriptionMax = 160;
@@ -703,6 +703,66 @@ export const DeleteSiteMeasurementParams = zod.object({
 
 export const DeleteSiteMeasurementResponse = zod.object({
   "ok": zod.boolean()
+})
+
+
+/**
+ * @summary Set prices for a pending site measurement and post its cost
+ */
+export const PriceSiteMeasurementParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const priceSiteMeasurementBodyUnitPricesItemExclusiveMin = 0;
+
+export const priceSiteMeasurementBodyUnitPricesMax = 200;
+
+
+
+export const PriceSiteMeasurementBody = zod.object({
+  "unitPrices": zod.array(zod.number().gt(priceSiteMeasurementBodyUnitPricesItemExclusiveMin)).min(1).max(priceSiteMeasurementBodyUnitPricesMax)
+})
+
+export const priceSiteMeasurementResponseExtrasItemDescriptionMax = 160;
+
+export const priceSiteMeasurementResponseExtrasItemAmountMin = 0;
+
+
+
+export const PriceSiteMeasurementResponse = zod.object({
+  "id": zod.int(),
+  "projectId": zod.int(),
+  "projectName": zod.string(),
+  "date": zod.string(),
+  "trade": zod.string(),
+  "title": zod.string(),
+  "items": zod.array(zod.object({
+  "name": zod.string(),
+  "method": zod.enum(['room_walls', 'facade', 'area', 'floor_skirting', 'wet_room', 'volume', 'linear', 'count', 'lump_sum']),
+  "length": zod.number().nullable(),
+  "width": zod.number().nullable(),
+  "height": zod.number().nullable(),
+  "quantity": zod.number().nullable(),
+  "repeat": zod.number(),
+  "deduction": zod.number(),
+  "unit": zod.string(),
+  "calculatedQuantity": zod.number(),
+  "unitPrice": zod.number(),
+  "amount": zod.number()
+})),
+  "extras": zod.array(zod.object({
+  "description": zod.string().min(1).max(priceSiteMeasurementResponseExtrasItemDescriptionMax),
+  "amount": zod.number().min(priceSiteMeasurementResponseExtrasItemAmountMin)
+})),
+  "notes": zod.string().nullable(),
+  "itemsTotal": zod.number(),
+  "extrasTotal": zod.number(),
+  "total": zod.number(),
+  "craftsmanId": zod.int().nullable(),
+  "craftsmanName": zod.string().nullable(),
+  "costId": zod.int().nullable(),
+  "createdBy": zod.int(),
+  "createdAt": zod.string()
 })
 
 

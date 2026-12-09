@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -10,11 +10,10 @@ import {
   useDeleteSiteMeasurement,
   useListProjects,
   useListSiteMeasurements,
-  useUpdateSiteMeasurement,
   type SiteMeasurement,
 } from '@workspace/api-client-react';
 import { useColors } from '@/hooks/useColors';
-import { dimensionSummary, formatAmount, formatQty, methodInfo, unitLabel } from '@/lib/siteMeasurements';
+import { dimensionSummary, formatQty, methodInfo, unitLabel } from '@/lib/siteMeasurements';
 
 export default function SiteMeasurementsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -26,11 +25,19 @@ export default function SiteMeasurementsScreen() {
   const project = projects?.find((item) => item.id === projectId);
   const { data: measurements = [], isLoading, isRefetching, refetch } = useListSiteMeasurements(projectId);
   const deleteMeasurement = useDeleteSiteMeasurement();
-  const updateMeasurement = useUpdateSiteMeasurement();
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
 
-  const grandTotal = measurements.reduce((sum, item) => sum + item.total, 0);
-  const postedTotal = measurements.filter((item) => item.costId !== null).reduce((sum, item) => sum + item.total, 0);
+  const quantityTotals = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const measurement of measurements) {
+      for (const item of measurement.items) {
+        totals.set(item.unit, (totals.get(item.unit) ?? 0) + item.calculatedQuantity);
+      }
+    }
+    return [...totals.entries()];
+  }, [measurements]);
+  const unpricedCount = measurements.filter((item) => item.costId === null).length;
+  const pricedCount = measurements.length - unpricedCount;
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: getListSiteMeasurementsQueryKey(projectId) });
@@ -66,42 +73,6 @@ export default function SiteMeasurementsScreen() {
     ]);
   };
 
-  const confirmPost = (measurement: SiteMeasurement) => {
-    const target = measurement.craftsmanName ? `حساب ${measurement.craftsmanName} ومصاريف المشروع` : 'مصاريف المشروع';
-    Alert.alert('ترحيل الكيل', `سيُسجل ${formatAmount(measurement.total)} في ${target}، ولن يمكن تعديل الكيل بعدها.`, [
-      { text: 'إلغاء', style: 'cancel' },
-      {
-        text: 'ترحيل',
-        onPress: () => updateMeasurement.mutate({
-          id: measurement.id,
-          data: {
-            date: measurement.date,
-            trade: measurement.trade,
-            title: measurement.title,
-            items: measurement.items.map((item) => ({
-              name: item.name,
-              method: item.method,
-              length: item.length,
-              width: item.width,
-              height: item.height,
-              quantity: item.quantity,
-              repeat: item.repeat,
-              deduction: item.deduction,
-              unitPrice: item.unitPrice,
-            })),
-            extras: measurement.extras,
-            notes: measurement.notes,
-            craftsmanId: measurement.craftsmanId,
-            addToProjectCosts: true,
-          },
-        }, {
-          onSuccess: refresh,
-          onError: (error) => Alert.alert('تعذر الترحيل', error.message || 'حاول مرة أخرى.'),
-        }),
-      },
-    ]);
-  };
-
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView
@@ -119,10 +90,20 @@ export default function SiteMeasurementsScreen() {
             </View>
           </View>
           <View style={styles.stats}>
-            <Stat label="إجمالي الأكيال" value={formatAmount(grandTotal)} color={colors.primary} colors={colors} />
-            <Stat label="مرحّل" value={formatAmount(postedTotal)} color={colors.accent} colors={colors} />
-            <Stat label="غير مرحّل" value={formatAmount(grandTotal - postedTotal)} color={colors.foreground} colors={colors} />
+            <Stat label="عدد الأكيال" value={String(measurements.length)} color={colors.primary} colors={colors} />
+            <Stat label="بانتظار التسعير" value={String(unpricedCount)} color={colors.mutedForeground} colors={colors} />
+            <Stat label="تم التسعير" value={String(pricedCount)} color={colors.accent} colors={colors} />
           </View>
+          {quantityTotals.length > 0 ? (
+            <View style={[styles.quantitySummary, { borderTopColor: colors.border }]}>
+              {quantityTotals.map(([unit, quantity]) => (
+                <View key={unit} style={styles.quantityLine}>
+                  <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>مجموع {unitLabel(unit)}</Text>
+                  <Text style={[styles.quantityValue, { color: colors.foreground }]}>{formatQty(quantity)} {unitLabel(unit)}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
         </View>
 
         <Text style={[styles.sectionTitle, { color: colors.foreground }]}>ابدأ كيلًا جديدًا</Text>
@@ -144,7 +125,7 @@ export default function SiteMeasurementsScreen() {
                   <View style={styles.badgeRow}>
                     <View style={[styles.tradeBadge, { backgroundColor: (posted ? colors.accent : colors.mutedForeground) + '18' }]}>
                       <Feather name={posted ? 'check-circle' : 'clock'} size={11} color={posted ? colors.accent : colors.mutedForeground} />
-                      <Text style={[styles.tradeBadgeText, { color: posted ? colors.accent : colors.mutedForeground }]}>{posted ? 'مرحّل' : 'غير مرحّل'}</Text>
+                      <Text style={[styles.tradeBadgeText, { color: posted ? colors.accent : colors.mutedForeground }]}>{posted ? 'تم التسعير والترحيل' : 'بانتظار تسعير المدير'}</Text>
                     </View>
                   </View>
                   <Text style={[styles.cardTitle, { color: colors.foreground }]}>{measurement.title}</Text>
@@ -153,7 +134,7 @@ export default function SiteMeasurementsScreen() {
                   </Text>
                 </View>
                 <View style={{ alignItems: 'flex-start', gap: 4 }}>
-                  <Text style={[styles.cardTotal, { color: colors.primary }]}>{formatAmount(measurement.total)}</Text>
+                  <Text style={[styles.cardTotal, { color: colors.primary }]}>{measurement.items.length} بند</Text>
                   <Feather name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.mutedForeground} />
                 </View>
               </Pressable>
@@ -163,34 +144,28 @@ export default function SiteMeasurementsScreen() {
                   {measurement.items.map((item, index) => (
                     <View key={`${measurement.id}-${index}`} style={[styles.itemRow, { borderBottomColor: colors.border }]}>
                       <View style={{ flex: 1 }}>
-                        <Text style={[styles.itemName, { color: colors.foreground }]}>{methodInfo(item.method).short}</Text>
+                        <Text style={[styles.itemName, { color: colors.foreground }]}>{item.name}</Text>
                         <Text style={[styles.helper, { color: colors.mutedForeground }]}>
                           {methodInfo(item.method).short}: {dimensionSummary(item)}
                         </Text>
                         <Text style={[styles.helper, { color: colors.mutedForeground }]}>
-                          {formatQty(item.calculatedQuantity)} {unitLabel(item.unit)} × {formatAmount(item.unitPrice)}
+                          {formatQty(item.calculatedQuantity)} {unitLabel(item.unit)}
                         </Text>
                       </View>
-                      <Text style={[styles.itemAmount, { color: colors.foreground }]}>{formatAmount(item.amount)}</Text>
                     </View>
                   ))}
                   {measurement.extras.map((extra, index) => (
                     <View key={`extra-${index}`} style={[styles.itemRow, { borderBottomColor: colors.border }]}>
-                      <Text style={[styles.helper, { flex: 1, color: colors.mutedForeground }]}>+ {extra.description}</Text>
-                      <Text style={[styles.itemAmount, { color: colors.foreground }]}>{formatAmount(extra.amount)}</Text>
+                      <Text style={[styles.helper, { flex: 1, color: colors.mutedForeground }]}>ملاحظة: {extra.description}</Text>
                     </View>
                   ))}
                   {measurement.notes ? <Text style={[styles.helper, { color: colors.mutedForeground }]}>ملاحظات: {measurement.notes}</Text> : null}
                   {posted ? (
                     <Text style={[styles.helper, { color: colors.accent }]}>
-                      {measurement.craftsmanName ? `مرحّل إلى حساب ${measurement.craftsmanName} ومصاريف المشروع.` : 'مرحّل إلى مصاريف المشروع.'}
+                      {measurement.craftsmanName ? `سعّره المدير ورُحّل إلى حساب ${measurement.craftsmanName} ومصاريف المشروع.` : 'سعّره المدير ورُحّل إلى مصاريف المشروع.'}
                     </Text>
                   ) : (
                     <View style={styles.actions}>
-                      <Pressable onPress={() => confirmPost(measurement)} style={[styles.action, { backgroundColor: colors.primary, borderColor: colors.primary }]}>
-                        <Feather name="send" size={14} color={colors.primaryForeground} />
-                        <Text style={[styles.actionText, { color: colors.primaryForeground }]}>ترحيل</Text>
-                      </Pressable>
                       <Pressable onPress={() => openEditor({ measurementId: measurement.id })} style={[styles.action, { borderColor: colors.border }]}>
                         <Feather name="edit-2" size={14} color={colors.primary} />
                         <Text style={[styles.actionText, { color: colors.foreground }]}>تعديل</Text>
@@ -235,6 +210,9 @@ const styles = StyleSheet.create({
   heroIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   heroTitle: { fontFamily: 'Cairo_700Bold', fontSize: 16, textAlign: 'right' },
   stats: { flexDirection: 'row', gap: 7 },
+  quantitySummary: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8, gap: 5 },
+  quantityLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  quantityValue: { fontFamily: 'Cairo_700Bold', fontSize: 12 },
   stat: { flex: 1, borderRadius: 11, paddingVertical: 8, paddingHorizontal: 6, alignItems: 'center' },
   statLabel: { fontFamily: 'Cairo_400Regular', fontSize: 10 },
   statValue: { fontFamily: 'Cairo_700Bold', fontSize: 12 },

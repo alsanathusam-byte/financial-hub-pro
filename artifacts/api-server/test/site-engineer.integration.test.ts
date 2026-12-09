@@ -92,6 +92,7 @@ describe("site engineer role and measurements", () => {
       await db.delete(usersTable).where(eq(usersTable.id, engineerId));
     }
     if (managerId) {
+      await db.delete(costsTable).where(eq(costsTable.projectId, projectId));
       await db.delete(logsTable).where(eq(logsTable.userId, managerId));
       await db.delete(sessionsTable).where(eq(sessionsTable.userId, managerId));
       await db.delete(usersTable).where(eq(usersTable.id, managerId));
@@ -172,8 +173,9 @@ describe("site engineer role and measurements", () => {
     assert.equal(tiles.status, 201, JSON.stringify(tiles.body));
     const tilesBody = tiles.body as Record<string, any>;
     assert.deepEqual(tilesBody.items.map((item: any) => item.calculatedQuantity), [18, 24]);
-    assert.equal(tilesBody.itemsTotal, 210);
-    assert.equal(tilesBody.total, 213);
+    assert.deepEqual(tilesBody.items.map((item: any) => item.unitPrice), [0, 0]);
+    assert.equal(tilesBody.itemsTotal, 0);
+    assert.equal(tilesBody.total, 3);
     assert.equal(tilesBody.costId, null);
 
     const invalid = await request(`/api/projects/${projectId}/site-measurements`, engineerToken, {
@@ -190,6 +192,28 @@ describe("site engineer role and measurements", () => {
     const costBeforeLink = await request(`/api/costs?projectId=${projectId}`, engineerToken);
     assert.equal(costBeforeLink.status, 200);
     assert.equal((costBeforeLink.body as unknown[]).length, 0);
+
+    const engineerPriceAttempt = await request(`/api/site-measurements/${tilesBody.id}/pricing`, engineerToken, {
+      method: "PATCH",
+      body: JSON.stringify({ unitPrices: [5, 5] }),
+    });
+    assert.equal(engineerPriceAttempt.status, 403);
+
+    const tilePrices = await request(`/api/site-measurements/${tilesBody.id}/pricing`, managerToken, {
+      method: "PATCH",
+      body: JSON.stringify({ unitPrices: [5, 5] }),
+    });
+    assert.equal(tilePrices.status, 200, JSON.stringify(tilePrices.body));
+    const pricedTiles = tilePrices.body as Record<string, any>;
+    assert.deepEqual(pricedTiles.items.map((item: any) => item.amount), [90, 120]);
+    assert.equal(pricedTiles.total, 213);
+    assert.notEqual(pricedTiles.costId, null);
+
+    const duplicatePricing = await request(`/api/site-measurements/${tilesBody.id}/pricing`, managerToken, {
+      method: "PATCH",
+      body: JSON.stringify({ unitPrices: [5, 5] }),
+    });
+    assert.equal(duplicatePricing.status, 409);
 
     const [craftsman] = await db.insert(craftsmenTable).values({
       name: `Test craftsman ${randomUUID()}`,
@@ -220,22 +244,44 @@ describe("site engineer role and measurements", () => {
     const crushingBody = crushing.body as Record<string, any>;
     assert.deepEqual(crushingBody.items.map((item: any) => item.calculatedQuantity), [40, 15, 2, 3]);
     assert.deepEqual(crushingBody.items.map((item: any) => item.unit), ["m2", "m2", "m3", "piece"]);
-    assert.equal(crushingBody.total, 81);
+    assert.deepEqual(crushingBody.items.map((item: any) => item.unitPrice), [0, 0, 0, 0]);
+    assert.equal(crushingBody.total, 0);
     assert.equal(crushingBody.craftsmanName, craftsman!.name);
-    assert.notEqual(crushingBody.costId, null);
+    assert.equal(crushingBody.costId, null);
+
+    const wrongPriceCount = await request(`/api/site-measurements/${crushingBody.id}/pricing`, managerToken, {
+      method: "PATCH",
+      body: JSON.stringify({ unitPrices: [1] }),
+    });
+    assert.equal(wrongPriceCount.status, 400);
+
+    const crushingPrices = await request(`/api/site-measurements/${crushingBody.id}/pricing`, managerToken, {
+      method: "PATCH",
+      body: JSON.stringify({ unitPrices: [1, 1, 10, 2] }),
+    });
+    assert.equal(crushingPrices.status, 200, JSON.stringify(crushingPrices.body));
+    const pricedCrushing = crushingPrices.body as Record<string, any>;
+    assert.deepEqual(pricedCrushing.items.map((item: any) => item.amount), [40, 15, 20, 6]);
+    assert.equal(pricedCrushing.total, 81);
+    assert.notEqual(pricedCrushing.costId, null);
 
     const lockedEdit = await request(`/api/site-measurements/${crushingBody.id}`, engineerToken, {
       method: "DELETE",
     });
     assert.equal(lockedEdit.status, 409);
 
-    const costs = await request(`/api/costs?projectId=${projectId}`, engineerToken);
+    const costs = await request(`/api/costs?projectId=${projectId}`, managerToken);
     assert.equal(costs.status, 200);
     const costRows = costs.body as Array<Record<string, any>>;
-    assert.equal(costRows.length, 1);
-    assert.equal(costRows[0]!.amount, 81);
-    assert.equal(costRows[0]!.craftsmanId, craftsmanId);
-    assert.equal(costRows[0]!.category, "other_craftsman");
+    assert.equal(costRows.length, 2);
+    const crushingCost = costRows.find((cost) => cost.transferSourceId === crushingBody.id)!;
+    assert.equal(crushingCost.amount, 81);
+    assert.equal(crushingCost.craftsmanId, craftsmanId);
+    assert.equal(crushingCost.category, "other_craftsman");
+    const projectSummary = await request(`/api/projects/${projectId}/summary`, managerToken);
+    assert.equal(projectSummary.status, 200);
+    const summaryCosts = (projectSummary.body as Record<string, any>).costs as Array<Record<string, any>>;
+    assert.ok(summaryCosts.some((cost) => cost.id === crushingCost.id && cost.amount === 81));
 
     const craftsmanReport = await request(`/api/reports/craftsman/${craftsmanId}`, managerToken);
     assert.equal(craftsmanReport.status, 200);
