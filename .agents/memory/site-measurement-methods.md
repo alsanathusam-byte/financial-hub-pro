@@ -10,8 +10,10 @@ User-defined measuring rules (stated by the user):
 - Kitchens and bathrooms: floor L×W + walls perimeter×H, with NO 1.5 factor.
 - Trades are open-ended; كسارة and بلاط are just starters. Others (دهان، جبس بورد، حفر قواعد، طمم) may use count, volume (L×W×H) or area.
 
-Each item carries its own method and unit price (one measurement can mix units). Posting is explicit and one-time; with a craftsman selected it becomes an `other_craftsman` project cost so it appears in that craftsman's account.
+Each item carries its own method and calculated quantity (one measurement can mix units). With a craftsman selected, its posted amount also appears as an `other_craftsman` project cost in that craftsman's account.
 
-**Why:** the user specified these formulas; first-version records stored a single unit/price per measurement and must not be rewritten.
+The site engineer records quantities only; the manager enters unit prices. Once the manager confirms the price summary, the project cost is posted automatically and only once.
+
+**Why:** the user specified these formulas and chose manager pricing followed by automatic posting; first-version records stored a single unit/price per measurement and must not be rewritten.
 
 **How to apply:** keep server and app calculations in lockstep; old rows (with `roomName`) are normalized on read, never migrated.
