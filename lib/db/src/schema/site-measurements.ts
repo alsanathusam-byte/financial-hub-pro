@@ -11,6 +11,8 @@ import { pgTable, serial, integer, date, text, numeric, jsonb, timestamp, index 
  * - linear: linear meters, L
  * - count: number of units (e.g. footings)
  * - lump_sum: fixed quantity/lump sum
+ * - bone_terrace: uncovered terrace area multiplied by 2/3
+ * - stair_steps: number of steps multiplied by the length of one step
  */
 export type SiteMeasurementMethod =
   | "room_walls"
@@ -21,7 +23,9 @@ export type SiteMeasurementMethod =
   | "volume"
   | "linear"
   | "count"
-  | "lump_sum";
+  | "lump_sum"
+  | "bone_terrace"
+  | "stair_steps";
 
 export type SiteMeasurementItem = {
   name: string;

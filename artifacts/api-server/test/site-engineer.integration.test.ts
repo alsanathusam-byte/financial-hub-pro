@@ -295,5 +295,118 @@ describe("site engineer role and measurements", () => {
     assert.equal(legacyRow.items[0].method, "area");
     assert.equal(legacyRow.items[0].amount, 60);
     assert.equal(legacyRow.total, 60);
+
+    const bone = await request(`/api/projects/${projectId}/site-measurements`, engineerToken, {
+      method: "POST",
+      body: JSON.stringify({
+        date: "2026-11-28",
+        trade: "عظم",
+        title: "عظم الطابق الأرضي",
+        craftsmanId,
+        items: [
+          { name: "مساحة البناء شامل بيت الدرج", method: "area", length: 10, width: 10, unitPrice: 0 },
+          { name: "مساحة بيت الدرج المكررة", method: "area", length: 4, width: 3, unitPrice: 0 },
+          { name: "الترس المكشوف", method: "bone_terrace", length: 6, width: 3, unitPrice: 0 },
+          { name: "درجات المدخل", method: "stair_steps", quantity: 12, length: 0.3, unitPrice: 0 },
+        ],
+      }),
+    });
+    assert.equal(bone.status, 201, JSON.stringify(bone.body));
+    const boneBody = bone.body as Record<string, any>;
+    assert.deepEqual(boneBody.items.map((item: any) => item.calculatedQuantity), [100, 12, 12, 3.6]);
+    assert.deepEqual(boneBody.items.map((item: any) => item.unit), ["m2", "m2", "m2", "linear_meter"]);
+
+    const pricedBone = await request(`/api/site-measurements/${boneBody.id}/pricing`, managerToken, {
+      method: "PATCH",
+      body: JSON.stringify({ unitPrices: [10, 10, 5, 2] }),
+    });
+    assert.equal(pricedBone.status, 200, JSON.stringify(pricedBone.body));
+    const pricedBoneBody = pricedBone.body as Record<string, any>;
+    assert.equal(pricedBoneBody.total, 1187.2);
+    const boneCostBeforeEdit = (await request(`/api/costs?projectId=${projectId}`, managerToken)).body as Array<Record<string, any>>;
+    const linkedBoneCost = boneCostBeforeEdit.find((cost) => cost.transferSourceId === boneBody.id)!;
+    assert.equal(linkedBoneCost.amount, 1187.2);
+
+    const managerEditedBone = await request(`/api/site-measurements/${boneBody.id}/manager`, managerToken, {
+      method: "PATCH",
+      body: JSON.stringify({
+        date: "2026-11-29",
+        trade: "عظم",
+        title: "عظم الطابق الأرضي المعدل",
+        craftsmanId,
+        items: [
+          { name: "مساحة البناء شامل بيت الدرج", method: "area", length: 11, width: 10, unitPrice: 10 },
+          { name: "مساحة بيت الدرج المكررة", method: "area", length: 4, width: 3, unitPrice: 10 },
+          { name: "الترس المكشوف", method: "bone_terrace", length: 6, width: 3, unitPrice: 5 },
+          { name: "درجات المدخل", method: "stair_steps", quantity: 12, length: 0.3, unitPrice: 2 },
+        ],
+      }),
+    });
+    assert.equal(managerEditedBone.status, 200, JSON.stringify(managerEditedBone.body));
+    const editedBoneBody = managerEditedBone.body as Record<string, any>;
+    assert.equal(editedBoneBody.total, 1287.2);
+    assert.equal(editedBoneBody.items[0].calculatedQuantity, 110);
+    const boneCostAfterEdit = (await request(`/api/costs?projectId=${projectId}`, managerToken)).body as Array<Record<string, any>>;
+    const updatedBoneCost = boneCostAfterEdit.find((cost) => cost.id === linkedBoneCost.id)!;
+    assert.equal(updatedBoneCost.amount, 1287.2);
+    assert.equal(updatedBoneCost.date, "2026-11-29");
+    assert.equal(updatedBoneCost.description, "كيل عظم — عظم الطابق الأرضي المعدل");
+
+    const engineerCannotEditPostedMeasurement = await request(`/api/site-measurements/${boneBody.id}/manager`, engineerToken, {
+      method: "PATCH",
+      body: JSON.stringify({
+        date: "2026-11-29",
+        trade: "عظم",
+        title: "محاولة تعديل",
+        items: [{ name: "مساحة", method: "area", length: 1, width: 1, unitPrice: 10 }],
+      }),
+    });
+    assert.equal(engineerCannotEditPostedMeasurement.status, 403);
+
+    const noSilentPriceInheritance = await request(`/api/site-measurements/${boneBody.id}/manager`, managerToken, {
+      method: "PATCH",
+      body: JSON.stringify({
+        date: "2026-11-29",
+        trade: "عظم",
+        title: "سعر ناقص",
+        items: [
+          { name: "مساحة", method: "area", length: 10, width: 10, unitPrice: 10 },
+          { name: "بند جديد بلا سعر", method: "area", length: 2, width: 2, unitPrice: 0 },
+        ],
+      }),
+    });
+    assert.equal(noSilentPriceInheritance.status, 400);
+    const unchangedCostRows = (await request(`/api/costs?projectId=${projectId}`, managerToken)).body as Array<Record<string, any>>;
+    assert.equal(unchangedCostRows.find((cost) => cost.id === linkedBoneCost.id)?.amount, 1287.2);
+
+    const craftsmanAfterEdit = await request(`/api/reports/craftsman/${craftsmanId}`, managerToken);
+    assert.equal(craftsmanAfterEdit.status, 200);
+    assert.equal((craftsmanAfterEdit.body as Record<string, any>).totalEarned, 1368.2);
+
+    const pendingMeasurement = await request(`/api/projects/${projectId}/site-measurements`, engineerToken, {
+      method: "POST",
+      body: JSON.stringify({
+        date: "2026-11-30",
+        trade: "بلاط",
+        title: "بلاط غرفة قبل التسعير",
+        items: [{ name: "غرفة النوم", method: "floor_skirting", length: 3, width: 4, unitPrice: 0 }],
+      }),
+    });
+    assert.equal(pendingMeasurement.status, 201, JSON.stringify(pendingMeasurement.body));
+    const pendingBody = pendingMeasurement.body as Record<string, any>;
+    const managerEditedPending = await request(`/api/site-measurements/${pendingBody.id}/manager`, managerToken, {
+      method: "PATCH",
+      body: JSON.stringify({
+        date: "2026-11-30",
+        trade: "بلاط",
+        title: "بلاط غرفة قبل التسعير",
+        items: [{ name: "غرفة النوم", method: "floor_skirting", length: 4, width: 4, unitPrice: 0 }],
+      }),
+    });
+    assert.equal(managerEditedPending.status, 200, JSON.stringify(managerEditedPending.body));
+    const updatedPendingBody = managerEditedPending.body as Record<string, any>;
+    assert.equal(updatedPendingBody.items[0].calculatedQuantity, 24);
+    assert.equal(updatedPendingBody.items[0].unitPrice, 0);
+    assert.equal(updatedPendingBody.costId, null);
   });
 });

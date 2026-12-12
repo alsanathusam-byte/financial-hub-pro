@@ -339,6 +339,28 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SiteMeasurement"
+  /site-measurements/{id}/manager:
+    patch:
+      operationId: managerUpdateSiteMeasurement
+      tags: [projects]
+      summary: Edit measurement items and reconcile a linked project cost (manager only)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SiteMeasurementInput"
+      responses:
+        "200":
+          description: Measurement updated and linked cost reconciled when posted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SiteMeasurement"
+        "409":
+          description: Linked cost is missing or changed during the update
   /projects/{id}/cost-inquiries:
     get:
       operationId: listCostInquiries
@@ -1886,7 +1908,7 @@ components:
         active: { type: boolean }
     SiteMeasurementMethod:
       type: string
-      enum: [room_walls, facade, area, floor_skirting, wet_room, volume, linear, count, lump_sum]
+      enum: [room_walls, facade, area, floor_skirting, wet_room, volume, linear, count, lump_sum, bone_terrace, stair_steps]
     SiteMeasurementItemInput:
       type: object
       properties:

@@ -4,7 +4,6 @@ import {
   TextInput, ActivityIndicator, Alert, Modal, Linking, Switch, Image,
 } from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import { dimensionSummary, formatQty, methodInfo, unitLabel } from '@/lib/siteMeasurements';
 import {
   useGetProjectSummary, useCreateCost, useUploadInvoicePhoto, useAnalyzeInvoicePhoto,
   useUpdateCost, useDeleteCost,
@@ -1482,11 +1481,6 @@ export default function ManagerProjectDetails() {
                     <Text style={[s.pendingSupplierHint, { color: colors.mutedForeground }]}>
                       {measurement.date}{measurement.craftsmanName ? ` · الصنايعي: ${measurement.craftsmanName}` : ''}
                     </Text>
-                    {measurement.items.map((item, index) => (
-                      <Text key={`${measurement.id}-${index}`} style={[s.pendingSupplierHint, { color: colors.mutedForeground }]}>
-                        {item.name} ({methodInfo(item.method).short}): {formatQty(item.calculatedQuantity)} {unitLabel(item.unit)}
-                      </Text>
-                    ))}
                   </View>
                   <SiteMeasurementPricingPanel measurement={measurement} />
                 </View>

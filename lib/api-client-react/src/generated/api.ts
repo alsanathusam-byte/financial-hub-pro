@@ -1483,6 +1483,78 @@ export const usePriceSiteMeasurement = <TError = ErrorType<unknown>,
       return useMutation(getPriceSiteMeasurementMutationOptions(options));
     }
 
+export const getManagerUpdateSiteMeasurementUrl = (id: number,) => {
+
+
+
+
+  return `/api/site-measurements/${id}/manager`
+}
+
+/**
+ * @summary Edit measurement items and reconcile a linked project cost (manager only)
+ */
+export const managerUpdateSiteMeasurement = async (id: number,
+    siteMeasurementInput: SiteMeasurementInput, options?: Parameters<typeof customFetch>[1]): Promise<SiteMeasurement> => {
+
+  return customFetch<SiteMeasurement>(getManagerUpdateSiteMeasurementUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(siteMeasurementInput)
+  }
+);}
+
+
+
+
+
+export const getManagerUpdateSiteMeasurementMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof managerUpdateSiteMeasurement>>, TError,{id: number;data: BodyType<SiteMeasurementInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof managerUpdateSiteMeasurement>>, TError,{id: number;data: BodyType<SiteMeasurementInput>}, TContext> => {
+
+const mutationKey = ['managerUpdateSiteMeasurement'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof managerUpdateSiteMeasurement>>, {id: number;data: BodyType<SiteMeasurementInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  managerUpdateSiteMeasurement(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ManagerUpdateSiteMeasurementMutationResult = NonNullable<Awaited<ReturnType<typeof managerUpdateSiteMeasurement>>>
+    export type ManagerUpdateSiteMeasurementMutationBody = BodyType<SiteMeasurementInput>
+    export type ManagerUpdateSiteMeasurementMutationError = ErrorType<void>
+
+    /**
+ * @summary Edit measurement items and reconcile a linked project cost (manager only)
+ */
+export const useManagerUpdateSiteMeasurement = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof managerUpdateSiteMeasurement>>, TError,{id: number;data: BodyType<SiteMeasurementInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof managerUpdateSiteMeasurement>>,
+        TError,
+        {id: number;data: BodyType<SiteMeasurementInput>},
+        TContext
+      > => {
+      return useMutation(getManagerUpdateSiteMeasurementMutationOptions(options));
+    }
+
 export const getListCostInquiriesUrl = (id: number,) => {
 
 

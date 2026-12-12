@@ -61,11 +61,19 @@ const dateLabel = (value: string) => {
 };
 
 function methodsForTrade(trade: string): SiteMeasurementMethod[] {
-  const shared: SiteMeasurementMethod[] = ['area', 'room_walls', 'facade', 'linear', 'count'];
-  if (trade === 'كسارة') return shared;
-  if (trade === 'بلاط') return ['floor_skirting', 'wet_room', ...shared];
-  if (trade === 'طول سور عظم') return ['linear', 'area', 'facade', 'count'];
-  return shared;
+  // Measurement types stay open-ended; the engineer can select the suitable formula per row.
+  return METHODS.map((option) => option.value);
+}
+
+function initialItemsForTrade(trade: string): ItemDraft[] {
+  if (trade === 'عظم') {
+    return [
+      { ...emptyItem('area'), name: 'مساحة البناء' },
+      { ...emptyItem('area'), name: 'مساحة بيت الدرج المكررة' },
+      { ...emptyItem('bone_terrace'), name: 'الترس المكشوف' },
+    ];
+  }
+  return [emptyItem(DEFAULT_TRADES.find((option) => option.name === trade)?.method ?? 'area')];
 }
 
 export default function MeasurementEditorScreen() {
@@ -89,7 +97,7 @@ export default function MeasurementEditorScreen() {
   const [date, setDate] = useState(dateOnly(new Date()));
   const [dateMenuOpen, setDateMenuOpen] = useState(false);
   const [tradeMenuOpen, setTradeMenuOpen] = useState(false);
-  const [items, setItems] = useState<ItemDraft[]>([emptyItem()]);
+  const [items, setItems] = useState<ItemDraft[]>(() => initialItemsForTrade(DEFAULT_TRADES[0]?.name ?? 'عظم'));
   const [notes, setNotes] = useState('');
   const [craftsmanId, setCraftsmanId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -149,7 +157,21 @@ export default function MeasurementEditorScreen() {
     setTrade(name);
     setCustomTrade(isCustom);
     const suggested = DEFAULT_TRADES.find((option) => option.name === name)?.method ?? (name === 'كسارة' ? 'room_walls' : 'area');
-    setItems((current) => current.map((item) => ({ ...item, method: suggested, repeat: '', deduction: '', showOptions: false })));
+    if (name === 'عظم' && !isCustom) {
+      setItems([
+        { ...emptyItem('area'), name: 'مساحة البناء' },
+        { ...emptyItem('area'), name: 'مساحة بيت الدرج المكررة' },
+        { ...emptyItem('bone_terrace'), name: 'الترس المكشوف' },
+      ]);
+      return;
+    }
+    setItems((current) => current.map((item) => ({
+      ...item,
+      method: suggested,
+      repeat: '',
+      deduction: '',
+      showOptions: false,
+    })));
   };
 
   const availableDates = useMemo(() => {
@@ -316,7 +338,10 @@ export default function MeasurementEditorScreen() {
         </View>
 
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <SectionTitle number="٢" title="بنود القياس" hint="سمِّ كل بند وأدخل أبعاده" colors={colors} />
+          <SectionTitle number="٢" title="جدول البنود" hint="أضف صفًا لكل غرفة أو مساحة أو واجهة" colors={colors} />
+          <View style={[styles.tableHint, { backgroundColor: colors.primary + '10', borderColor: colors.primary + '30' }]}>
+            <Text style={[styles.tableHintText, { color: colors.mutedForeground }]}>اسم البند · الأبعاد بالمتر · الكمية تحسب تلقائيًا</Text>
+          </View>
           {computed.map((item, index) => {
             const info = methodInfo(item.method);
             return (
@@ -376,7 +401,7 @@ export default function MeasurementEditorScreen() {
                   {info.dims.map((dim) => (
                     <View key={dim} style={{ flex: 1, minWidth: 72 }}>
                       <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>
-                        {dim === 'quantity' ? 'العدد' : DIMENSION_LABELS[dim]}
+                          {dim === 'quantity' ? (item.method === 'stair_steps' ? 'عدد الدرجات' : 'العدد') : DIMENSION_LABELS[dim]}
                       </Text>
                       <TextInput
                         value={item[dim]}
@@ -386,7 +411,7 @@ export default function MeasurementEditorScreen() {
                         keyboardType="decimal-pad"
                         textAlign="center"
                         style={[...inputStyle, styles.dimensionInput]}
-                        accessibilityLabel={`${DIMENSION_LABELS[dim]} للبند ${index + 1}`}
+                        accessibilityLabel={`${dim === 'quantity' && item.method === 'stair_steps' ? 'عدد الدرجات' : DIMENSION_LABELS[dim]} للبند ${index + 1}`}
                         testID={`measurement-${index + 1}-${dim}`}
                       />
                     </View>
@@ -465,7 +490,7 @@ export default function MeasurementEditorScreen() {
             );
           })}
           <Pressable
-            onPress={() => setItems((current) => [...current, emptyItem(tradeMethods[0] ?? 'area')])}
+            onPress={() => setItems((current) => [...current, emptyItem(DEFAULT_TRADES.find((option) => option.name === selectedTrade)?.method ?? 'area')])}
             style={[styles.addRowButton, { borderColor: colors.primary }]}
             accessibilityRole="button"
             accessibilityLabel="إضافة بند قياس"
@@ -687,6 +712,8 @@ const styles = StyleSheet.create({
   sectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 15, textAlign: 'right' },
   helper: { fontFamily: 'Cairo_400Regular', fontSize: 10.5, lineHeight: 17, textAlign: 'right' },
   fieldLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 10.5, textAlign: 'right' },
+  tableHint: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 7 },
+  tableHintText: { fontFamily: 'Cairo_400Regular', fontSize: 10, textAlign: 'right' },
   input: { minHeight: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 11, fontFamily: 'Cairo_400Regular', fontSize: 13 },
   dateTrigger: { minHeight: 47, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 9 },
   dateText: { flex: 1, textAlign: 'right', fontFamily: 'Cairo_600SemiBold', fontSize: 13 },

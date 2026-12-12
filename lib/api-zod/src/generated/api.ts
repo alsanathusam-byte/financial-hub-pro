@@ -457,7 +457,7 @@ export const ListSiteMeasurementsResponseItem = zod.object({
   "title": zod.string(),
   "items": zod.array(zod.object({
   "name": zod.string(),
-  "method": zod.enum(['room_walls', 'facade', 'area', 'floor_skirting', 'wet_room', 'volume', 'linear', 'count', 'lump_sum']),
+  "method": zod.enum(['room_walls', 'facade', 'area', 'floor_skirting', 'wet_room', 'volume', 'linear', 'count', 'lump_sum', 'bone_terrace', 'stair_steps']),
   "length": zod.number().nullable(),
   "width": zod.number().nullable(),
   "height": zod.number().nullable(),
@@ -529,7 +529,7 @@ export const CreateSiteMeasurementBody = zod.object({
   "title": zod.string().min(1).max(createSiteMeasurementBodyTitleMax),
   "items": zod.array(zod.object({
   "name": zod.string().min(1).max(createSiteMeasurementBodyItemsItemNameMax),
-  "method": zod.enum(['room_walls', 'facade', 'area', 'floor_skirting', 'wet_room', 'volume', 'linear', 'count', 'lump_sum']),
+  "method": zod.enum(['room_walls', 'facade', 'area', 'floor_skirting', 'wet_room', 'volume', 'linear', 'count', 'lump_sum', 'bone_terrace', 'stair_steps']),
   "length": zod.number().min(createSiteMeasurementBodyItemsItemLengthMin).nullish(),
   "width": zod.number().min(createSiteMeasurementBodyItemsItemWidthMin).nullish(),
   "height": zod.number().min(createSiteMeasurementBodyItemsItemHeightMin).nullish(),
@@ -562,7 +562,7 @@ export const CreateSiteMeasurementResponse = zod.object({
   "title": zod.string(),
   "items": zod.array(zod.object({
   "name": zod.string(),
-  "method": zod.enum(['room_walls', 'facade', 'area', 'floor_skirting', 'wet_room', 'volume', 'linear', 'count', 'lump_sum']),
+  "method": zod.enum(['room_walls', 'facade', 'area', 'floor_skirting', 'wet_room', 'volume', 'linear', 'count', 'lump_sum', 'bone_terrace', 'stair_steps']),
   "length": zod.number().nullable(),
   "width": zod.number().nullable(),
   "height": zod.number().nullable(),
@@ -633,7 +633,7 @@ export const UpdateSiteMeasurementBody = zod.object({
   "title": zod.string().min(1).max(updateSiteMeasurementBodyTitleMax),
   "items": zod.array(zod.object({
   "name": zod.string().min(1).max(updateSiteMeasurementBodyItemsItemNameMax),
-  "method": zod.enum(['room_walls', 'facade', 'area', 'floor_skirting', 'wet_room', 'volume', 'linear', 'count', 'lump_sum']),
+  "method": zod.enum(['room_walls', 'facade', 'area', 'floor_skirting', 'wet_room', 'volume', 'linear', 'count', 'lump_sum', 'bone_terrace', 'stair_steps']),
   "length": zod.number().min(updateSiteMeasurementBodyItemsItemLengthMin).nullish(),
   "width": zod.number().min(updateSiteMeasurementBodyItemsItemWidthMin).nullish(),
   "height": zod.number().min(updateSiteMeasurementBodyItemsItemHeightMin).nullish(),
@@ -666,7 +666,7 @@ export const UpdateSiteMeasurementResponse = zod.object({
   "title": zod.string(),
   "items": zod.array(zod.object({
   "name": zod.string(),
-  "method": zod.enum(['room_walls', 'facade', 'area', 'floor_skirting', 'wet_room', 'volume', 'linear', 'count', 'lump_sum']),
+  "method": zod.enum(['room_walls', 'facade', 'area', 'floor_skirting', 'wet_room', 'volume', 'linear', 'count', 'lump_sum', 'bone_terrace', 'stair_steps']),
   "length": zod.number().nullable(),
   "width": zod.number().nullable(),
   "height": zod.number().nullable(),
@@ -738,7 +738,7 @@ export const PriceSiteMeasurementResponse = zod.object({
   "title": zod.string(),
   "items": zod.array(zod.object({
   "name": zod.string(),
-  "method": zod.enum(['room_walls', 'facade', 'area', 'floor_skirting', 'wet_room', 'volume', 'linear', 'count', 'lump_sum']),
+  "method": zod.enum(['room_walls', 'facade', 'area', 'floor_skirting', 'wet_room', 'volume', 'linear', 'count', 'lump_sum', 'bone_terrace', 'stair_steps']),
   "length": zod.number().nullable(),
   "width": zod.number().nullable(),
   "height": zod.number().nullable(),
@@ -753,6 +753,110 @@ export const PriceSiteMeasurementResponse = zod.object({
   "extras": zod.array(zod.object({
   "description": zod.string().min(1).max(priceSiteMeasurementResponseExtrasItemDescriptionMax),
   "amount": zod.number().min(priceSiteMeasurementResponseExtrasItemAmountMin)
+})),
+  "notes": zod.string().nullable(),
+  "itemsTotal": zod.number(),
+  "extrasTotal": zod.number(),
+  "total": zod.number(),
+  "craftsmanId": zod.int().nullable(),
+  "craftsmanName": zod.string().nullable(),
+  "costId": zod.int().nullable(),
+  "createdBy": zod.int(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Edit measurement items and reconcile a linked project cost (manager only)
+ */
+export const ManagerUpdateSiteMeasurementParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const managerUpdateSiteMeasurementBodyTradeMax = 100;
+
+export const managerUpdateSiteMeasurementBodyTitleMax = 180;
+
+export const managerUpdateSiteMeasurementBodyItemsItemNameMax = 120;
+
+export const managerUpdateSiteMeasurementBodyItemsItemLengthMin = 0;
+
+export const managerUpdateSiteMeasurementBodyItemsItemWidthMin = 0;
+
+export const managerUpdateSiteMeasurementBodyItemsItemHeightMin = 0;
+
+export const managerUpdateSiteMeasurementBodyItemsItemQuantityMin = 0;
+
+export const managerUpdateSiteMeasurementBodyItemsItemRepeatMin = 0;
+
+export const managerUpdateSiteMeasurementBodyItemsItemDeductionMin = 0;
+
+export const managerUpdateSiteMeasurementBodyItemsItemUnitPriceMin = 0;
+
+export const managerUpdateSiteMeasurementBodyItemsMax = 200;
+
+export const managerUpdateSiteMeasurementBodyExtrasItemDescriptionMax = 160;
+
+export const managerUpdateSiteMeasurementBodyExtrasItemAmountMin = 0;
+
+export const managerUpdateSiteMeasurementBodyNotesMax = 1000;
+
+
+
+export const ManagerUpdateSiteMeasurementBody = zod.object({
+  "date": zod.coerce.date(),
+  "trade": zod.string().min(1).max(managerUpdateSiteMeasurementBodyTradeMax),
+  "title": zod.string().min(1).max(managerUpdateSiteMeasurementBodyTitleMax),
+  "items": zod.array(zod.object({
+  "name": zod.string().min(1).max(managerUpdateSiteMeasurementBodyItemsItemNameMax),
+  "method": zod.enum(['room_walls', 'facade', 'area', 'floor_skirting', 'wet_room', 'volume', 'linear', 'count', 'lump_sum', 'bone_terrace', 'stair_steps']),
+  "length": zod.number().min(managerUpdateSiteMeasurementBodyItemsItemLengthMin).nullish(),
+  "width": zod.number().min(managerUpdateSiteMeasurementBodyItemsItemWidthMin).nullish(),
+  "height": zod.number().min(managerUpdateSiteMeasurementBodyItemsItemHeightMin).nullish(),
+  "quantity": zod.number().min(managerUpdateSiteMeasurementBodyItemsItemQuantityMin).nullish(),
+  "repeat": zod.number().min(managerUpdateSiteMeasurementBodyItemsItemRepeatMin).optional(),
+  "deduction": zod.number().min(managerUpdateSiteMeasurementBodyItemsItemDeductionMin).optional(),
+  "unitPrice": zod.number().min(managerUpdateSiteMeasurementBodyItemsItemUnitPriceMin)
+})).min(1).max(managerUpdateSiteMeasurementBodyItemsMax),
+  "extras": zod.array(zod.object({
+  "description": zod.string().min(1).max(managerUpdateSiteMeasurementBodyExtrasItemDescriptionMax),
+  "amount": zod.number().min(managerUpdateSiteMeasurementBodyExtrasItemAmountMin)
+})).optional(),
+  "notes": zod.string().max(managerUpdateSiteMeasurementBodyNotesMax).nullish(),
+  "craftsmanId": zod.int().nullish(),
+  "addToProjectCosts": zod.boolean().optional().describe('Ignored. The manager sets prices and the API posts the cost automatically.')
+})
+
+export const managerUpdateSiteMeasurementResponseExtrasItemDescriptionMax = 160;
+
+export const managerUpdateSiteMeasurementResponseExtrasItemAmountMin = 0;
+
+
+
+export const ManagerUpdateSiteMeasurementResponse = zod.object({
+  "id": zod.int(),
+  "projectId": zod.int(),
+  "projectName": zod.string(),
+  "date": zod.string(),
+  "trade": zod.string(),
+  "title": zod.string(),
+  "items": zod.array(zod.object({
+  "name": zod.string(),
+  "method": zod.enum(['room_walls', 'facade', 'area', 'floor_skirting', 'wet_room', 'volume', 'linear', 'count', 'lump_sum', 'bone_terrace', 'stair_steps']),
+  "length": zod.number().nullable(),
+  "width": zod.number().nullable(),
+  "height": zod.number().nullable(),
+  "quantity": zod.number().nullable(),
+  "repeat": zod.number(),
+  "deduction": zod.number(),
+  "unit": zod.string(),
+  "calculatedQuantity": zod.number(),
+  "unitPrice": zod.number(),
+  "amount": zod.number()
+})),
+  "extras": zod.array(zod.object({
+  "description": zod.string().min(1).max(managerUpdateSiteMeasurementResponseExtrasItemDescriptionMax),
+  "amount": zod.number().min(managerUpdateSiteMeasurementResponseExtrasItemAmountMin)
 })),
   "notes": zod.string().nullable(),
   "itemsTotal": zod.number(),

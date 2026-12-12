@@ -10,7 +10,12 @@ import {
   type SiteMeasurementItem,
   type SiteMeasurementMethod,
 } from "@workspace/db";
-import { CreateSiteMeasurementBody, PriceSiteMeasurementBody, UpdateSiteMeasurementBody } from "@workspace/api-zod";
+import {
+  CreateSiteMeasurementBody,
+  ManagerUpdateSiteMeasurementBody,
+  PriceSiteMeasurementBody,
+  UpdateSiteMeasurementBody,
+} from "@workspace/api-zod";
 import { getUserProjectIds, requireAuth, requireRole, type AuthedRequest } from "../lib/auth";
 import { addLog } from "../lib/audit";
 
@@ -59,6 +64,8 @@ const METHOD_UNITS: Record<SiteMeasurementMethod, string> = {
   linear: "linear_meter",
   count: "piece",
   lump_sum: "lump_sum",
+  bone_terrace: "m2",
+  stair_steps: "linear_meter",
 };
 
 /** Which dimensions each method needs. Unused dimensions must be empty. */
@@ -72,6 +79,8 @@ const METHOD_DIMENSIONS: Record<SiteMeasurementMethod, { length: boolean; width:
   linear: { length: true, width: false, height: false, quantity: false },
   count: { length: false, width: false, height: false, quantity: true },
   lump_sum: { length: false, width: false, height: false, quantity: true },
+  bone_terrace: { length: true, width: true, height: false, quantity: false },
+  stair_steps: { length: true, width: false, height: false, quantity: true },
 };
 
 /** Floors of rooms without wall tiles are paid at 1.5 × the area, replacing skirting work. */
@@ -88,6 +97,8 @@ function baseQuantity(method: SiteMeasurementMethod, l: number, w: number, h: nu
     case "area": return l * w;
     case "floor_skirting": return l * w * FLOOR_SKIRTING_FACTOR;
     case "wet_room": return l * w + 2 * (l + w) * h;
+    case "bone_terrace": return (2 / 3) * l * w;
+    case "stair_steps": return l * q;
     case "volume": return l * w * h;
     case "linear": return l;
     case "count":
@@ -116,7 +127,8 @@ function calculate(input: MeasurementInput): CalculatedMeasurement | null {
         dims[key] = null;
       }
     }
-    const usesRepeat = raw.method !== "count" && raw.method !== "lump_sum";
+    const usesRepeat = raw.method !== "count" && raw.method !== "lump_sum"
+      && raw.method !== "bone_terrace" && raw.method !== "stair_steps";
     const repeat = usesRepeat ? raw.repeat ?? 1 : 1;
     const deduction = METHOD_UNITS[raw.method] === "m2" ? raw.deduction ?? 0 : 0;
     if (!Number.isFinite(repeat) || repeat <= 0 || !Number.isFinite(deduction) || deduction < 0) return null;
@@ -418,6 +430,118 @@ router.patch(
     }
     await addLog(req.user!.id, "update", "site_measurement", id, `تعديل كيل: ${updated.title}`);
     res.json(await toApiMeasurement(updated));
+  },
+);
+
+router.patch(
+  "/site-measurements/:id/manager",
+  requireAuth,
+  requireRole("manager"),
+  async (req: AuthedRequest, res: Response): Promise<void> => {
+    const id = Number(req.params["id"]);
+    const parsed = ManagerUpdateSiteMeasurementBody.safeParse(req.body);
+    if (!Number.isInteger(id) || id <= 0 || !parsed.success) {
+      res.status(400).json({ message: "بيانات تعديل الكيل غير صالحة" });
+      return;
+    }
+
+    const result = await db.transaction(async (tx) => {
+      const [existing] = await tx.select().from(siteMeasurementsTable)
+        .where(eq(siteMeasurementsTable.id, id))
+        .for("update");
+      if (!existing) return { error: "not_found" as const };
+
+      let linkedCost: typeof costsTable.$inferSelect | null = null;
+      if (existing.costId !== null) {
+        const [cost] = await tx.select().from(costsTable)
+          .where(and(
+            eq(costsTable.id, existing.costId),
+            eq(costsTable.transferSourceType, "site_measurement"),
+            eq(costsTable.transferSourceId, id),
+          ))
+          .for("update");
+        if (!cost) return { error: "linked_cost_missing" as const };
+        linkedCost = cost;
+      }
+
+      const submitted = parsed.data;
+      const managerInput: MeasurementInput = {
+        ...submitted,
+        craftsmanId: existing.craftsmanId,
+        items: submitted.items.map((item) => ({
+          ...item,
+          // A pending measurement remains unpriced until the manager explicitly uses pricing.
+          unitPrice: existing.costId === null ? 0 : item.unitPrice,
+        })),
+        addToProjectCosts: false,
+      };
+      if (existing.costId !== null && managerInput.items.some((item) =>
+        !Number.isFinite(item.unitPrice) || item.unitPrice <= 0 || item.unitPrice > MAX_FINANCIAL_VALUE
+      )) {
+        return { error: "invalid_price" as const };
+      }
+      const calculated = calculate(managerInput);
+      if (!calculated) return { error: "invalid_values" as const };
+      if (existing.costId !== null && (calculated.total <= 0 || calculated.total > MAX_FINANCIAL_VALUE)) {
+        return { error: "invalid_total" as const };
+      }
+
+      const [updated] = await tx.update(siteMeasurementsTable)
+        .set({
+          ...measurementColumns(managerInput, calculated),
+          craftsmanId: existing.craftsmanId,
+          updatedAt: new Date(),
+        })
+        .where(eq(siteMeasurementsTable.id, id))
+        .returning();
+      if (!updated) return { error: "conflict" as const };
+
+      if (linkedCost) {
+        const [costUpdated] = await tx.update(costsTable)
+          .set({
+            date: updated.date,
+            amount: String(calculated.total),
+            description: `كيل ${updated.trade} — ${updated.title}`,
+            category: updated.craftsmanId === null ? "other" : "other_craftsman",
+            craftsmanId: updated.craftsmanId,
+          })
+          .where(and(
+            eq(costsTable.id, linkedCost.id),
+            eq(costsTable.transferSourceType, "site_measurement"),
+            eq(costsTable.transferSourceId, id),
+          ))
+          .returning({ id: costsTable.id });
+        if (!costUpdated) throw new Error("تعذر تحديث المصروف المرتبط بالكيل");
+      }
+      return { measurement: updated, costId: linkedCost?.id ?? null };
+    });
+
+    if ("error" in result) {
+      if (result.error === "not_found") {
+        res.status(404).json({ message: "الكيل غير موجود" });
+        return;
+      }
+      if (result.error === "linked_cost_missing") {
+        res.status(409).json({ message: "تعذر العثور على المصروف المرتبط؛ لم يتم حفظ أي تعديل" });
+        return;
+      }
+      if (result.error === "invalid_price" || result.error === "invalid_total") {
+        res.status(400).json({ message: "تأكد من إدخال سعر أكبر من صفر لكل بند مرحّل وأن الإجمالي ضمن الحد المسموح" });
+        return;
+      }
+      if (result.error === "invalid_values") {
+        res.status(400).json({ message: INVALID_VALUES_MESSAGE });
+        return;
+      }
+      res.status(409).json({ message: "تغير الكيل أثناء التعديل؛ حدّث القائمة وحاول مجددًا" });
+      return;
+    }
+
+    await addLog(req.user!.id, "update", "site_measurement", id, `تعديل المدير للكيل: ${result.measurement.title}`);
+    if (result.costId !== null) {
+      await addLog(req.user!.id, "update", "cost", result.costId, `تحديث المصروف المرتبط بالكيل: ${result.measurement.title}`);
+    }
+    res.json(await toApiMeasurement(result.measurement));
   },
 );
 

@@ -114,6 +114,8 @@ export const SiteMeasurementMethod = {
   linear: 'linear',
   count: 'count',
   lump_sum: 'lump_sum',
+  bone_terrace: 'bone_terrace',
+  stair_steps: 'stair_steps',
 } as const;
 
 export interface SiteMeasurementItemInput {
