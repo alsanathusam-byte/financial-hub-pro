@@ -378,6 +378,20 @@ export function signedCostAmount(cost: Pick<typeof costsTable.$inferSelect, "amo
   return cost.isReturned ? -amount : amount;
 }
 
+export function resolveCostCraftsmanId(
+  cost: Pick<typeof costsTable.$inferSelect, "craftsmanId" | "category" | "description">,
+  names: Names,
+): number | null {
+  if (cost.craftsmanId != null) return cost.craftsmanId;
+  if (cost.category !== "other_craftsman") return null;
+
+  // Older manager-entered craftsman costs stored the craftsman's name as
+  // "Name — description" but did not persist craftsmanId.
+  const matches = [...names.craftsmen.entries()]
+    .filter(([, name]) => cost.description.startsWith(`${name} — `));
+  return matches.length === 1 ? matches[0]![0] : null;
+}
+
 function normalizeCostItem(item: ApiCostItem): ApiCostItem {
   const calculatedTotal = item.quantity !== null && item.quantity >= 0
     && item.unitPrice !== null && item.unitPrice >= 0
@@ -583,6 +597,7 @@ export function toApiCost(c: typeof costsTable.$inferSelect, names: Names): Reco
   const derivedAmount = invoiceGroups.some((group) => group.items.some((item) => item.totalPrice !== null))
     ? invoiceGroupsTotal(invoiceGroups)
     : Number(c.amount);
+  const craftsmanId = resolveCostCraftsmanId(c, names);
   return {
     id: c.id,
     date: c.date,
@@ -591,8 +606,8 @@ export function toApiCost(c: typeof costsTable.$inferSelect, names: Names): Reco
     amount: derivedAmount,
     description: c.description,
     category: c.category,
-    craftsmanId: c.craftsmanId ?? null,
-    craftsmanName: c.craftsmanId == null ? null : (names.craftsmen.get(c.craftsmanId) ?? null),
+    craftsmanId,
+    craftsmanName: craftsmanId === null ? null : (names.craftsmen.get(craftsmanId) ?? null),
     supplierId: c.supplierId ?? null,
     supplierName: c.supplierName ?? null,
     items: parseCostItems(c.invoiceItems),

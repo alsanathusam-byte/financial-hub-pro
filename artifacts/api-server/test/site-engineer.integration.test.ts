@@ -472,6 +472,24 @@ describe("site engineer role and measurements", () => {
     assert.equal(craftsmanReportWithManagerWage.status, 200);
     const reportWithManagerWage = craftsmanReportWithManagerWage.body as Record<string, any>;
     assert.ok(reportWithManagerWage.costs.some((cost: Record<string, any>) => cost.id === managerWageBody.id));
+
+    const totalBeforeLegacyCost = reportWithManagerWage.totalEarned as number;
+    const [legacyCraftsmanCost] = await db.insert(costsTable).values({
+      date: "2026-12-02",
+      projectId,
+      amount: "42",
+      description: `${craftsman!.name} — أجرة صنايعي سابقة`,
+      category: "other_craftsman",
+      craftsmanId: null,
+      createdBy: managerId,
+    }).returning();
+    const craftsmanReportWithLegacyCost = await request(`/api/reports/craftsman/${craftsmanId}`, managerToken);
+    assert.equal(craftsmanReportWithLegacyCost.status, 200);
+    const legacyReport = craftsmanReportWithLegacyCost.body as Record<string, any>;
+    const legacyCostInReport = legacyReport.costs.find((cost: Record<string, any>) => cost.id === legacyCraftsmanCost!.id);
+    assert.equal(legacyCostInReport?.craftsmanId, craftsmanId);
+    assert.equal(legacyCostInReport?.craftsmanName, craftsman!.name);
+    assert.equal(legacyReport.totalEarned, totalBeforeLegacyCost + 42);
   });
 
   test("lets an assigned engineer choose a supplier and save quantity-priced project costs", async () => {

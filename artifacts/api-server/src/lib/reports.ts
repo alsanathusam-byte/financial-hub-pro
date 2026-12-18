@@ -14,7 +14,7 @@ import {
   supplierPaymentsTable,
 } from "@workspace/db";
 import { loadPourEntryWorkers, lookupNames, toApiFormwork, toApiPour } from "../routes/entries";
-import { signedCostAmount, toApiAccountantPayment, toApiBudget, toApiCost, toApiPayment } from "../routes/finance";
+import { resolveCostCraftsmanId, signedCostAmount, toApiAccountantPayment, toApiBudget, toApiCost, toApiPayment } from "../routes/finance";
 import { toApiPayment as toApiSupplierPayment } from "../routes/suppliers";
 import { toApiEmployeePayment } from "./employee-salary-report";
 
@@ -275,7 +275,12 @@ export async function buildCraftsmanReport(
 
   const fwConds: SQL[] = [eq(formworkEntriesTable.craftsmanId, craftsmanId)];
   const payConds: SQL[] = [eq(paymentsTable.craftsmanId, craftsmanId)];
-  const costConds: SQL[] = [eq(costsTable.craftsmanId, craftsmanId)];
+  const costConds: SQL[] = [
+    or(
+      eq(costsTable.craftsmanId, craftsmanId),
+      and(isNull(costsTable.craftsmanId), eq(costsTable.category, "other_craftsman")),
+    )!,
+  ];
   if (filters.from) {
     fwConds.push(gte(formworkEntriesTable.date, filters.from));
     payConds.push(gte(paymentsTable.date, filters.from));
@@ -286,11 +291,12 @@ export async function buildCraftsmanReport(
     payConds.push(lte(paymentsTable.date, filters.to));
     costConds.push(lte(costsTable.date, filters.to));
   }
-  const [fwRows, payments, costs] = await Promise.all([
+  const [fwRows, payments, costCandidates] = await Promise.all([
     db.select().from(formworkEntriesTable).where(and(...fwConds)),
     db.select().from(paymentsTable).where(and(...payConds)).orderBy(desc(paymentsTable.date)),
     db.select().from(costsTable).where(and(...costConds)).orderBy(desc(costsTable.date)),
   ]);
+  const costs = costCandidates.filter((cost) => resolveCostCraftsmanId(cost, n) === craftsmanId);
 
   const totalEarned =
     fwRows
