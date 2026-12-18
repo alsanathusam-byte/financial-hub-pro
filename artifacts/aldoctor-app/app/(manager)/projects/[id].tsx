@@ -1482,7 +1482,7 @@ export default function ManagerProjectDetails() {
                       {measurement.date}{measurement.craftsmanName ? ` · الصنايعي: ${measurement.craftsmanName}` : ''}
                     </Text>
                   </View>
-                  <SiteMeasurementPricingPanel measurement={measurement} />
+                  <SiteMeasurementPricingPanel measurement={measurement} craftsmen={allCraftsmen ?? []} />
                 </View>
               ))}
               {!isLoadingSiteMeasurements && siteMeasurements.length === 0 && (

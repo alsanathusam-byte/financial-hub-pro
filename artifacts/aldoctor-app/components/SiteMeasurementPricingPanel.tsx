@@ -10,12 +10,14 @@ import {
   getListSiteMeasurementsQueryKey,
   useManagerUpdateSiteMeasurement,
   usePriceSiteMeasurement,
+  type Craftsman,
   type SiteMeasurement,
   type SiteMeasurementInput,
   type SiteMeasurementItem,
   type SiteMeasurementMethod,
 } from '@workspace/api-client-react';
 import { useColors } from '@/hooks/useColors';
+import { CraftsmanPicker } from '@/components/CraftsmanPicker';
 import {
   DIMENSION_LABELS,
   METHODS,
@@ -28,7 +30,7 @@ import {
   type Dimension,
 } from '@/lib/siteMeasurements';
 
-type Props = { measurement: SiteMeasurement };
+type Props = { measurement: SiteMeasurement; craftsmen: Craftsman[] };
 type MeasurementDraft = {
   key: string;
   name: string;
@@ -56,7 +58,7 @@ const rowFromItem = (item: SiteMeasurementItem, index: number): MeasurementDraft
   unitPrice: item.unitPrice > 0 ? String(item.unitPrice) : '',
 });
 
-export function SiteMeasurementPricingPanel({ measurement }: Props) {
+export function SiteMeasurementPricingPanel({ measurement, craftsmen }: Props) {
   const colors = useColors();
   const queryClient = useQueryClient();
   const pricingMutation = usePriceSiteMeasurement();
@@ -66,6 +68,7 @@ export function SiteMeasurementPricingPanel({ measurement }: Props) {
   );
   const [editing, setEditing] = useState(false);
   const [rows, setRows] = useState<MeasurementDraft[]>([]);
+  const [craftsmanId, setCraftsmanId] = useState<number | null>(measurement.craftsmanId);
   const [error, setError] = useState<string | null>(null);
 
   const computed = useMemo(() => measurement.items.map((item, index) => {
@@ -96,18 +99,23 @@ export function SiteMeasurementPricingPanel({ measurement }: Props) {
   }), [rows]);
   const editTotal = draftRows.reduce((sum, row) => sum + (row.amount ?? 0), 0) + measurement.extrasTotal;
 
-  const invalidate = async () => Promise.all([
-    queryClient.invalidateQueries({ queryKey: getListSiteMeasurementsQueryKey(measurement.projectId) }),
-    queryClient.invalidateQueries({ queryKey: getGetProjectSummaryQueryKey(measurement.projectId) }),
-    queryClient.invalidateQueries({ queryKey: getListProjectsQueryKey() }),
-    queryClient.invalidateQueries({ queryKey: getListCostsQueryKey() }),
-    ...(measurement.craftsmanId === null
-      ? []
-      : [queryClient.invalidateQueries({ queryKey: getGetCraftsmanReportQueryKey(measurement.craftsmanId) })]),
-  ]);
+  const invalidate = async (additionalCraftsmanId?: number | null) => {
+    const craftsmanIds = [...new Set([measurement.craftsmanId, additionalCraftsmanId]
+      .filter((id): id is number => id !== null && id !== undefined))];
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: getListSiteMeasurementsQueryKey(measurement.projectId) }),
+      queryClient.invalidateQueries({ queryKey: getGetProjectSummaryQueryKey(measurement.projectId) }),
+      queryClient.invalidateQueries({ queryKey: getListProjectsQueryKey() }),
+      queryClient.invalidateQueries({ queryKey: getListCostsQueryKey() }),
+      ...craftsmanIds.map((id) =>
+        queryClient.invalidateQueries({ queryKey: getGetCraftsmanReportQueryKey(id) }),
+      ),
+    ]);
+  };
 
   const startEditing = () => {
     setRows(measurement.items.map(rowFromItem));
+    setCraftsmanId(measurement.craftsmanId);
     setError(null);
     setEditing(true);
   };
@@ -148,7 +156,7 @@ export function SiteMeasurementPricingPanel({ measurement }: Props) {
             {
               onSuccess: async (saved) => {
                 setUnitPrices(saved.items.map((item) => item.unitPrice > 0 ? String(item.unitPrice) : ''));
-                await invalidate();
+                  await invalidate(saved.craftsmanId);
               },
               onError: (mutationError: Error) => setError(mutationError.message || 'تعذر حفظ الأسعار وترحيل الكيل.'),
             },
@@ -184,7 +192,7 @@ export function SiteMeasurementPricingPanel({ measurement }: Props) {
       items,
       extras: measurement.extras,
       notes: measurement.notes,
-      craftsmanId: measurement.craftsmanId,
+      craftsmanId,
       addToProjectCosts: false,
     };
   };
@@ -215,7 +223,8 @@ export function SiteMeasurementPricingPanel({ measurement }: Props) {
               setRows(saved.items.map(rowFromItem));
               setUnitPrices(saved.items.map((item) => item.unitPrice > 0 ? String(item.unitPrice) : ''));
               setEditing(false);
-              await invalidate();
+               setCraftsmanId(saved.craftsmanId);
+               await invalidate(saved.craftsmanId);
             },
             onError: (mutationError: Error) => setError(mutationError.message || 'تعذر تعديل الكيل. لم يتم حفظ التعديل.'),
           },
@@ -238,6 +247,15 @@ export function SiteMeasurementPricingPanel({ measurement }: Props) {
             <Pressable onPress={() => { setEditing(false); setError(null); }} testID={`site-measurement-edit-cancel-${measurement.id}`} accessibilityRole="button" accessibilityLabel="إلغاء تعديل الكيل">
               <Feather name="x" size={20} color={colors.mutedForeground} />
             </Pressable>
+          </View>
+          <View style={{ gap: 6 }}>
+            <Text style={[styles.dimensionLabel, { color: colors.mutedForeground }]}>الصنايعي المستحق لقيمة هذه الكيالة</Text>
+            <CraftsmanPicker
+              craftsmen={craftsmen}
+              selectedId={craftsmanId}
+              onSelect={setCraftsmanId}
+              disabled={managerUpdate.isPending}
+            />
           </View>
           <View style={[styles.tableHeader, { borderColor: colors.border, backgroundColor: colors.card }]}>
             <Text style={[styles.tableHeaderText, { flex: 1.4, color: colors.mutedForeground }]}>البند</Text>

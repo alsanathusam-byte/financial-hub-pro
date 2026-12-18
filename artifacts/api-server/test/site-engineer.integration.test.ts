@@ -403,6 +403,7 @@ describe("site engineer role and measurements", () => {
         date: "2026-11-30",
         trade: "بلاط",
         title: "بلاط غرفة قبل التسعير",
+        craftsmanId,
         items: [{ name: "غرفة النوم", method: "floor_skirting", length: 4, width: 4, unitPrice: 0 }],
       }),
     });
@@ -411,6 +412,37 @@ describe("site engineer role and measurements", () => {
     assert.equal(updatedPendingBody.items[0].calculatedQuantity, 24);
     assert.equal(updatedPendingBody.items[0].unitPrice, 0);
     assert.equal(updatedPendingBody.costId, null);
+    assert.equal(updatedPendingBody.craftsmanId, craftsmanId);
+
+    const pricedPending = await request(`/api/site-measurements/${pendingBody.id}/pricing`, managerToken, {
+      method: "PATCH",
+      body: JSON.stringify({ unitPrices: [2] }),
+    });
+    assert.equal(pricedPending.status, 200, JSON.stringify(pricedPending.body));
+    const pricedPendingBody = pricedPending.body as Record<string, any>;
+    assert.equal(pricedPendingBody.craftsmanId, craftsmanId);
+    assert.equal(pricedPendingBody.total, 48);
+    const costsAfterPendingPricing = (await request(`/api/costs?projectId=${projectId}`, managerToken)).body as Array<Record<string, any>>;
+    const pendingCraftsmanCost = costsAfterPendingPricing.find((cost) => cost.id === pricedPendingBody.costId);
+    assert.equal(pendingCraftsmanCost?.craftsmanId, craftsmanId);
+    assert.equal(pendingCraftsmanCost?.category, "other_craftsman");
+
+    const removeCraftsman = await request(`/api/site-measurements/${pendingBody.id}/manager`, managerToken, {
+      method: "PATCH",
+      body: JSON.stringify({
+        date: "2026-11-30",
+        trade: "بلاط",
+        title: "بلاط غرفة قبل التسعير",
+        craftsmanId: null,
+        items: [{ name: "غرفة النوم", method: "floor_skirting", length: 4, width: 4, unitPrice: 2 }],
+      }),
+    });
+    assert.equal(removeCraftsman.status, 200, JSON.stringify(removeCraftsman.body));
+    assert.equal((removeCraftsman.body as Record<string, any>).craftsmanId, null);
+    const costsAfterRemoval = (await request(`/api/costs?projectId=${projectId}`, managerToken)).body as Array<Record<string, any>>;
+    const detachedCost = costsAfterRemoval.find((cost) => cost.id === pricedPendingBody.costId);
+    assert.equal(detachedCost?.craftsmanId, null);
+    assert.equal(detachedCost?.category, "other");
   });
 
   test("lets an assigned engineer choose a supplier and save quantity-priced project costs", async () => {

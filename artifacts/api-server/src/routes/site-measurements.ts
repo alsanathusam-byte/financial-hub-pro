@@ -444,6 +444,10 @@ router.patch(
       res.status(400).json({ message: "بيانات تعديل الكيل غير صالحة" });
       return;
     }
+    if (parsed.data.craftsmanId !== undefined && !(await craftsmanIsUsable(parsed.data.craftsmanId))) {
+      res.status(400).json({ message: "الصنايعي المختار غير موجود أو غير فعال" });
+      return;
+    }
 
     const result = await db.transaction(async (tx) => {
       const [existing] = await tx.select().from(siteMeasurementsTable)
@@ -467,7 +471,7 @@ router.patch(
       const submitted = parsed.data;
       const managerInput: MeasurementInput = {
         ...submitted,
-        craftsmanId: existing.craftsmanId,
+        craftsmanId: submitted.craftsmanId === undefined ? existing.craftsmanId : submitted.craftsmanId,
         items: submitted.items.map((item) => ({
           ...item,
           // A pending measurement remains unpriced until the manager explicitly uses pricing.
@@ -489,7 +493,7 @@ router.patch(
       const [updated] = await tx.update(siteMeasurementsTable)
         .set({
           ...measurementColumns(managerInput, calculated),
-          craftsmanId: existing.craftsmanId,
+          craftsmanId: managerInput.craftsmanId ?? null,
           updatedAt: new Date(),
         })
         .where(eq(siteMeasurementsTable.id, id))
