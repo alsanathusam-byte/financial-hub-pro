@@ -121,6 +121,7 @@ export * from './supplierInvoiceNegotiationResponseAction';
 export * from './supplierInvoiceNegotiationStatus';
 export * from './supplierInvoiceSummary';
 export * from './supplierInvoiceSummaryStatus';
+export * from './supplierOption';
 export * from './supplierPayment';
 export * from './supplierPaymentInput';
 export * from './supplierPaymentUpdate';

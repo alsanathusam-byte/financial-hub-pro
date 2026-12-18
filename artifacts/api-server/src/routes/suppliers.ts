@@ -108,6 +108,25 @@ async function findSupplier(id: number) {
 const router: IRouter = Router();
 
 // Reading the directory is needed by accountants when recording an invoice.
+router.get(
+  "/supplier-options",
+  requireAuth,
+  requireRole("manager", "site_engineer"),
+  async (_req: AuthedRequest, res: Response): Promise<void> => {
+    const rows = await db
+      .select({
+        id: suppliersTable.id,
+        name: suppliersTable.name,
+        phone: suppliersTable.phone,
+        active: suppliersTable.active,
+      })
+      .from(suppliersTable)
+      .where(eq(suppliersTable.active, true))
+      .orderBy(suppliersTable.name);
+    res.json(rows);
+  },
+);
+
 router.use("/suppliers", requireAuth, requireRole("manager", "accountant", "formwork_supervisor"));
 router.get("/suppliers", async (_req: AuthedRequest, res: Response): Promise<void> => {
   const rows = await db.select().from(suppliersTable).orderBy(suppliersTable.name);

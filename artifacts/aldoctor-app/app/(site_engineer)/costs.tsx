@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCreateCost, useDeleteCost, useListCosts, useListProjects, getListCostsQueryKey, getListProjectsQueryKey } from '@workspace/api-client-react';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { useColors } from '@/hooks/useColors';
+import { SupplierPicker } from '@/components/SupplierPicker';
 
 const categories = [
   { value: 'materials', label: 'مواد' },
@@ -28,9 +29,19 @@ export default function SiteEngineerCostsScreen() {
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('materials');
+  const [supplierId, setSupplierId] = useState<number | null>(null);
+  const [hasQuantity, setHasQuantity] = useState(false);
+  const [quantity, setQuantity] = useState('');
+  const [unitPrice, setUnitPrice] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const projectId = selectedProjectId ?? activeProjects[0]?.id ?? null;
+  const parsedQuantity = Number(quantity);
+  const parsedUnitPrice = Number(unitPrice);
+  const computedTotal = Number.isFinite(parsedQuantity) && parsedQuantity > 0
+    && Number.isFinite(parsedUnitPrice) && parsedUnitPrice > 0
+    ? Math.round((parsedQuantity * parsedUnitPrice + Number.EPSILON) * 100) / 100
+    : null;
   const projectCosts = useMemo(
     () => (costs ?? []).filter((cost) => activeProjects.some((project) => project.id === cost.projectId)),
     [activeProjects, costs],
@@ -38,10 +49,16 @@ export default function SiteEngineerCostsScreen() {
 
   const save = () => {
     setError(null);
-    const numericAmount = Number(amount);
     if (!projectId) return setError('لا يوجد مشروع نشط مخصص لحسابك.');
     if (!description.trim()) return setError('أدخل وصف المصروف.');
-    if (!Number.isFinite(numericAmount) || numericAmount <= 0) return setError('أدخل مبلغًا صحيحًا أكبر من صفر.');
+    let numericAmount: number;
+    if (hasQuantity) {
+      if (computedTotal === null || computedTotal <= 0) return setError('أدخل كمية وسعرًا إفراديًا صحيحين أكبر من صفر.');
+      numericAmount = computedTotal;
+    } else {
+      numericAmount = Number(amount);
+      if (!Number.isFinite(numericAmount) || numericAmount <= 0) return setError('أدخل مبلغًا صحيحًا أكبر من صفر.');
+    }
 
     createCost.mutate({
       data: {
@@ -50,11 +67,24 @@ export default function SiteEngineerCostsScreen() {
         amount: numericAmount,
         description: description.trim(),
         category,
+        supplierId: supplierId ?? undefined,
+        ...(hasQuantity ? {
+          items: [{
+            itemName: description.trim(),
+            quantity: parsedQuantity,
+            unitPrice: parsedUnitPrice,
+            totalPrice: computedTotal,
+          }],
+        } : {}),
       },
     }, {
       onSuccess: () => {
         setAmount('');
         setDescription('');
+        setSupplierId(null);
+        setHasQuantity(false);
+        setQuantity('');
+        setUnitPrice('');
         queryClient.invalidateQueries({ queryKey: getListCostsQueryKey() });
         queryClient.invalidateQueries({ queryKey: getListProjectsQueryKey() });
       },
@@ -112,6 +142,7 @@ export default function SiteEngineerCostsScreen() {
                 </Pressable>
               ))}
             </View>
+            <SupplierPicker value={supplierId} onChange={setSupplierId} label="المورد (اختياري)" />
             <Text style={[styles.label, { color: colors.foreground }]}>وصف المصروف</Text>
             <TextInput
               value={description}
@@ -121,16 +152,61 @@ export default function SiteEngineerCostsScreen() {
               textAlign="right"
               style={[styles.input, { color: colors.foreground, backgroundColor: colors.card, borderColor: colors.border }]}
             />
-            <Text style={[styles.label, { color: colors.foreground }]}>المبلغ (د.أ)</Text>
-            <TextInput
-              value={amount}
-              onChangeText={setAmount}
-              placeholder="0.00"
-              placeholderTextColor={colors.mutedForeground}
-              keyboardType="decimal-pad"
-              textAlign="right"
-              style={[styles.input, { color: colors.foreground, backgroundColor: colors.card, borderColor: colors.border }]}
-            />
+            <View style={styles.quantityToggle}>
+              <Text style={[styles.label, styles.quantityLabel, { color: colors.foreground }]}>إدخال الكمية والسعر الإفرادي</Text>
+              <Switch
+                value={hasQuantity}
+                onValueChange={(value) => {
+                  setHasQuantity(value);
+                  setAmount('');
+                  setQuantity('');
+                  setUnitPrice('');
+                }}
+                trackColor={{ false: colors.border, true: colors.primary }}
+                thumbColor={colors.primaryForeground}
+              />
+            </View>
+            {hasQuantity ? (
+              <>
+                <Text style={[styles.label, { color: colors.foreground }]}>الكمية</Text>
+                <TextInput
+                  value={quantity}
+                  onChangeText={setQuantity}
+                  placeholder="مثال: 5"
+                  placeholderTextColor={colors.mutedForeground}
+                  keyboardType="decimal-pad"
+                  textAlign="right"
+                  style={[styles.input, { color: colors.foreground, backgroundColor: colors.card, borderColor: colors.border }]}
+                />
+                <Text style={[styles.label, { color: colors.foreground }]}>السعر الإفرادي (د.أ)</Text>
+                <TextInput
+                  value={unitPrice}
+                  onChangeText={setUnitPrice}
+                  placeholder="مثال: 12.50"
+                  placeholderTextColor={colors.mutedForeground}
+                  keyboardType="decimal-pad"
+                  textAlign="right"
+                  style={[styles.input, { color: colors.foreground, backgroundColor: colors.card, borderColor: colors.border }]}
+                />
+                <View style={[styles.totalCard, { backgroundColor: colors.primary + '12', borderColor: colors.primary + '40' }]}>
+                  <Text style={[styles.totalLabel, { color: colors.mutedForeground }]}>الإجمالي المحسوب</Text>
+                  <Text style={[styles.totalAmount, { color: colors.primary }]}>{computedTotal === null ? '—' : formatJOD(computedTotal)}</Text>
+                </View>
+              </>
+            ) : (
+              <>
+                <Text style={[styles.label, { color: colors.foreground }]}>المبلغ (د.أ)</Text>
+                <TextInput
+                  value={amount}
+                  onChangeText={setAmount}
+                  placeholder="0.00"
+                  placeholderTextColor={colors.mutedForeground}
+                  keyboardType="decimal-pad"
+                  textAlign="right"
+                  style={[styles.input, { color: colors.foreground, backgroundColor: colors.card, borderColor: colors.border }]}
+                />
+              </>
+            )}
             <Text style={[styles.label, { color: colors.foreground }]}>التصنيف</Text>
             <View style={styles.chips}>
               {categories.map((item) => (
@@ -165,7 +241,9 @@ export default function SiteEngineerCostsScreen() {
           <View style={[styles.costCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.costTitle, { color: colors.foreground }]}>{item.description}</Text>
-              <Text style={[styles.costMeta, { color: colors.mutedForeground }]}>{item.projectName} · {item.date}</Text>
+              <Text style={[styles.costMeta, { color: colors.mutedForeground }]}>
+                {item.projectName} · {item.date}{item.supplierName ? ` · ${item.supplierName}` : ''}
+              </Text>
             </View>
             <Text style={[styles.costAmount, { color: colors.primary }]}>{formatJOD(item.amount)}</Text>
             <Pressable
@@ -193,6 +271,11 @@ const styles = StyleSheet.create({
   noteText: { flex: 1, fontFamily: 'Cairo_400Regular', fontSize: 12, lineHeight: 19, textAlign: 'right' },
   sectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 17, textAlign: 'right', marginTop: 5 },
   label: { fontFamily: 'Cairo_600SemiBold', fontSize: 13, textAlign: 'right', marginTop: 5 },
+  quantityToggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 5 },
+  quantityLabel: { marginTop: 0, flex: 1 },
+  totalCard: { borderWidth: 1, borderRadius: 11, padding: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  totalLabel: { fontFamily: 'Cairo_600SemiBold', fontSize: 13 },
+  totalAmount: { fontFamily: 'Cairo_700Bold', fontSize: 16 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   chip: { borderWidth: 1, borderRadius: 18, paddingVertical: 7, paddingHorizontal: 11 },
   chipText: { fontFamily: 'Cairo_600SemiBold', fontSize: 12 },

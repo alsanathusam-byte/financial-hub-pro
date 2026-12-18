@@ -836,6 +836,13 @@ export interface Supplier {
   updatedAt: string;
 }
 
+export interface SupplierOption {
+  id: number;
+  name: string;
+  phone?: string | null;
+  active: boolean;
+}
+
 export interface SupplierInput {
   /** @minLength 1 */
   name: string;

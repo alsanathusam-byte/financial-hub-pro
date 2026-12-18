@@ -97,6 +97,7 @@ import type {
   SupplierInvoiceNegotiationInput,
   SupplierInvoiceNegotiationResponse,
   SupplierInvoiceSummary,
+  SupplierOption,
   SupplierPayment,
   SupplierPaymentInput,
   SupplierPaymentUpdate,
@@ -2435,6 +2436,83 @@ export const useCreateSupplier = <TError = ErrorType<unknown>,
       > => {
       return useMutation(getCreateSupplierMutationOptions(options));
     }
+
+export const getListSupplierOptionsUrl = () => {
+
+
+
+
+  return `/api/supplier-options`
+}
+
+/**
+ * @summary List active supplier names for cost entry
+ */
+export const listSupplierOptions = async ( options?: Parameters<typeof customFetch>[1]): Promise<SupplierOption[]> => {
+
+  return customFetch<SupplierOption[]>(getListSupplierOptionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListSupplierOptionsQueryKey = () => {
+    return [
+    `/api/supplier-options`
+    ] as const;
+    }
+
+
+export const getListSupplierOptionsQueryOptions = <TData = Awaited<ReturnType<typeof listSupplierOptions>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSupplierOptions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListSupplierOptionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSupplierOptions>>> = ({ signal }) => listSupplierOptions({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSupplierOptions>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListSupplierOptionsQueryResult = NonNullable<Awaited<ReturnType<typeof listSupplierOptions>>>
+export type ListSupplierOptionsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List active supplier names for cost entry
+ */
+
+export function useListSupplierOptions<TData = Awaited<ReturnType<typeof listSupplierOptions>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSupplierOptions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListSupplierOptionsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetSupplierUrl = (id: number,
     params?: GetSupplierParams,) => {

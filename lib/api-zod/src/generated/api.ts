@@ -1207,6 +1207,18 @@ export const CreateSupplierResponse = zod.object({
 
 
 /**
+ * @summary List active supplier names for cost entry
+ */
+export const ListSupplierOptionsResponseItem = zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "phone": zod.string().nullish(),
+  "active": zod.boolean()
+})
+export const ListSupplierOptionsResponse = zod.array(ListSupplierOptionsResponseItem)
+
+
+/**
  * @summary Get supplier details (manager only)
  */
 export const GetSupplierParams = zod.object({

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { Supplier, useListSuppliers } from '@workspace/api-client-react';
+import { useListSupplierOptions } from '@workspace/api-client-react';
 import { useColors } from '@/hooks/useColors';
 
 type SupplierPickerProps = {
@@ -14,14 +14,14 @@ export function SupplierPicker({ value, onChange, label = 'المورد (اخت�
   const colors = useColors();
   const [visible, setVisible] = useState(false);
   const [search, setSearch] = useState('');
-  const { data: suppliers, isLoading } = useListSuppliers();
+  const { data: suppliers, isLoading } = useListSupplierOptions();
   const activeSuppliers = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
     return (suppliers ?? []).filter((supplier) => supplier.active && (!query || supplier.name.toLocaleLowerCase().includes(query)));
   }, [suppliers, search]);
   const selected = (suppliers ?? []).find((supplier) => supplier.id === value);
 
-  const choose = (supplier: Supplier | null) => {
+  const choose = (supplier: NonNullable<typeof suppliers>[number] | null) => {
     onChange(supplier?.id ?? null);
     setVisible(false);
     setSearch('');

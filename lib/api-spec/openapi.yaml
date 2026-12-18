@@ -562,6 +562,20 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Supplier"
+  /supplier-options:
+    get:
+      operationId: listSupplierOptions
+      tags: [suppliers]
+      summary: List active supplier names for cost entry
+      responses:
+        "200":
+          description: Supplier choices without financial account details
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SupplierOption"
   /suppliers/{id}:
     get:
       operationId: getSupplier
@@ -2588,6 +2602,14 @@ components:
         createdAt: { type: string }
         updatedAt: { type: string }
       required: [id, name, active, purchaseTotal, paidTotal, balance, pendingInvoiceCount, managerActionCount, createdAt, updatedAt]
+    SupplierOption:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        phone: { type: string, nullable: true }
+        active: { type: boolean }
+      required: [id, name, active]
     SupplierInput:
       type: object
       properties:

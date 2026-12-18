@@ -14,6 +14,7 @@ import {
   projectsTable,
   sessionsTable,
   siteMeasurementsTable,
+  suppliersTable,
   userProjectsTable,
   usersTable,
 } from "@workspace/db";
@@ -27,6 +28,7 @@ let engineerId = 0;
 let projectId = 0;
 let otherProjectId = 0;
 let craftsmanId = 0;
+let supplierId = 0;
 
 async function request(path: string, token: string, init: RequestInit = {}) {
   const response = await fetch(`${baseUrl}${path}`, {
@@ -97,6 +99,7 @@ describe("site engineer role and measurements", () => {
       await db.delete(sessionsTable).where(eq(sessionsTable.userId, managerId));
       await db.delete(usersTable).where(eq(usersTable.id, managerId));
     }
+    if (supplierId) await db.delete(suppliersTable).where(eq(suppliersTable.id, supplierId));
     if (craftsmanId) await db.delete(craftsmenTable).where(eq(craftsmenTable.id, craftsmanId));
     const ids = [projectId, otherProjectId].filter((id) => id > 0);
     if (ids.length) await db.delete(projectsTable).where(inArray(projectsTable.id, ids));
@@ -408,5 +411,51 @@ describe("site engineer role and measurements", () => {
     assert.equal(updatedPendingBody.items[0].calculatedQuantity, 24);
     assert.equal(updatedPendingBody.items[0].unitPrice, 0);
     assert.equal(updatedPendingBody.costId, null);
+  });
+
+  test("lets an assigned engineer choose a supplier and save quantity-priced project costs", async () => {
+    const [supplier] = await db.insert(suppliersTable).values({
+      name: `Engineer supplier ${randomUUID()}`,
+      active: true,
+    }).returning();
+    supplierId = supplier!.id;
+
+    const supplierOptions = await request("/api/supplier-options", engineerToken);
+    assert.equal(supplierOptions.status, 200);
+    const options = supplierOptions.body as Array<Record<string, any>>;
+    const selectedOption = options.find((option) => option.id === supplierId);
+    assert.deepEqual(selectedOption, {
+      id: supplierId,
+      name: supplier!.name,
+      phone: null,
+      active: true,
+    });
+    assert.equal("balance" in (selectedOption ?? {}), false);
+
+    const costResponse = await request("/api/costs", engineerToken, {
+      method: "POST",
+      body: JSON.stringify({
+        date: "2026-12-18",
+        projectId,
+        amount: 25,
+        description: "مواد تثبيت",
+        category: "materials",
+        supplierId,
+        items: [{
+          itemName: "مواد تثبيت",
+          quantity: 5,
+          unitPrice: 5,
+          totalPrice: 25,
+        }],
+      }),
+    });
+    assert.equal(costResponse.status, 201, JSON.stringify(costResponse.body));
+    const cost = costResponse.body as Record<string, any>;
+    assert.equal(cost.amount, 25);
+    assert.equal(cost.supplierId, supplierId);
+    assert.equal(cost.supplierName, supplier!.name);
+    assert.equal(cost.items[0].quantity, 5);
+    assert.equal(cost.items[0].unitPrice, 5);
+    assert.equal(cost.items[0].totalPrice, 25);
   });
 });
