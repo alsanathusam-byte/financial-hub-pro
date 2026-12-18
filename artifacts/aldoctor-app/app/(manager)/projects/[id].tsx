@@ -23,7 +23,7 @@ import { ar } from 'date-fns/locale';
 import * as ImagePicker from 'expo-image-picker';
 import { prepareInvoiceImage } from '@/lib/invoiceImage';
 import { useQueryClient } from '@tanstack/react-query';
-import { getGetProjectSummaryQueryKey, getListProjectsQueryKey, getListUsersQueryKey, getListCostInquiriesQueryKey } from '@workspace/api-client-react';
+import { getGetCraftsmanReportQueryKey, getGetProjectSummaryQueryKey, getListProjectsQueryKey, getListUsersQueryKey, getListCostInquiriesQueryKey } from '@workspace/api-client-react';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { CostDetailsModal } from '@/components/CostDetailsModal';
 import { InvoiceImageViewer } from '@/components/InvoiceImageViewer';
@@ -543,6 +543,10 @@ export default function ManagerProjectDetails() {
   const handleAddCost = async () => {
     const validInvoiceItems = invoiceAnalysis.filter((item) => item.itemName.trim());
     if (!costDesc.trim() && validInvoiceItems.length === 0) return;
+    if (costCategory === 'craftsman' && selectedCraftsmanId === null) {
+      Alert.alert('اختر الصنايعي', 'حدد الصنايعي حتى تُسجل الأجرة في حسابه.');
+      return;
+    }
     // Determine final amount
     let finalCostAmount: number;
     if (validInvoiceItems.length > 0) {
@@ -640,6 +644,7 @@ export default function ManagerProjectDetails() {
         description: desc,
         category: costCategory === 'craftsman' ? 'other_craftsman' : 'materials',
         date: todayDateOnly(),
+        craftsmanId: costCategory === 'craftsman' ? selectedCraftsmanId ?? undefined : undefined,
         supplierId: costSupplierId ?? undefined,
         items: costItems.length > 0 ? costItems.map(({ invoiceIndex: _index, ...item }) => item) : undefined,
         invoiceGroups,
@@ -648,6 +653,9 @@ export default function ManagerProjectDetails() {
       } },
       {
         onSuccess: () => {
+          if (costCategory === 'craftsman' && selectedCraftsmanId !== null) {
+            queryClient.invalidateQueries({ queryKey: getGetCraftsmanReportQueryKey(selectedCraftsmanId) });
+          }
           setIsAddCostMode(false);
            setCostAmount(''); setCostDesc(''); setCostSupplierId(null); setCostHasQty(false); setCostIsReturned(false);
           setCostQty(''); setCostUnitPrice('');

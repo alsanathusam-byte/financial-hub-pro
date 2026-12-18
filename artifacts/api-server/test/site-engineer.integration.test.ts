@@ -422,6 +422,11 @@ describe("site engineer role and measurements", () => {
     const pricedPendingBody = pricedPending.body as Record<string, any>;
     assert.equal(pricedPendingBody.craftsmanId, craftsmanId);
     assert.equal(pricedPendingBody.total, 48);
+    const craftsmanReportWithMeasurement = await request(`/api/reports/craftsman/${craftsmanId}`, managerToken);
+    assert.equal(craftsmanReportWithMeasurement.status, 200);
+    const reportWithMeasurement = craftsmanReportWithMeasurement.body as Record<string, any>;
+    assert.ok(reportWithMeasurement.costs.some((cost: Record<string, any>) => cost.id === pricedPendingBody.costId));
+    assert.ok(reportWithMeasurement.totalEarned >= 48);
     const costsAfterPendingPricing = (await request(`/api/costs?projectId=${projectId}`, managerToken)).body as Array<Record<string, any>>;
     const pendingCraftsmanCost = costsAfterPendingPricing.find((cost) => cost.id === pricedPendingBody.costId);
     assert.equal(pendingCraftsmanCost?.craftsmanId, craftsmanId);
@@ -443,6 +448,30 @@ describe("site engineer role and measurements", () => {
     const detachedCost = costsAfterRemoval.find((cost) => cost.id === pricedPendingBody.costId);
     assert.equal(detachedCost?.craftsmanId, null);
     assert.equal(detachedCost?.category, "other");
+    const craftsmanReportAfterRemoval = await request(`/api/reports/craftsman/${craftsmanId}`, managerToken);
+    assert.equal(craftsmanReportAfterRemoval.status, 200);
+    assert.ok(!(craftsmanReportAfterRemoval.body as Record<string, any>).costs.some(
+      (cost: Record<string, any>) => cost.id === pricedPendingBody.costId,
+    ));
+
+    const managerWage = await request("/api/costs", managerToken, {
+      method: "POST",
+      body: JSON.stringify({
+        date: "2026-12-01",
+        projectId,
+        amount: 35,
+        description: "أجرة قصارة",
+        category: "other_craftsman",
+        craftsmanId,
+      }),
+    });
+    assert.equal(managerWage.status, 201, JSON.stringify(managerWage.body));
+    const managerWageBody = managerWage.body as Record<string, any>;
+    assert.equal(managerWageBody.craftsmanId, craftsmanId);
+    const craftsmanReportWithManagerWage = await request(`/api/reports/craftsman/${craftsmanId}`, managerToken);
+    assert.equal(craftsmanReportWithManagerWage.status, 200);
+    const reportWithManagerWage = craftsmanReportWithManagerWage.body as Record<string, any>;
+    assert.ok(reportWithManagerWage.costs.some((cost: Record<string, any>) => cost.id === managerWageBody.id));
   });
 
   test("lets an assigned engineer choose a supplier and save quantity-priced project costs", async () => {
