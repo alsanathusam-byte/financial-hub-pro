@@ -53,6 +53,7 @@ export default function ManagerLayout() {
         <Stack.Screen name="accounting" options={{ title: 'المحاسبة' }} />
         <Stack.Screen name="accountant-detail" options={{ title: 'حساب المحاسب' }} />
         <Stack.Screen name="logs" options={{ title: 'سجل الحركات' }} />
+        <Stack.Screen name="assistant" options={{ title: 'مساعد Claude' }} />
       </Stack>
       <ManagerActivityNotifications />
     </View>

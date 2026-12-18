@@ -51,6 +51,27 @@ export default function ManagerHome() {
       contentContainerStyle={{ paddingBottom: insets.bottom + 28, paddingTop: 12 }}
       refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} colors={[colors.primary]} tintColor={colors.primary} />}
     >
+      <Pressable
+        testID="manager-nav-assistant"
+        accessibilityRole="button"
+        accessibilityLabel="مساعد Claude للمصاريف"
+        onPress={() => router.push('/(manager)/assistant')}
+        style={({ pressed }) => [
+          styles.assistantCard,
+          { backgroundColor: pressed ? colors.secondary : colors.card, borderColor: colors.border },
+        ]}
+      >
+        <View style={[styles.rowIcon, { backgroundColor: colors.primary + '17' }]}>
+          <Feather name="message-circle" size={22} color={colors.primary} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.rowTitle, { color: colors.foreground }]}>مساعد Claude</Text>
+          <Text style={[styles.rowSub, { color: colors.mutedForeground }]} numberOfLines={2}>
+            أضف أو عدّل مصروفًا بصياغة طبيعية ثم راجع التغيير
+          </Text>
+        </View>
+        <Feather name="chevron-left" size={20} color={colors.mutedForeground} />
+      </Pressable>
       {sections.map(section => (
         <View key={section.title} style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>{section.title}</Text>
@@ -112,6 +133,7 @@ function QuickAction({ icon, label, onPress }: { icon: IconName; label: string; 
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  assistantCard: { marginHorizontal: 16, marginTop: 8, marginBottom: 18, borderWidth: 1, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, minHeight: 72 },
   section: { paddingHorizontal: 16, marginBottom: 18 },
   sectionTitle: { fontFamily: 'Cairo_700Bold', fontSize: 13, marginBottom: 8, paddingHorizontal: 4 },
   group: { borderWidth: 1, borderRadius: 16, overflow: 'hidden' },

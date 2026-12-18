@@ -17,6 +17,66 @@ export interface ApiError {
   message: string;
 }
 
+export interface ProposeCostActionRequest {
+  /** @minimum 1 */
+  projectId: number;
+  /**
+     * @minLength 3
+     * @maxLength 2000
+     */
+  message: string;
+}
+
+export type AssistantCostActionProposalOperation = typeof AssistantCostActionProposalOperation[keyof typeof AssistantCostActionProposalOperation];
+
+
+export const AssistantCostActionProposalOperation = {
+  create: 'create',
+  update: 'update',
+} as const;
+
+export type AssistantCostActionProposalCategory = typeof AssistantCostActionProposalCategory[keyof typeof AssistantCostActionProposalCategory];
+
+
+export const AssistantCostActionProposalCategory = {
+  materials: 'materials',
+  other: 'other',
+  other_craftsman: 'other_craftsman',
+} as const;
+
+export interface AssistantCostActionProposal {
+  operation: AssistantCostActionProposalOperation;
+  costId: number | null;
+  date: string;
+  /** @exclusiveMinimum 0 */
+  amount: number;
+  /**
+     * @minLength 1
+     * @maxLength 500
+     */
+  description: string;
+  category: AssistantCostActionProposalCategory;
+  craftsmanId: number | null;
+  craftsmanName: string | null;
+  supplierId: number | null;
+  supplierName: string | null;
+  isReturned: boolean;
+}
+
+export type AssistantCostActionResultStatus = typeof AssistantCostActionResultStatus[keyof typeof AssistantCostActionResultStatus];
+
+
+export const AssistantCostActionResultStatus = {
+  ready: 'ready',
+  clarification: 'clarification',
+} as const;
+
+export interface AssistantCostActionResult {
+  status: AssistantCostActionResultStatus;
+  message: string;
+  proposal: AssistantCostActionProposal | null;
+}
+
 export type UserRole = typeof UserRole[keyof typeof UserRole];
 
 
@@ -628,7 +688,7 @@ export interface UpdateCostRequest {
   amount?: number;
   description?: string;
   category?: string;
-  craftsmanId?: number;
+  craftsmanId?: number | null;
   supplierId?: number | null;
   supplierName?: string | null;
   items?: CostItem[];

@@ -26,6 +26,7 @@ import type {
   AnalyzeInvoiceRequest,
   AnalyzeInvoiceResponse,
   ApiError,
+  AssistantCostActionResult,
   Budget,
   ChangePasswordBody,
   CostEntry,
@@ -80,6 +81,7 @@ import type {
   PourEntry,
   Project,
   ProjectSummary,
+  ProposeCostActionRequest,
   ReorderProjectsRequest,
   SiteMeasurement,
   SiteMeasurementInput,
@@ -152,6 +154,77 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getProposeCostActionUrl = () => {
+
+
+
+
+  return `/api/assistant/cost-action`
+}
+
+/**
+ * @summary Interpret a manager request for a project cost action
+ */
+export const proposeCostAction = async (proposeCostActionRequest: ProposeCostActionRequest, options?: Parameters<typeof customFetch>[1]): Promise<AssistantCostActionResult> => {
+
+  return customFetch<AssistantCostActionResult>(getProposeCostActionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(proposeCostActionRequest)
+  }
+);}
+
+
+
+
+
+export const getProposeCostActionMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proposeCostAction>>, TError,{data: BodyType<ProposeCostActionRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof proposeCostAction>>, TError,{data: BodyType<ProposeCostActionRequest>}, TContext> => {
+
+const mutationKey = ['proposeCostAction'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof proposeCostAction>>, {data: BodyType<ProposeCostActionRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  proposeCostAction(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ProposeCostActionMutationResult = NonNullable<Awaited<ReturnType<typeof proposeCostAction>>>
+    export type ProposeCostActionMutationBody = BodyType<ProposeCostActionRequest>
+    export type ProposeCostActionMutationError = ErrorType<ApiError>
+
+    /**
+ * @summary Interpret a manager request for a project cost action
+ */
+export const useProposeCostAction = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proposeCostAction>>, TError,{data: BodyType<ProposeCostActionRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof proposeCostAction>>,
+        TError,
+        {data: BodyType<ProposeCostActionRequest>},
+        TContext
+      > => {
+      return useMutation(getProposeCostActionMutationOptions(options));
+    }
 
 export const getHealthCheckUrl = () => {
 

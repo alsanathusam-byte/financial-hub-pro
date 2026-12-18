@@ -14,7 +14,7 @@ export interface UpdateCostRequest {
   amount?: number;
   description?: string;
   category?: string;
-  craftsmanId?: number;
+  craftsmanId?: number | null;
   supplierId?: number | null;
   supplierName?: string | null;
   items?: CostItem[];

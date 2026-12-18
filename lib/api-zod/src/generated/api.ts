@@ -9,6 +9,45 @@ import * as zod from 'zod/v4';
 
 
 /**
+ * @summary Interpret a manager request for a project cost action
+ */
+
+export const proposeCostActionBodyMessageMin = 3;
+export const proposeCostActionBodyMessageMax = 2000;
+
+
+
+export const ProposeCostActionBody = zod.object({
+  "projectId": zod.int().min(1),
+  "message": zod.string().min(proposeCostActionBodyMessageMin).max(proposeCostActionBodyMessageMax)
+})
+
+export const proposeCostActionResponseProposalOneAmountExclusiveMin = 0;
+
+export const proposeCostActionResponseProposalOneDescriptionMax = 500;
+
+
+
+export const ProposeCostActionResponse = zod.object({
+  "status": zod.enum(['ready', 'clarification']),
+  "message": zod.string(),
+  "proposal": zod.object({
+  "operation": zod.enum(['create', 'update']),
+  "costId": zod.int().nullable(),
+  "date": zod.coerce.date(),
+  "amount": zod.number().gt(proposeCostActionResponseProposalOneAmountExclusiveMin),
+  "description": zod.string().min(1).max(proposeCostActionResponseProposalOneDescriptionMax),
+  "category": zod.enum(['materials', 'other', 'other_craftsman']),
+  "craftsmanId": zod.int().nullable(),
+  "craftsmanName": zod.string().nullable(),
+  "supplierId": zod.int().nullable(),
+  "supplierName": zod.string().nullable(),
+  "isReturned": zod.boolean()
+}).nullable()
+})
+
+
+/**
  * @summary Health check
  */
 export const HealthCheckResponse = zod.object({
@@ -2531,7 +2570,7 @@ export const UpdateCostBody = zod.object({
   "amount": zod.number().optional(),
   "description": zod.string().optional(),
   "category": zod.string().optional(),
-  "craftsmanId": zod.int().optional(),
+  "craftsmanId": zod.int().nullish(),
   "supplierId": zod.int().nullish(),
   "supplierName": zod.string().nullish(),
   "items": zod.array(zod.object({

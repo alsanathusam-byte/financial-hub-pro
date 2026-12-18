@@ -26,8 +26,51 @@ tags:
   - name: logs
   - name: reports
   - name: uploads
+  - name: assistant
   - name: warehouse
 paths:
+  /assistant/cost-action:
+    post:
+      operationId: proposeCostAction
+      tags: [assistant]
+      summary: Interpret a manager request for a project cost action
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProposeCostActionRequest"
+      responses:
+        "200":
+          description: Clarification or a proposed cost change for manager review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssistantCostActionResult"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Manager role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Project not found or archived
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "502":
+          description: Claude integration is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /healthz:
     get:
       operationId: healthCheck
@@ -1848,6 +1891,43 @@ components:
       properties:
         message: { type: string }
       required: [message]
+    ProposeCostActionRequest:
+      type: object
+      properties:
+        projectId: { type: integer, minimum: 1 }
+        message: { type: string, minLength: 3, maxLength: 2000 }
+      required: [projectId, message]
+    AssistantCostActionProposal:
+      type: object
+      properties:
+        operation:
+          type: string
+          enum: [create, update]
+        costId: { type: integer, nullable: true }
+        date: { type: string, format: date }
+        amount: { type: number, exclusiveMinimum: 0 }
+        description: { type: string, minLength: 1, maxLength: 500 }
+        category:
+          type: string
+          enum: [materials, other, other_craftsman]
+        craftsmanId: { type: integer, nullable: true }
+        craftsmanName: { type: string, nullable: true }
+        supplierId: { type: integer, nullable: true }
+        supplierName: { type: string, nullable: true }
+        isReturned: { type: boolean }
+      required: [operation, costId, date, amount, description, category, craftsmanId, craftsmanName, supplierId, supplierName, isReturned]
+    AssistantCostActionResult:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [ready, clarification]
+        message: { type: string }
+        proposal:
+          allOf:
+            - $ref: "#/components/schemas/AssistantCostActionProposal"
+          nullable: true
+      required: [status, message, proposal]
     UserRole:
       type: string
       enum: [manager, formwork_supervisor, pour_supervisor, accountant, owner, warehouse_keeper, site_engineer, supplier]
@@ -2373,7 +2453,7 @@ components:
         amount: { type: number }
         description: { type: string }
         category: { type: string }
-        craftsmanId: { type: integer }
+        craftsmanId: { type: integer, nullable: true }
         supplierId: { type: integer, nullable: true }
         supplierName: { type: string, nullable: true }
         items:
