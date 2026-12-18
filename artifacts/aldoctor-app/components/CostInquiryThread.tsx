@@ -5,6 +5,7 @@ import { CostInquiry, useCreateCostInquiryMessage, useDeleteCostInquiry, useMark
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useUploadAudioNote } from '@workspace/api-client-react';
+import { readRecording } from '@/lib/audio';
 
 type InquiryColors = {
   card: string;
@@ -154,14 +155,7 @@ export function CostInquiryThread({
     try {
       let audioUrl: string | null = null;
       if (currentAudioUri) {
-        const audioBase64 = await FileSystem.readAsStringAsync(currentAudioUri, {
-          encoding: FileSystem.EncodingType.Base64,
-        });
-        const mimeType = Platform.OS === 'web'
-          ? 'audio/webm'
-          : Platform.OS === 'android'
-            ? 'audio/3gpp'
-            : 'audio/m4a';
+        const { base64: audioBase64, mimeType } = await readRecording(currentAudioUri);
         const uploaded = await uploadAudio.mutateAsync({ data: { audioBase64, mimeType } });
         audioUrl = uploaded.url;
       }

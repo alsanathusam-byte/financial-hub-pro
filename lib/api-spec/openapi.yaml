@@ -71,6 +71,42 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /assistant/transcribe:
+    post:
+      operationId: transcribeAssistantAudio
+      tags: [assistant]
+      summary: Transcribe a spoken Arabic request for the Claude assistant (audio is not stored)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TranscribeAudioRequest"
+      responses:
+        "200":
+          description: Transcribed text
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranscribeAudioResult"
+        "400":
+          description: Invalid audio
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Manager role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "502":
+          description: Transcription service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /healthz:
     get:
       operationId: healthCheck
@@ -137,6 +173,18 @@ paths:
       responses:
         "200":
           description: Changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: End the current session on the server
+      responses:
+        "200":
+          description: Logged out
           content:
             application/json:
               schema:
@@ -1891,6 +1939,19 @@ components:
       properties:
         message: { type: string }
       required: [message]
+    TranscribeAudioRequest:
+      type: object
+      properties:
+        audioBase64: { type: string, minLength: 1 }
+        mimeType:
+          type: string
+          enum: [audio/m4a, audio/mp4, audio/aac, audio/3gpp, audio/webm, audio/ogg, audio/wav]
+      required: [audioBase64, mimeType]
+    TranscribeAudioResult:
+      type: object
+      properties:
+        text: { type: string }
+      required: [text]
     ProposeCostActionRequest:
       type: object
       properties:

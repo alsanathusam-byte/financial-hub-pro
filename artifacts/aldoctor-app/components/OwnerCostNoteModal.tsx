@@ -4,6 +4,7 @@ import { Feather } from '@expo/vector-icons';
 import { CostEntry, CostInquiry, useCreateCostInquiry, useCreateCostInquiryMessage, useUploadAudioNote } from '@workspace/api-client-react';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
 import * as FileSystem from 'expo-file-system/legacy';
+import { readRecording } from '@/lib/audio';
 
 type OwnerCostNoteModalProps = {
   cost: CostEntry | null;
@@ -175,14 +176,7 @@ export function OwnerCostNoteModal({ cost, inquiry, colors, visible, onClose, on
     try {
       let audioUrl: string | null = null;
       if (currentAudioUri) {
-        const audioBase64 = await FileSystem.readAsStringAsync(currentAudioUri, {
-          encoding: FileSystem.EncodingType.Base64,
-        });
-        const mimeType = Platform.OS === 'web'
-          ? 'audio/webm'
-          : Platform.OS === 'android'
-            ? 'audio/3gpp'
-            : 'audio/m4a';
+        const { base64: audioBase64, mimeType } = await readRecording(currentAudioUri);
         const uploaded = await uploadAudio.mutateAsync({ data: { audioBase64, mimeType } });
         audioUrl = uploaded.url;
       }

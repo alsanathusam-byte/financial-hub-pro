@@ -17,6 +17,29 @@ export interface ApiError {
   message: string;
 }
 
+export type TranscribeAudioRequestMimeType = typeof TranscribeAudioRequestMimeType[keyof typeof TranscribeAudioRequestMimeType];
+
+
+export const TranscribeAudioRequestMimeType = {
+  'audio/m4a': 'audio/m4a',
+  'audio/mp4': 'audio/mp4',
+  'audio/aac': 'audio/aac',
+  'audio/3gpp': 'audio/3gpp',
+  'audio/webm': 'audio/webm',
+  'audio/ogg': 'audio/ogg',
+  'audio/wav': 'audio/wav',
+} as const;
+
+export interface TranscribeAudioRequest {
+  /** @minLength 1 */
+  audioBase64: string;
+  mimeType: TranscribeAudioRequestMimeType;
+}
+
+export interface TranscribeAudioResult {
+  text: string;
+}
+
 export interface ProposeCostActionRequest {
   /** @minimum 1 */
   projectId: number;

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { User, setAuthTokenGetter } from '@workspace/api-client-react';
+import { User, logout as logoutRequest, setAuthTokenGetter } from '@workspace/api-client-react';
 import { deleteStoredValue, getStoredValue, setStoredValue } from '@/lib/storage';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -57,6 +57,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
+    // End the session on the server too; never block signing out on the network.
+    await Promise.race([
+      logoutRequest().catch(() => undefined),
+      new Promise((resolve) => setTimeout(resolve, 3000)),
+    ]);
     await queryClient.cancelQueries();
     queryClient.clear();
     await deleteStoredValue('auth_token');

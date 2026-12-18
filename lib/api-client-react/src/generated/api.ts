@@ -105,6 +105,8 @@ import type {
   SupplierPaymentUpdate,
   SupplierProject,
   SupplierUpdate,
+  TranscribeAudioRequest,
+  TranscribeAudioResult,
   TransferProjectCostRequest,
   UpdateAccountantPaymentRequest,
   UpdateBudgetRequest,
@@ -224,6 +226,77 @@ export const useProposeCostAction = <TError = ErrorType<ApiError>,
         TContext
       > => {
       return useMutation(getProposeCostActionMutationOptions(options));
+    }
+
+export const getTranscribeAssistantAudioUrl = () => {
+
+
+
+
+  return `/api/assistant/transcribe`
+}
+
+/**
+ * @summary Transcribe a spoken Arabic request for the Claude assistant (audio is not stored)
+ */
+export const transcribeAssistantAudio = async (transcribeAudioRequest: TranscribeAudioRequest, options?: Parameters<typeof customFetch>[1]): Promise<TranscribeAudioResult> => {
+
+  return customFetch<TranscribeAudioResult>(getTranscribeAssistantAudioUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(transcribeAudioRequest)
+  }
+);}
+
+
+
+
+
+export const getTranscribeAssistantAudioMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof transcribeAssistantAudio>>, TError,{data: BodyType<TranscribeAudioRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof transcribeAssistantAudio>>, TError,{data: BodyType<TranscribeAudioRequest>}, TContext> => {
+
+const mutationKey = ['transcribeAssistantAudio'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof transcribeAssistantAudio>>, {data: BodyType<TranscribeAudioRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  transcribeAssistantAudio(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TranscribeAssistantAudioMutationResult = NonNullable<Awaited<ReturnType<typeof transcribeAssistantAudio>>>
+    export type TranscribeAssistantAudioMutationBody = BodyType<TranscribeAudioRequest>
+    export type TranscribeAssistantAudioMutationError = ErrorType<ApiError>
+
+    /**
+ * @summary Transcribe a spoken Arabic request for the Claude assistant (audio is not stored)
+ */
+export const useTranscribeAssistantAudio = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof transcribeAssistantAudio>>, TError,{data: BodyType<TranscribeAudioRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof transcribeAssistantAudio>>,
+        TError,
+        {data: BodyType<TranscribeAudioRequest>},
+        TContext
+      > => {
+      return useMutation(getTranscribeAssistantAudioMutationOptions(options));
     }
 
 export const getHealthCheckUrl = () => {
@@ -520,6 +593,77 @@ export const useChangePassword = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getChangePasswordMutationOptions(options));
+    }
+
+export const getLogoutUrl = () => {
+
+
+
+
+  return `/api/auth/logout`
+}
+
+/**
+ * @summary End the current session on the server
+ */
+export const logout = async ( options?: Parameters<typeof customFetch>[1]): Promise<OkResponse> => {
+
+  return customFetch<OkResponse>(getLogoutUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getLogoutMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof logout>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof logout>>, TError,void, TContext> => {
+
+const mutationKey = ['logout'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof logout>>, void> = () => {
+
+
+          return  logout(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type LogoutMutationResult = NonNullable<Awaited<ReturnType<typeof logout>>>
+
+    export type LogoutMutationError = ErrorType<unknown>
+
+    /**
+ * @summary End the current session on the server
+ */
+export const useLogout = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof logout>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof logout>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getLogoutMutationOptions(options));
     }
 
 export const getListUsersUrl = () => {

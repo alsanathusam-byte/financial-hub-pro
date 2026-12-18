@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -12,15 +12,24 @@ import {
 import { Feather } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+  useAudioRecorder,
+} from "expo-audio";
+import * as Speech from "expo-speech";
+import {
   getGetProjectSummaryQueryKey,
   getListCostsQueryKey,
   useCreateCost,
   useListCraftsmen,
   useListSupplierOptions,
   useProposeCostAction,
+  useTranscribeAssistantAudio,
   useUpdateCost,
   type AssistantCostActionProposal,
   type AssistantCostActionProposalCategory,
+  type TranscribeAudioRequestMimeType,
 } from "@workspace/api-client-react";
 import { CraftsmanPicker } from "@/components/CraftsmanPicker";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
@@ -28,12 +37,35 @@ import { ProjectPicker } from "@/components/ProjectPicker";
 import { SupplierPicker } from "@/components/SupplierPicker";
 import { useColors } from "@/hooks/useColors";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { readRecording } from "@/lib/audio";
+
+const MAX_RECORDING_MS = 60_000;
 
 const CATEGORY_OPTIONS: { id: AssistantCostActionProposalCategory; label: string }[] = [
   { id: "materials", label: "مواد" },
   { id: "other", label: "مصروف آخر" },
   { id: "other_craftsman", label: "أجرة صنايعي" },
 ];
+
+function categoryLabel(category: AssistantCostActionProposalCategory): string {
+  return CATEGORY_OPTIONS.find((option) => option.id === category)?.label ?? "";
+}
+
+/** Short Arabic sentence read aloud after Claude answers. */
+function spokenReply(message: string, proposal: AssistantCostActionProposal | null): string {
+  if (!proposal) return message;
+  const parts = [
+    proposal.operation === "create" ? "مقترح إضافة مصروف" : `مقترح تعديل المصروف رقم ${proposal.costId}`,
+    proposal.description,
+    `${proposal.amount} دينار`,
+    categoryLabel(proposal.category),
+    proposal.craftsmanName ? `للصنايعي ${proposal.craftsmanName}` : "",
+    proposal.supplierName ? `من المورد ${proposal.supplierName}` : "",
+    `بتاريخ ${proposal.date}`,
+    "راجع البيانات واضغط تأكيد وحفظ.",
+  ];
+  return parts.filter(Boolean).join("، ");
+}
 
 function formatJod(value: number): string {
   return `${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} د.أ`;
@@ -46,6 +78,13 @@ export default function ManagerAssistantScreen() {
   const { data: craftsmen = [] } = useListCraftsmen();
   const { data: suppliers = [] } = useListSupplierOptions();
   const proposeMutation = useProposeCostAction();
+  const transcribeMutation = useTranscribeAssistantAudio();
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recordingRef = useRef(false);
+  const autoStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [speakReplies, setSpeakReplies] = useState(true);
+  const [speaking, setSpeaking] = useState(false);
   const createCostMutation = useCreateCost();
   const updateCostMutation = useUpdateCost();
 
@@ -61,8 +100,26 @@ export default function ManagerAssistantScreen() {
 
   const isSaving = createCostMutation.isPending || updateCostMutation.isPending;
 
-  const askClaude = () => {
-    const text = prompt.trim();
+  const speak = (text: string) => {
+    if (!speakReplies || !text) return;
+    Speech.stop();
+    setSpeaking(true);
+    Speech.speak(text, {
+      language: "ar",
+      rate: 0.95,
+      onDone: () => setSpeaking(false),
+      onStopped: () => setSpeaking(false),
+      onError: () => setSpeaking(false),
+    });
+  };
+
+  const stopSpeaking = () => {
+    Speech.stop();
+    setSpeaking(false);
+  };
+
+  const askClaude = (spokenText?: string) => {
+    const text = (spokenText ?? prompt).trim();
     if (!projectId) {
       setErrorMessage("اختر المشروع أولًا.");
       return;
@@ -82,6 +139,7 @@ export default function ManagerAssistantScreen() {
       {
         onSuccess: (result) => {
           setAssistantMessage(result.message);
+          speak(spokenReply(result.message, result.proposal));
           setContinuation(result.status === "clarification" ? message : null);
           setDraft(result.proposal);
           if (result.proposal) {
@@ -97,6 +155,100 @@ export default function ManagerAssistantScreen() {
       },
     );
   };
+
+  const resetAudioMode = () => setAudioModeAsync({
+    allowsRecording: false,
+    playsInSilentMode: true,
+    interruptionMode: "mixWithOthers",
+  }).catch(() => undefined);
+
+  const clearAutoStop = () => {
+    if (autoStopRef.current) clearTimeout(autoStopRef.current);
+    autoStopRef.current = null;
+  };
+
+  const startRecording = async () => {
+    if (recordingRef.current || transcribeMutation.isPending || proposeMutation.isPending) return;
+    if (!projectId) {
+      setErrorMessage("اختر المشروع أولًا، ثم اضغط زر الميكروفون وتكلم.");
+      return;
+    }
+    stopSpeaking();
+    const permission = await requestRecordingPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert("صلاحية الميكروفون مطلوبة", "اسمح للتطبيق باستخدام الميكروفون حتى تعطي أوامر صوتية.");
+      return;
+    }
+    try {
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+        interruptionMode: "doNotMix",
+        shouldRouteThroughEarpiece: false,
+      });
+      await recorder.prepareToRecordAsync();
+      recorder.record();
+      recordingRef.current = true;
+      setRecording(true);
+      setErrorMessage(null);
+      autoStopRef.current = setTimeout(() => { void stopRecording(); }, MAX_RECORDING_MS);
+    } catch {
+      recordingRef.current = false;
+      setRecording(false);
+      await resetAudioMode();
+      setErrorMessage("تعذر بدء التسجيل. تحقق من صلاحية الميكروفون وحاول مرة أخرى.");
+    }
+  };
+
+  const stopRecording = async () => {
+    if (!recordingRef.current) return;
+    clearAutoStop();
+    recordingRef.current = false;
+    setRecording(false);
+    let uri: string | null = null;
+    try {
+      await recorder.stop();
+      uri = recorder.uri;
+    } catch {
+      uri = null;
+    }
+    await resetAudioMode();
+    if (!uri) {
+      setErrorMessage("تعذر حفظ التسجيل. حاول مرة أخرى.");
+      return;
+    }
+    try {
+      const audio = await readRecording(uri);
+      transcribeMutation.mutate(
+        { data: { audioBase64: audio.base64, mimeType: audio.mimeType as TranscribeAudioRequestMimeType } },
+        {
+          onSuccess: ({ text }) => {
+            if (text.trim().length < 3) {
+              setErrorMessage("لم أسمع طلبًا واضحًا. تكلم بوضوح وأعد المحاولة.");
+              return;
+            }
+            setPrompt(text);
+            askClaude(text);
+          },
+          onError: (error) => {
+            setErrorMessage(error.message || "تعذر تحويل الصوت إلى نص. اكتب الطلب بدلًا من ذلك.");
+          },
+        },
+      );
+    } catch {
+      setErrorMessage("تعذر قراءة التسجيل. حاول مرة أخرى.");
+    }
+  };
+
+  useEffect(() => () => {
+    clearAutoStop();
+    Speech.stop();
+    if (recordingRef.current) {
+      recordingRef.current = false;
+      void recorder.stop().catch(() => undefined).finally(() => { void resetAudioMode(); });
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recorder]);
 
   const invalidateRelatedData = () => {
     void queryClient.invalidateQueries({ queryKey: getGetProjectSummaryQueryKey(projectId!) });
@@ -145,7 +297,9 @@ export default function ManagerAssistantScreen() {
       invalidateRelatedData();
       setDraft(null);
       setContinuation(null);
-      setAssistantMessage(draft.operation === "create" ? "تم حفظ المصروف في المشروع." : "تم حفظ تعديل المصروف.");
+      const savedMessage = draft.operation === "create" ? "تم حفظ المصروف في المشروع." : "تم حفظ تعديل المصروف.";
+      setAssistantMessage(savedMessage);
+      speak(savedMessage);
       setErrorMessage(null);
     };
     const onError = (error: Error) => {
@@ -193,7 +347,7 @@ export default function ManagerAssistantScreen() {
       <View style={[styles.notice, { backgroundColor: colors.secondary, borderColor: colors.border }]}>
         <Feather name="shield" size={17} color={colors.primary} />
         <Text style={[styles.noticeText, { color: colors.mutedForeground }]}>
-          لن يُحفظ أي تغيير قبل تأكيدك. يستخدم Claude تكامل Replit المُدار ولا يحتاج إلى مفتاح منك، وتُحسب الطلبات على أرصدة Replit. يُرسل طلبك وبيانات المصاريف المباشرة للمشروع المحدد إلى Claude.
+          لن يُحفظ أي تغيير قبل تأكيدك. الأوامر الصوتية تُحوَّل إلى نص عبر تكامل Gemini ولا يُحفظ التسجيل. يستخدم Claude تكامل Replit المُدار ولا يحتاج إلى مفتاح منك، وتُحسب الطلبات على أرصدة Replit. يُرسل طلبك وبيانات المصاريف المباشرة للمشروع المحدد إلى Claude.
         </Text>
       </View>
 
@@ -222,10 +376,56 @@ export default function ManagerAssistantScreen() {
             أجب عن سؤال المساعد؛ سأضم توضيحك إلى الطلب السابق.
           </Text>
         ) : null}
+        <View style={styles.voiceRow}>
+          <Pressable
+            testID="assistant-voice-button"
+            accessibilityRole="button"
+            accessibilityLabel={recording ? "إيقاف التسجيل وإرسال الطلب" : "تسجيل طلب صوتي"}
+            onPress={() => { void (recording ? stopRecording() : startRecording()); }}
+            disabled={transcribeMutation.isPending || proposeMutation.isPending}
+            style={({ pressed }) => [
+              styles.micButton,
+              {
+                backgroundColor: recording ? colors.destructive : colors.primary + "18",
+                borderColor: recording ? colors.destructive : colors.primary,
+                opacity: pressed || transcribeMutation.isPending ? 0.75 : 1,
+              },
+            ]}
+          >
+            {transcribeMutation.isPending
+              ? <ActivityIndicator color={colors.primary} />
+              : <Feather name={recording ? "square" : "mic"} size={22} color={recording ? colors.primaryForeground : colors.primary} />}
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.voiceTitle, { color: colors.foreground }]}>
+              {recording ? "أستمع إليك… اضغط للإيقاف" : transcribeMutation.isPending ? "أحوّل كلامك إلى نص…" : "أمر صوتي"}
+            </Text>
+            <Text style={[styles.hint, { color: colors.mutedForeground }]}>
+              {recording ? "تكلم بطلبك ثم اضغط المربع (دقيقة كحد أقصى)." : "اضغط الميكروفون وقل مثلًا: أضف أجرة قصارة ١٢٠ دينار للصنايعي أحمد."}
+            </Text>
+          </View>
+        </View>
+        <View style={styles.switchRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.label, { color: colors.foreground, marginBottom: 0 }]}>قراءة الرد بالصوت</Text>
+          </View>
+          {speaking ? (
+            <Pressable accessibilityRole="button" onPress={stopSpeaking} style={styles.stopSpeakButton}>
+              <Feather name="volume-x" size={16} color={colors.mutedForeground} />
+              <Text style={[styles.cancelText, { color: colors.mutedForeground }]}>إسكات</Text>
+            </Pressable>
+          ) : null}
+          <Switch
+            value={speakReplies}
+            onValueChange={(value) => { setSpeakReplies(value); if (!value) stopSpeaking(); }}
+            trackColor={{ false: colors.border, true: colors.primary }}
+            thumbColor={colors.primaryForeground}
+          />
+        </View>
         <Pressable
           testID="assistant-cost-ask"
           accessibilityRole="button"
-          onPress={askClaude}
+          onPress={() => askClaude()}
           disabled={proposeMutation.isPending}
           style={({ pressed }) => [
             styles.primaryButton,
@@ -430,6 +630,10 @@ const styles = StyleSheet.create({
   summaryAmount: { fontFamily: "Cairo_700Bold", fontSize: 18 },
   cancelButton: { minHeight: 36, alignItems: "center", justifyContent: "center" },
   cancelText: { fontFamily: "Cairo_600SemiBold", fontSize: 12 },
+  voiceRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  micButton: { width: 56, height: 56, borderRadius: 28, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
+  voiceTitle: { fontFamily: "Cairo_700Bold", fontSize: 14, textAlign: "right" },
+  stopSpeakButton: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, minHeight: 32 },
   errorCard: { borderWidth: 1, borderRadius: 12, padding: 12, flexDirection: "row", alignItems: "center", gap: 8 },
   errorText: { flex: 1, fontFamily: "Cairo_600SemiBold", fontSize: 12, textAlign: "right" },
 });

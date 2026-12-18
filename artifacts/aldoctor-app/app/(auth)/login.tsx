@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { useLogin } from '@workspace/api-client-react';
@@ -30,7 +30,7 @@ export default function LoginScreen() {
         if (saved) {
           const { username: savedUsername, password: savedPassword } = JSON.parse(saved);
           setUsername(savedUsername);
-          setPassword(savedPassword);
+          if (typeof savedPassword === 'string') setPassword(savedPassword);
           setRememberMe(true);
         }
       } catch (e) {
@@ -54,7 +54,11 @@ export default function LoginScreen() {
           if (rememberMe) {
             await setStoredValue(
               REMEMBER_ME_KEY,
-              JSON.stringify({ username: username.trim(), password: password.trim() })
+              // On the web this lands in localStorage, so keep only the username there;
+              // phones keep it in the encrypted SecureStore.
+              JSON.stringify(Platform.OS === 'web'
+                ? { username: username.trim() }
+                : { username: username.trim(), password: password.trim() })
             );
           } else {
             await deleteStoredValue(REMEMBER_ME_KEY);

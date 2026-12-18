@@ -48,6 +48,22 @@ export const ProposeCostActionResponse = zod.object({
 
 
 /**
+ * @summary Transcribe a spoken Arabic request for the Claude assistant (audio is not stored)
+ */
+
+
+
+export const TranscribeAssistantAudioBody = zod.object({
+  "audioBase64": zod.string().min(1),
+  "mimeType": zod.enum(['audio/m4a', 'audio/mp4', 'audio/aac', 'audio/3gpp', 'audio/webm', 'audio/ogg', 'audio/wav'])
+})
+
+export const TranscribeAssistantAudioResponse = zod.object({
+  "text": zod.string()
+})
+
+
+/**
  * @summary Health check
  */
 export const HealthCheckResponse = zod.object({
@@ -118,6 +134,14 @@ export const ChangePasswordBody = zod.object({
 })
 
 export const ChangePasswordResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+/**
+ * @summary End the current session on the server
+ */
+export const LogoutResponse = zod.object({
   "ok": zod.boolean()
 })
 

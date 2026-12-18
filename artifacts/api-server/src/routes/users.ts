@@ -1,6 +1,6 @@
 import { Router, type IRouter, type Response } from "express";
 import { and, eq, inArray, ne } from "drizzle-orm";
-import { db, projectsTable, usersTable, userProjectsTable } from "@workspace/db";
+import { db, projectsTable, sessionsTable, usersTable, userProjectsTable } from "@workspace/db";
 import { CreateUserBody, UpdateUserBody } from "@workspace/api-zod";
 import { hashPassword, requireAuth, requireRole, toApiUser, type AuthedRequest } from "../lib/auth";
 import { addLog } from "../lib/audit";
@@ -175,6 +175,11 @@ router.patch("/users/:id", requireAuth, requireRole("manager"), async (req: Auth
     user = existing;
   }
 
+  // A password reset or deactivation by the manager signs the user out everywhere.
+  if (password || rest.active === false) {
+    await db.delete(sessionsTable).where(eq(sessionsTable.userId, id));
+  }
+
   if (projectIds) {
     await db.delete(userProjectsTable).where(eq(userProjectsTable.userId, id));
     if (projectIds.length) {
@@ -211,6 +216,7 @@ router.delete("/users/:id", requireAuth, requireRole("manager"), async (req: Aut
     res.status(404).json({ message: "المستخدم غير موجود" });
     return;
   }
+  await db.delete(sessionsTable).where(eq(sessionsTable.userId, id));
   await addLog(req.user!.id, "delete", "user", id, `تعطيل مستخدم: ${user.name}`);
   res.json({ ok: true });
 });
